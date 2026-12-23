@@ -22,6 +22,7 @@ Surviving Mars. Zielplattform ist später der PC.
 - Kleine Schritte. Jeden Schritt: auf Fehler prüfen, committen, dann sagen, was
   zu testen ist.
 - Nichts bauen, was nicht zum aktuellen Meilenstein gehört.
+- Geprüfte M0-Schritte dürfen direkt auf `main` gepusht werden (vom Nutzer erlaubt).
 - Ehrlich berichten: Was nur in der Cloud geprüft wurde, ist nicht auf dem iPad
   geprüft. Vor allem die Bildrate lässt sich nur auf dem iPad beurteilen.
 
@@ -52,7 +53,7 @@ Surviving Mars. Zielplattform ist später der PC.
 
 - [x] Geprüft: Godot läuft headless in der Cloud, Web-Export klappt und startet
       in Chromium
-- [ ] Plan vom Nutzer bestätigt
+- [x] Plan vom Nutzer bestätigt
 - [x] Testszene und GitHub-Actions-Ablauf gebaut, in Chromium geprüft
 - [ ] Leere Testszene läuft auf dem iPad
 - [ ] Gelände
