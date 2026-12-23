@@ -18,7 +18,7 @@ Surviving Mars. Zielplattform ist später der PC.
 
 - Claude programmiert, der Nutzer designt und testet. Der Nutzer kann nicht
   coden: Alles, was er selbst tun muss, Schritt für Schritt auf Deutsch erklären.
-- Der Nutzer hat aktuell nur ein iPad und testet in Safari über GitHub Pages.
+- Der Nutzer hat aktuell nur ein iPad Air 5 (M1) und testet in Safari über GitHub Pages.
 - Kleine Schritte. Jeden Schritt: auf Fehler prüfen, committen, dann sagen, was
   zu testen ist.
 - Nichts bauen, was nicht zum aktuellen Meilenstein gehört.
@@ -46,6 +46,9 @@ Surviving Mars. Zielplattform ist später der PC.
   `Terrain.get_height(x, z)` liefert die Bodenhöhe.
 - Die Karte geht von -512 bis 512 m, der Landeplatz (0, 0) ist eben. Das Umland
   außerhalb ist nur Kulisse.
+- Der Sonnenstand ist fest (`scripts/sun.gd`). Geländeschatten sind dafür in die
+  Oberflächentextur eingerechnet: Bei Änderung das Gelände neu berechnen. Für einen
+  Tag-Nacht-Wechsel bräuchte es später eine andere Lösung.
 - Die Versionsnummer im Bild ist die laufende Nummer des GitHub-Baus. Der Bau setzt
   sie ein und benennt die Spieldaten danach (`tools/stamp_web_build.py`), damit
   Safari keine alte Fassung aus dem Zwischenspeicher zeigt.
@@ -72,8 +75,9 @@ Surviving Mars. Zielplattform ist später der PC.
 - [x] Testszene und GitHub-Actions-Ablauf gebaut, in Chromium geprüft
 - [x] Testszene läuft auf dem iPad mit stabilen 60 FPS
 - [x] Gelände gebaut, in Chromium geprüft
-- [ ] Gelände auf dem iPad geprüft
-- [ ] Himmel, Sonne, Nebel
+- [x] Gelände auf dem iPad vom Nutzer abgenommen (iPad Air 5, M1)
+- [x] Himmel, Sonne, Nebel gebaut, in Chromium geprüft
+- [ ] Himmel, Sonne, Nebel auf dem iPad geprüft
 - [ ] Astronaut, Kamera, Steuerung
 - [ ] Felsen und Landemodul
 - [ ] Leistung auf dem iPad geprüft

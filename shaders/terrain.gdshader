@@ -15,6 +15,7 @@ uniform vec3 color_dust : source_color = vec3(0.76, 0.56, 0.42);
 uniform vec3 color_rock : source_color = vec3(0.31, 0.22, 0.19);
 
 varying vec3 world_pos;
+varying float sunlit;
 
 void vertex() {
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -33,7 +34,8 @@ vec3 unpack_normal(vec2 rg) {
 void fragment() {
 	float texels = half_extent * 2.0 / surface_spacing + 1.0;
 	vec2 uv = ((world_pos.xz + half_extent) / surface_spacing + 0.5) / texels;
-	vec3 surface = texture(surface_map, uv).rgb;
+	vec4 surface = texture(surface_map, uv);
+	sunlit = surface.a;
 	vec3 near_detail = texture(detail_map, world_pos.xz / 4.0).rgb;
 	// Zweite, gedrehte Lage bricht die Wiederholung auf.
 	vec2 turned = vec2(world_pos.x * 0.8 - world_pos.z * 0.6, world_pos.x * 0.6 + world_pos.z * 0.8);
@@ -41,7 +43,7 @@ void fragment() {
 
 	vec3 n = unpack_normal(surface.rg);
 	float steep = smoothstep(0.90, 0.74, n.y);
-	n.xz += (near_detail.rg * 2.0 - 1.0) * 0.7 + (far_detail.rg * 2.0 - 1.0) * 0.6;
+	n.xz += (near_detail.rg * 2.0 - 1.0) * 0.5 + (far_detail.rg * 2.0 - 1.0) * 0.4;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n), 0.0)).xyz);
 
 	float tone = clamp(surface.b + (far_detail.b - 0.5) * 0.35, 0.0, 1.0);
@@ -50,4 +52,9 @@ void fragment() {
 	color = mix(color, color_rock, steep * 0.75);
 	ALBEDO = color * (0.7 + 0.6 * near_detail.b);
 	ROUGHNESS = 1.0;
+}
+
+void light() {
+	// Die Geländeschatten stecken fertig berechnet in der Oberflächentextur.
+	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * sunlit * LIGHT_COLOR / PI;
 }

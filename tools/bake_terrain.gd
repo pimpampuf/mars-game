@@ -34,14 +34,16 @@ func _init() -> void:
 
 	var outer := _bake_grid(OUTER_SIZE, OUTER_NORMAL_SPACING)
 	var outer_coarse := _thin_out(outer[0], int(OUTER_SPACING / OUTER_NORMAL_SPACING))
-	var outer_surface := _make_surface(outer[0], outer[1], OUTER_NORMAL_SPACING)
+	var outer_shadow := _shadow_heights(outer[0], OUTER_NORMAL_SPACING, PackedFloat32Array())
+	var outer_surface := _make_surface(outer[0], outer[1], outer_shadow, OUTER_NORMAL_SPACING)
 	_save_png(outer_surface, "res://terrain/outer_surface.png")
 	_save_data(outer_coarse, OUTER_SPACING, OUTER_CHUNK, "res://terrain/outer.res")
 
 	var inner := _bake_grid(INNER_SIZE, INNER_SPACING)
 	_blend_edge(inner[0], outer_coarse)
 	_save_data(inner[0], INNER_SPACING, INNER_CHUNK, "res://terrain/inner.res")
-	var inner_surface := _make_surface(inner[0], inner[1], INNER_SPACING)
+	var inner_shadow := _shadow_heights(inner[0], INNER_SPACING, outer_shadow)
+	var inner_surface := _make_surface(inner[0], inner[1], inner_shadow, INNER_SPACING)
 	_blend_surface_edge(inner_surface, outer_surface)
 	_save_png(inner_surface, "res://terrain/inner_surface.png")
 
@@ -144,7 +146,10 @@ func _stamp_crater(h: PackedFloat32Array, tone: PackedFloat32Array, n: int,
 	var depth := radius * lerpf(0.27, 0.2, big)
 	var rim := radius * lerpf(0.07, 0.055, big)
 	var flat_floor := lerpf(0.0, 0.38, big)
+	# Aktuelle Höhe nehmen, damit ein Krater im Krater auf dessen Boden sitzt.
 	var center := _base_height(c.x, c.y)
+	if maxf(absf(c.x), absf(c.y)) < half:
+		center = h[roundi((c.y + half) / spacing) * n + roundi((c.x + half) / spacing)]
 	var i0 := maxi(0, ceili((c.x - reach + half) / spacing))
 	var i1 := mini(n - 1, floori((c.x + reach + half) / spacing))
 	var j0 := maxi(0, ceili((c.y - reach + half) / spacing))
@@ -227,11 +232,50 @@ func _save_data(h: PackedFloat32Array, spacing: float, chunk: float, path: Strin
 	print(path, " ", n, "x", n)
 
 
-## Rot/Grün: Normale (x, z), Blau: Farbton.
-func _make_surface(h: PackedFloat32Array, tone: PackedFloat32Array, spacing: float) -> Image:
+## Bis zu welcher Höhe an jedem Punkt Schatten liegt. Läuft Reihe für Reihe von der
+## Sonne weg und reicht die Schattengrenze weiter, die dabei mit dem Sonnenwinkel sinkt.
+## `around` sind die Schattenhöhen des Umlands für Punkte am Kartenrand.
+func _shadow_heights(h: PackedFloat32Array, spacing: float,
+		around: PackedFloat32Array) -> PackedFloat32Array:
+	var n := roundi(sqrt(h.size()))
+	var sun := Sun.direction()
+	var along_z := absf(sun.z) >= absf(sun.x)
+	var main := sun.z if along_z else sun.x
+	var side := sun.x if along_z else sun.z
+	var forward := 1 if main > 0.0 else -1
+	var shift := side / absf(main)
+	var drop := spacing * sun.y / absf(main)
+	var out := PackedFloat32Array()
+	out.resize(n * n)
+	for step in n:
+		var a := n - 1 - step if forward > 0 else step
+		for b in n:
+			var pa := a + forward
+			var pb := b + shift
+			var above := -1000.0
+			if pa >= 0 and pa < n and pb >= 0.0 and pb < n - 1:
+				var b0 := int(pb)
+				var k0 := pa * n + b0 if along_z else b0 * n + pa
+				var k1 := k0 + (1 if along_z else n)
+				above = lerpf(maxf(out[k0], h[k0]), maxf(out[k1], h[k1]), pb - b0) - drop
+			elif not around.is_empty():
+				var x := (b if along_z else a) * spacing - INNER_SIZE * 0.5
+				var z := (a if along_z else b) * spacing - INNER_SIZE * 0.5
+				var m := roundi(sqrt(around.size()))
+				var i := roundi((x + OUTER_SIZE * 0.5) / OUTER_NORMAL_SPACING)
+				var j := roundi((z + OUTER_SIZE * 0.5) / OUTER_NORMAL_SPACING)
+				above = around[j * m + i]
+			out[a * n + b if along_z else b * n + a] = above
+	return out
+
+
+## Rot/Grün: Normale (x, z), Blau: Farbton, Alpha: 1 = Sonne, 0 = Schatten.
+func _make_surface(h: PackedFloat32Array, tone: PackedFloat32Array,
+		shadow: PackedFloat32Array, spacing: float) -> Image:
 	var n := roundi(sqrt(h.size()))
 	var bytes := PackedByteArray()
-	bytes.resize(n * n * 3)
+	bytes.resize(n * n * 4)
+	var softness := 0.45 * sqrt(spacing)
 	var wide := maxi(1, int(3.0 / spacing))
 	for j in n:
 		for i in n:
@@ -247,10 +291,11 @@ func _make_surface(h: PackedFloat32Array, tone: PackedFloat32Array, spacing: flo
 			var around := (h[j * n + maxi(i - wide, 0)] + h[j * n + mini(i + wide, n - 1)]
 					+ h[maxi(j - wide, 0) * n + i] + h[mini(j + wide, n - 1) * n + i]) * 0.25
 			var cavity := clampf((h[k] - around) / (wide * spacing) * 1.2, -0.25, 0.25)
-			bytes[k * 3] = roundi((normal.x * 0.5 + 0.5) * 255.0)
-			bytes[k * 3 + 1] = roundi((normal.z * 0.5 + 0.5) * 255.0)
-			bytes[k * 3 + 2] = roundi(clampf(tone[k] + cavity, 0.0, 1.0) * 255.0)
-	return Image.create_from_data(n, n, false, Image.FORMAT_RGB8, bytes)
+			bytes[k * 4] = roundi((normal.x * 0.5 + 0.5) * 255.0)
+			bytes[k * 4 + 1] = roundi((normal.z * 0.5 + 0.5) * 255.0)
+			bytes[k * 4 + 2] = roundi(clampf(tone[k] + cavity, 0.0, 1.0) * 255.0)
+			bytes[k * 4 + 3] = roundi((1.0 - smoothstep(-softness, softness, shadow[k] - h[k])) * 255.0)
+	return Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, bytes)
 
 
 ## Gleicht Licht und Farbe am Kartenrand an das Umland an.
