@@ -41,12 +41,14 @@ func _init() -> void:
 
 	var inner := _bake_grid(INNER_SIZE, INNER_SPACING)
 	_blend_edge(inner[0], outer_coarse)
+	_level_landing_site(inner[0], inner[1])
 	_save_data(inner[0], INNER_SPACING, INNER_CHUNK, "res://terrain/inner.res")
 	var inner_shadow := _shadow_heights(inner[0], INNER_SPACING, outer_shadow)
 	var inner_surface := _make_surface(inner[0], inner[1], inner_shadow, INNER_SPACING)
 	_blend_surface_edge(inner_surface, outer_surface)
 	_save_png(inner_surface, "res://terrain/inner_surface.png")
 
+	preload("res://tools/bake_rocks.gd").new().bake(inner[0], _craters, SEED)
 	_save_detail("res://terrain/detail.png")
 	print("BAKE_OK craters=", _craters.size())
 	quit()
@@ -174,6 +176,22 @@ func _stamp_crater(h: PackedFloat32Array, tone: PackedFloat32Array, n: int,
 			h[k] = lerpf(h[k], center, 0.7 * (1.0 - smoothstep(0.7, 1.7, d))) + shape
 			var ejecta := smoothstep(0.75, 1.0, d) * (1.0 - smoothstep(1.0, 2.2, d))
 			tone[k] += 0.16 * ejecta - 0.2 * (1.0 - smoothstep(0.2, 0.8, d))
+
+
+## Ebener Boden unter dem Landemodul, vom Triebwerk dunkel freigeblasen.
+func _level_landing_site(h: PackedFloat32Array, tone: PackedFloat32Array) -> void:
+	var n := roundi(sqrt(h.size()))
+	var ci := roundi(Lander.SITE.x + INNER_SIZE * 0.5)
+	var cj := roundi(Lander.SITE.y + INNER_SIZE * 0.5)
+	var level := h[cj * n + ci]
+	for j in range(cj - 14, cj + 15):
+		for i in range(ci - 14, ci + 15):
+			var offset := Vector2(i - INNER_SIZE * 0.5, j - INNER_SIZE * 0.5) - Lander.SITE
+			var d := offset.length()
+			var k := j * n + i
+			h[k] = lerpf(level, h[k], smoothstep(5.0, 11.0, d))
+			var streaks := 0.75 + 0.25 * _rim.get_noise_2d(offset.angle() * 6.0, 0.0)
+			tone[k] -= 0.34 * streaks * (1.0 - smoothstep(1.5, 10.0, d))
 
 
 ## Zieht den Kartenrand auf die Höhe des Umlands, sonst entsteht dort eine Stufe.

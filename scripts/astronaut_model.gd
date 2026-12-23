@@ -5,6 +5,8 @@ extends Node3D
 const SHADER := preload("res://shaders/mars_object.gdshader")
 const SURFACE := preload("res://terrain/inner_surface.png")
 
+const RENDER_LAYER := 2
+
 const SUIT := Color(0.86, 0.84, 0.80)
 const JOINT := Color(0.34, 0.34, 0.36)
 const ACCENT := Color(0.85, 0.36, 0.10)
@@ -48,6 +50,12 @@ func _ready() -> void:
 		_sphere(elbow, 0.085, Vector3(0, -0.33, 0), JOINT)
 		_arms.append(arm)
 		_elbows.append(elbow)
+
+
+func get_shadow_materials() -> Array[ShaderMaterial]:
+	var result: Array[ShaderMaterial] = []
+	result.assign(_materials.values())
+	return result
 
 
 func animate(speed: float, on_floor: bool, delta: float) -> void:
@@ -114,6 +122,6 @@ func _add(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color, gloss: float) 
 	instance.mesh = mesh
 	instance.material_override = _materials[color]
 	instance.position = pos
-	instance.layers = SilhouetteShadow.LAYER
+	instance.layers = RENDER_LAYER
 	parent.add_child(instance)
 	return instance

@@ -60,6 +60,13 @@ Surviving Mars. Zielplattform ist später der PC.
 - **Keine Echtzeit-Schatten einschalten:** Im Compatibility-Renderer wird das Gelände
   dann doppelt gezeichnet und die Farben überstrahlen. Bewegte Objekte bekommen ihren
   Schatten über `scripts/silhouette_shadow.gd`.
+- `tools/bake_rocks.gd` (läuft mit `bake_terrain.gd` mit) verteilt die Felsen und
+  berechnet ihre Schatten nach `terrain/rock_shadows.png`. `scripts/rocks.gd` zeigt
+  sie an und macht mittlere und große in der Nähe der Figur fest.
+- `scripts/lander.gd` ist das Landemodul. Unter `Lander.SITE` ist der Boden eingeebnet:
+  Bei neuem Standort das Gelände neu berechnen.
+- Der fertige Export prüft nicht, ob ein Objekt noch existiert. Zugriffe auf gelöschte
+  Knoten zerstören dort den Speicher und lassen den Tab abstürzen.
 - Objekte auf dem Gelände nutzen `shaders/mars_object.gdshader`, damit sie im Schatten
   eines Hügels dunkel werden.
 
@@ -88,6 +95,7 @@ Surviving Mars. Zielplattform ist später der PC.
 - [x] Himmel, Sonne, Nebel gebaut, in Chromium geprüft
 - [x] Himmel, Sonne, Nebel vom Nutzer abgenommen, 60 FPS auf dem iPad
 - [x] Astronaut, Kamera, Steuerung gebaut, in Chromium geprüft
-- [ ] Astronaut, Kamera, Steuerung auf dem iPad geprüft
-- [ ] Felsen und Landemodul
+- [x] Astronaut, Kamera, Steuerung vom Nutzer abgenommen, 60 FPS auf dem iPad
+- [x] Felsen und Landemodul gebaut, in Chromium geprüft
+- [ ] Felsen und Landemodul auf dem iPad geprüft
 - [ ] Leistung auf dem iPad geprüft

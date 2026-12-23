@@ -7,6 +7,7 @@ const SHADER := preload("res://shaders/terrain.gdshader")
 const DETAIL := preload("res://terrain/detail.png")
 const INNER: TerrainData = preload("res://terrain/inner.res")
 const INNER_SURFACE := preload("res://terrain/inner_surface.png")
+const ROCK_SHADOWS := preload("res://terrain/rock_shadows.png")
 const OUTER: TerrainData = preload("res://terrain/outer.res")
 const OUTER_SURFACE := preload("res://terrain/outer_surface.png")
 
@@ -30,6 +31,7 @@ func _ready() -> void:
 		_lod_meshes.append(_make_grid(INNER.chunk_size, cells, 6.0))
 	_chunks = _add_chunks(INNER, INNER_SURFACE, _lod_meshes[-1], 6.0, false)
 	_inner_material = _chunks[0].material_override
+	_inner_material.set_shader_parameter("rock_shadow_map", ROCK_SHADOWS)
 	_chunk_lods.resize(_chunks.size())
 	_chunk_lods.fill(LOD_CELLS.size() - 1)
 	var outer_mesh := _make_grid(OUTER.chunk_size, roundi(OUTER.chunk_size / OUTER.spacing), 30.0)
@@ -63,15 +65,8 @@ func get_height(x: float, z: float) -> float:
 	return far + (below - far) * (1.0 - u) + (right - far) * (1.0 - v)
 
 
-## Bild und Lage des Schattens, den SilhouetteShadow für den Boden aufnimmt.
-func set_shadow_source(mask: Texture2D, basis_to_sun: Basis, extent: float) -> void:
-	_inner_material.set_shader_parameter("shadow_mask", mask)
-	_inner_material.set_shader_parameter("shadow_basis", basis_to_sun)
-	_inner_material.set_shader_parameter("shadow_extent", extent)
-
-
-func move_shadow(center: Vector3) -> void:
-	_inner_material.set_shader_parameter("shadow_center", center)
+func get_shadow_materials() -> Array[ShaderMaterial]:
+	return [_inner_material]
 
 
 func _update_lods(eye: Vector3) -> void:

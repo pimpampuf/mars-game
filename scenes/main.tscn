@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/terrain.gd" id="2"]
@@ -10,6 +10,15 @@
 [ext_resource type="Script" path="res://scripts/astronaut_model.gd" id="6"]
 [ext_resource type="Script" path="res://scripts/touch_controls.gd" id="7"]
 [ext_resource type="Script" path="res://scripts/silhouette_shadow.gd" id="8"]
+[ext_resource type="Script" path="res://scripts/rocks.gd" id="9"]
+[ext_resource type="Script" path="res://scripts/lander.gd" id="10"]
+[ext_resource type="Shader" path="res://shaders/beacon.gdshader" id="11"]
+
+[sub_resource type="ShaderMaterial" id="beacon_mat"]
+shader = ExtResource("11")
+
+[sub_resource type="QuadMesh" id="beacon"]
+material = SubResource("beacon_mat")
 
 [sub_resource type="CapsuleShape3D" id="body"]
 radius = 0.35
@@ -53,6 +62,18 @@ script = ExtResource("3")
 [node name="Terrain" type="Node3D" parent="."]
 script = ExtResource("2")
 
+[node name="Rocks" type="Node3D" parent="." node_paths=PackedStringArray("player")]
+script = ExtResource("9")
+player = NodePath("../Player")
+
+[node name="Lander" type="Node3D" parent="." node_paths=PackedStringArray("terrain")]
+script = ExtResource("10")
+terrain = NodePath("../Terrain")
+
+[node name="Beacon" type="MeshInstance3D" parent="Lander"]
+mesh = SubResource("beacon")
+extra_cull_margin = 60.0
+
 [node name="Player" type="CharacterBody3D" parent="." node_paths=PackedStringArray("terrain", "touch")]
 floor_max_angle = 0.87
 floor_snap_length = 0.5
@@ -74,10 +95,21 @@ fov = 70.0
 near = 0.1
 far = 5000.0
 
-[node name="PlayerShadow" type="SubViewport" parent="." node_paths=PackedStringArray("target", "terrain")]
+[node name="PlayerShadow" type="SubViewport" parent="." node_paths=PackedStringArray("target", "receivers")]
 script = ExtResource("8")
 target = NodePath("../Player")
-terrain = NodePath("../Terrain")
+receivers = [NodePath("../Terrain"), NodePath("../Rocks"), NodePath("../Lander")]
+
+[node name="LanderShadow" type="SubViewport" parent="." node_paths=PackedStringArray("target", "receivers")]
+script = ExtResource("8")
+parameter_prefix = "lander"
+target = NodePath("../Lander")
+receivers = [NodePath("../Terrain"), NodePath("../Rocks"), NodePath("../Player/Model")]
+caster_layer = 4
+resolution = 1024
+center_height = 4.0
+extent = 11.0
+is_static = true
 
 [node name="UI" type="CanvasLayer" parent="."]
 
