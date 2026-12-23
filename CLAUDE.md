@@ -1,0 +1,61 @@
+# Mars-Game
+
+## Vision
+
+3D-Spiel in Godot 4 (GDScript). Man landet als Astronaut auf dem Mars und baut
+über 5 Epochen eine Zivilisation auf:
+
+1. Landung
+2. Außenposten
+3. Kolonie
+4. Gesellschaft
+5. Terraforming
+
+Die Figur ist ein Mensch ohne Alter. Vorbilder: The Planet Crafter, Subnautica,
+Surviving Mars. Zielplattform ist später der PC.
+
+## Zusammenarbeit
+
+- Claude programmiert, der Nutzer designt und testet. Der Nutzer kann nicht
+  coden: Alles, was er selbst tun muss, Schritt für Schritt auf Deutsch erklären.
+- Der Nutzer hat aktuell nur ein iPad und testet in Safari über GitHub Pages.
+- Kleine Schritte. Jeden Schritt: auf Fehler prüfen, committen, dann sagen, was
+  zu testen ist.
+- Nichts bauen, was nicht zum aktuellen Meilenstein gehört.
+- Ehrlich berichten: Was nur in der Cloud geprüft wurde, ist nicht auf dem iPad
+  geprüft. Vor allem die Bildrate lässt sich nur auf dem iPad beurteilen.
+
+## Technik-Regeln
+
+- Godot **4.7.2 stable**, GDScript. Lokal und in GitHub Actions dieselbe Version.
+- Renderer: **Compatibility** (`gl_compatibility`), auch für Mobile.
+- Web-Export **ohne Threads** (`variant/thread_support=false`), weil GitHub Pages
+  die nötigen Header für Threads nicht setzt.
+- Steuerung immer doppelt: Touch (iPad) und Tastatur/Maus (PC).
+- Mars-Schwerkraft: 3,71 m/s².
+- GitHub Actions baut bei jedem Push auf `main` und veröffentlicht auf GitHub Pages.
+
+## Aktueller Meilenstein: M0 (Technik-Test)
+
+- Hügeliges Mars-Gelände mit Kratern und Felsen, ca. 1 x 1 km
+- Marshimmel, tiefe Sonne, leichter Staubnebel
+- Astronaut (Platzhalter): laufen, sprinten, springen
+- Wechsel zwischen Ego- und 3rd-Person-Kamera (Taste V)
+- Landemodul als Orientierungspunkt
+- Touch: links Joystick, rechts wischen zum Umsehen, Buttons für Springen,
+  Sprint und Kamera
+- Läuft flüssig auf dem iPad
+
+**Nicht in M0:** Sauerstoff, Inventar, Bausystem, NPCs, Menüs.
+
+## Stand
+
+- [x] Geprüft: Godot läuft headless in der Cloud, Web-Export klappt und startet
+      in Chromium
+- [ ] Plan vom Nutzer bestätigt
+- [ ] Leere Testszene läuft auf dem iPad
+- [ ] Gelände
+- [ ] Himmel, Sonne, Nebel
+- [ ] Astronaut, Kamera, Steuerung
+- [ ] Felsen und Landemodul
+- [ ] Leistung auf dem iPad geprüft
