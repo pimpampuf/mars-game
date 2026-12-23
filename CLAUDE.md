@@ -53,6 +53,7 @@ Surviving Mars. Zielplattform ist später der PC.
 - [x] Geprüft: Godot läuft headless in der Cloud, Web-Export klappt und startet
       in Chromium
 - [ ] Plan vom Nutzer bestätigt
+- [x] Testszene und GitHub-Actions-Ablauf gebaut, in Chromium geprüft
 - [ ] Leere Testszene läuft auf dem iPad
 - [ ] Gelände
 - [ ] Himmel, Sonne, Nebel

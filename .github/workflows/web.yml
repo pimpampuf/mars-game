@@ -1,0 +1,81 @@
+name: Web-Export
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Godot aus dem Cache holen
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-web-nothreads
+
+      - name: Godot herunterladen
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          editor="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          templates="Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          target="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$HOME/godot" "$target" "$RUNNER_TEMP/dl"
+          cd "$RUNNER_TEMP/dl"
+          curl -fsSL --retry 3 --remote-name-all "$base/$editor.zip" "$base/$templates" "$base/SHA512-SUMS.txt"
+          grep -F -e "  $editor.zip" -e "  $templates" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q "$editor.zip"
+          mv "$editor" "$HOME/godot/godot"
+          unzip -qj "$templates" 'templates/web_nothreads*' templates/version.txt -d "$target"
+
+      - name: Web-Export bauen
+        run: |
+          set -o pipefail
+          mkdir -p build/web
+          "$HOME/godot/godot" --headless --path . --import 2>&1 | tee export.log
+          "$HOME/godot/godot" --headless --path . --export-release Web build/web/index.html 2>&1 | tee -a export.log
+          # Godot meldet Skriptfehler nicht immer über den Exit-Code.
+          if grep -E '(SCRIPT |Parse )?ERROR:' export.log; then
+            echo "::error::Godot hat Fehler gemeldet"
+            exit 1
+          fi
+          test -s build/web/index.wasm
+          test -s build/web/index.pck
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
