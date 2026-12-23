@@ -36,6 +36,18 @@ Surviving Mars. Zielplattform ist später der PC.
 - Mars-Schwerkraft: 3,71 m/s².
 - GitHub Actions baut bei jedem Push auf `main` und veröffentlicht auf GitHub Pages.
 
+## Aufbau
+
+- `tools/bake_terrain.gd` berechnet das Gelände vor und schreibt nach `terrain/`.
+  Nach Änderungen: `godot --headless --path . -s tools/bake_terrain.gd`, dann
+  `godot --headless --path . --import`. Dateien in `terrain/` nie von Hand ändern.
+- `scripts/terrain.gd` baut daraus Kacheln mit 4 Feinheitsstufen,
+  `shaders/terrain.gdshader` hebt die Gitter auf die richtige Höhe.
+  `Terrain.get_height(x, z)` liefert die Bodenhöhe.
+- Die Karte geht von -512 bis 512 m, der Landeplatz (0, 0) ist eben. Das Umland
+  außerhalb ist nur Kulisse.
+- `scripts/main.gd` ist eine vorläufige Kamerafahrt, bis der Astronaut kommt.
+
 ## Aktueller Meilenstein: M0 (Technik-Test)
 
 - Hügeliges Mars-Gelände mit Kratern und Felsen, ca. 1 x 1 km
@@ -55,8 +67,9 @@ Surviving Mars. Zielplattform ist später der PC.
       in Chromium
 - [x] Plan vom Nutzer bestätigt
 - [x] Testszene und GitHub-Actions-Ablauf gebaut, in Chromium geprüft
-- [ ] Leere Testszene läuft auf dem iPad
-- [ ] Gelände
+- [x] Testszene läuft auf dem iPad mit stabilen 60 FPS
+- [x] Gelände gebaut, in Chromium geprüft
+- [ ] Gelände auf dem iPad geprüft
 - [ ] Himmel, Sonne, Nebel
 - [ ] Astronaut, Kamera, Steuerung
 - [ ] Felsen und Landemodul
