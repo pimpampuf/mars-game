@@ -1,0 +1,147 @@
+class_name TouchControls
+extends Control
+## Touch-Steuerung: links Joystick, rechts wischen zum Umsehen, dazu drei Knöpfe.
+## Wer mit dem Daumen auf einem Knopf bleibt, kann sich damit trotzdem umsehen.
+
+signal jump_pressed
+signal camera_pressed
+
+const STICK_RADIUS := 95.0
+const KNOB_RADIUS := 42.0
+const STICK_DEAD_ZONE := 0.12
+const STICK_AREA := 0.42  # linker Anteil des Bildschirms
+const NO_FINGER := -0x7FFFFFFF  # Safari vergibt beliebige Fingernummern
+
+const FILL := Color(1, 1, 1, 0.14)
+const FILL_ACTIVE := Color(1, 0.62, 0.3, 0.5)
+const LINE := Color(1, 1, 1, 0.55)
+
+## Laufrichtung, Länge 0 bis 1. y = -1 heißt vorwärts.
+var move := Vector2.ZERO
+var sprint := false
+
+var _look := Vector2.ZERO
+var _stick_finger := NO_FINGER
+var _stick_center := Vector2.ZERO
+var _look_fingers := {}  # Finger -> letzte Position
+var _jump_finger := NO_FINGER
+
+
+func _ready() -> void:
+	mouse_filter = MOUSE_FILTER_IGNORE
+	visible = DisplayServer.is_touchscreen_available()
+	resized.connect(_release_all)
+	_release_all()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_release_all()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		visible = true
+		if event.pressed:
+			_press(event.index, event.position)
+		else:
+			_release(event.index)
+		queue_redraw()
+	elif event is InputEventScreenDrag:
+		if event.index == _stick_finger:
+			_move_stick(event.position)
+			queue_redraw()
+		elif _look_fingers.has(event.index):
+			# event.relative vermischt im Browser die Finger, deshalb selbst rechnen.
+			_look += event.position - _look_fingers[event.index]
+			_look_fingers[event.index] = event.position
+	elif event is InputEventKey or event is InputEventMouseButton:
+		visible = false  # am PC stören die Knöpfe nur
+
+
+## Liefert die Wischbewegung seit dem letzten Aufruf.
+func take_look() -> Vector2:
+	var result := _look
+	_look = Vector2.ZERO
+	return result
+
+
+func _press(finger: int, pos: Vector2) -> void:
+	if _hits(pos, _camera_center(), 48.0):
+		camera_pressed.emit()
+	elif _hits(pos, _jump_center(), 72.0):
+		_jump_finger = finger
+		_look_fingers[finger] = pos
+		jump_pressed.emit()
+	elif _hits(pos, _sprint_center(), 56.0):
+		sprint = not sprint
+		_look_fingers[finger] = pos
+	elif pos.x < size.x * STICK_AREA:
+		if _stick_finger == NO_FINGER:
+			_stick_finger = finger
+			_stick_center = pos  # der Joystick kommt zum Daumen
+	else:
+		_look_fingers[finger] = pos
+
+
+func _release(finger: int) -> void:
+	_look_fingers.erase(finger)
+	if finger == _jump_finger:
+		_jump_finger = NO_FINGER
+	if finger == _stick_finger:
+		_stick_finger = NO_FINGER
+		_stick_center = _stick_rest()
+		move = Vector2.ZERO
+		sprint = false
+
+
+func _release_all() -> void:
+	_look_fingers.clear()
+	_look = Vector2.ZERO
+	_jump_finger = NO_FINGER
+	_release(_stick_finger)
+	_stick_center = _stick_rest()
+	queue_redraw()
+
+
+func _move_stick(pos: Vector2) -> void:
+	var offset := ((pos - _stick_center) / STICK_RADIUS).limit_length(1.0)
+	var strength := inverse_lerp(STICK_DEAD_ZONE, 1.0, offset.length())
+	move = offset.normalized() * maxf(strength, 0.0)
+
+
+func _hits(pos: Vector2, center: Vector2, radius: float) -> bool:
+	return pos.distance_to(center) < radius * 1.15
+
+
+func _stick_rest() -> Vector2:
+	return Vector2(190.0, size.y - 200.0)
+
+
+func _jump_center() -> Vector2:
+	return size - Vector2(150.0, 175.0)
+
+
+func _sprint_center() -> Vector2:
+	return size - Vector2(310.0, 120.0)
+
+
+func _camera_center() -> Vector2:
+	return Vector2(size.x - 100.0, 100.0)
+
+
+func _draw() -> void:
+	draw_circle(_stick_center, STICK_RADIUS, FILL, true, -1.0, true)
+	draw_circle(_stick_center, STICK_RADIUS, LINE, false, 2.5, true)
+	draw_circle(_stick_center + move * STICK_RADIUS, KNOB_RADIUS,
+			FILL_ACTIVE if _stick_finger != NO_FINGER else LINE, true, -1.0, true)
+	_draw_button(_jump_center(), 72.0, "Springen", _jump_finger != NO_FINGER)
+	_draw_button(_sprint_center(), 56.0, "Sprint", sprint)
+	_draw_button(_camera_center(), 48.0, "Kamera", false)
+
+
+func _draw_button(center: Vector2, radius: float, text: String, active: bool) -> void:
+	draw_circle(center, radius, FILL_ACTIVE if active else FILL, true, -1.0, true)
+	draw_circle(center, radius, LINE, false, 2.5, true)
+	draw_string(get_theme_default_font(), center + Vector2(-radius, 7.0), text,
+			HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 20)

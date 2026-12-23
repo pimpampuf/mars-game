@@ -9,6 +9,12 @@ uniform float half_extent = 512.0;
 uniform float spacing = 1.0;
 uniform float surface_spacing = 1.0;
 
+// Silhouette des Astronauten, aus Richtung der Sonne gesehen (scripts/silhouette_shadow.gd).
+uniform sampler2D shadow_mask : filter_linear, repeat_disable;
+uniform vec3 shadow_center = vec3(0.0, -10000.0, 0.0);
+uniform mat3 shadow_basis = mat3(1.0);
+uniform float shadow_extent = 0.0;
+
 uniform vec3 color_dark : source_color = vec3(0.34, 0.225, 0.18);
 uniform vec3 color_sand : source_color = vec3(0.60, 0.385, 0.27);
 uniform vec3 color_dust : source_color = vec3(0.76, 0.56, 0.42);
@@ -31,11 +37,30 @@ vec3 unpack_normal(vec2 rg) {
 	return vec3(xz.x, sqrt(max(1.0 - dot(xz, xz), 0.0)), xz.y);
 }
 
+float object_shadow(vec3 pos) {
+	vec3 offset = (pos - shadow_center) * shadow_basis;
+	// offset.z zeigt zur Sonne: nur was hinter dem Objekt liegt, bekommt Schatten.
+	if (shadow_extent <= 0.0 || offset.z > 0.5
+			|| max(abs(offset.x), abs(offset.y)) > shadow_extent * 0.5) {
+		return 0.0;
+	}
+	vec2 uv = vec2(offset.x, -offset.y) / shadow_extent + 0.5;
+	// Je weiter vom Objekt weg, desto weicher und blasser.
+	float distance_behind = max(-offset.z, 0.0);
+	float blur = (0.008 + 0.006 * distance_behind) / shadow_extent;
+	float mask = texture(shadow_mask, uv).a * 2.0;
+	mask += texture(shadow_mask, uv + vec2(blur, blur * 0.4)).a;
+	mask += texture(shadow_mask, uv + vec2(-blur * 0.4, blur)).a;
+	mask += texture(shadow_mask, uv + vec2(-blur, -blur * 0.4)).a;
+	mask += texture(shadow_mask, uv + vec2(blur * 0.4, -blur)).a;
+	return mask / 6.0 * (1.0 - smoothstep(12.0, 30.0, distance_behind));
+}
+
 void fragment() {
 	float texels = half_extent * 2.0 / surface_spacing + 1.0;
 	vec2 uv = ((world_pos.xz + half_extent) / surface_spacing + 0.5) / texels;
 	vec4 surface = texture(surface_map, uv);
-	sunlit = surface.a;
+	sunlit = min(surface.a, 1.0 - object_shadow(world_pos));
 	vec3 near_detail = texture(detail_map, world_pos.xz / 4.0).rgb;
 	// Zweite, gedrehte Lage bricht die Wiederholung auf.
 	vec2 turned = vec2(world_pos.x * 0.8 - world_pos.z * 0.6, world_pos.x * 0.6 + world_pos.z * 0.8);

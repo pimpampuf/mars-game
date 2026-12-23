@@ -52,7 +52,16 @@ Surviving Mars. Zielplattform ist später der PC.
 - Die Versionsnummer im Bild ist die laufende Nummer des GitHub-Baus. Der Bau setzt
   sie ein und benennt die Spieldaten danach (`tools/stamp_web_build.py`), damit
   Safari keine alte Fassung aus dem Zwischenspeicher zeigt.
-- `scripts/main.gd` ist eine vorläufige Kamerafahrt, bis der Astronaut kommt.
+- `scripts/player.gd` ist die Figur samt Kamera. Alle Werte zum Spielgefühl
+  (Tempo, Sprung, Empfindlichkeit) stehen dort oben als Konstanten.
+- `scripts/astronaut_model.gd` baut den Platzhalter-Astronauten aus einfachen Formen.
+- `scripts/touch_controls.gd` ist Joystick, Wischfläche und Knöpfe. Fingerbewegungen
+  dort selbst berechnen: `event.relative` vermischt im Browser die Finger.
+- **Keine Echtzeit-Schatten einschalten:** Im Compatibility-Renderer wird das Gelände
+  dann doppelt gezeichnet und die Farben überstrahlen. Bewegte Objekte bekommen ihren
+  Schatten über `scripts/silhouette_shadow.gd`.
+- Objekte auf dem Gelände nutzen `shaders/mars_object.gdshader`, damit sie im Schatten
+  eines Hügels dunkel werden.
 
 ## Aktueller Meilenstein: M0 (Technik-Test)
 
@@ -77,7 +86,8 @@ Surviving Mars. Zielplattform ist später der PC.
 - [x] Gelände gebaut, in Chromium geprüft
 - [x] Gelände auf dem iPad vom Nutzer abgenommen (iPad Air 5, M1)
 - [x] Himmel, Sonne, Nebel gebaut, in Chromium geprüft
-- [ ] Himmel, Sonne, Nebel auf dem iPad geprüft
-- [ ] Astronaut, Kamera, Steuerung
+- [x] Himmel, Sonne, Nebel vom Nutzer abgenommen, 60 FPS auf dem iPad
+- [x] Astronaut, Kamera, Steuerung gebaut, in Chromium geprüft
+- [ ] Astronaut, Kamera, Steuerung auf dem iPad geprüft
 - [ ] Felsen und Landemodul
 - [ ] Leistung auf dem iPad geprüft

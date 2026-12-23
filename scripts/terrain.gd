@@ -21,6 +21,7 @@ var _lod_meshes: Array[ArrayMesh] = []
 var _chunks: Array[MeshInstance3D] = []
 var _chunk_lods: PackedInt32Array
 var _last_update := Vector3.INF
+var _inner_material: ShaderMaterial
 
 
 func _ready() -> void:
@@ -28,10 +29,12 @@ func _ready() -> void:
 	for cells in LOD_CELLS:
 		_lod_meshes.append(_make_grid(INNER.chunk_size, cells, 6.0))
 	_chunks = _add_chunks(INNER, INNER_SURFACE, _lod_meshes[-1], 6.0, false)
+	_inner_material = _chunks[0].material_override
 	_chunk_lods.resize(_chunks.size())
 	_chunk_lods.fill(LOD_CELLS.size() - 1)
 	var outer_mesh := _make_grid(OUTER.chunk_size, roundi(OUTER.chunk_size / OUTER.spacing), 30.0)
 	_add_chunks(OUTER, OUTER_SURFACE, outer_mesh, 30.0, true)
+	_add_collision()
 
 
 func _process(_delta: float) -> void:
@@ -48,9 +51,27 @@ func get_height(x: float, z: float) -> float:
 	var fz := clampf((z + INNER.half_extent()) / INNER.spacing, 0.0, n - 1.001)
 	var i := int(fx)
 	var j := int(fz)
-	var top := lerpf(_heights[j * n + i], _heights[j * n + i + 1], fx - i)
-	var bottom := lerpf(_heights[(j + 1) * n + i], _heights[(j + 1) * n + i + 1], fx - i)
-	return lerpf(top, bottom, fz - j)
+	var u := fx - i
+	var v := fz - j
+	# Gleiche Dreiecke wie Gitter und Kollision, sonst schwebt man bis zu 13 cm daneben.
+	var right := _heights[j * n + i + 1]
+	var below := _heights[(j + 1) * n + i]
+	if u + v < 1.0:
+		var near := _heights[j * n + i]
+		return near + (right - near) * u + (below - near) * v
+	var far := _heights[(j + 1) * n + i + 1]
+	return far + (below - far) * (1.0 - u) + (right - far) * (1.0 - v)
+
+
+## Bild und Lage des Schattens, den SilhouetteShadow für den Boden aufnimmt.
+func set_shadow_source(mask: Texture2D, basis_to_sun: Basis, extent: float) -> void:
+	_inner_material.set_shader_parameter("shadow_mask", mask)
+	_inner_material.set_shader_parameter("shadow_basis", basis_to_sun)
+	_inner_material.set_shader_parameter("shadow_extent", extent)
+
+
+func move_shadow(center: Vector3) -> void:
+	_inner_material.set_shader_parameter("shadow_center", center)
 
 
 func _update_lods(eye: Vector3) -> void:
@@ -67,6 +88,18 @@ func _update_lods(eye: Vector3) -> void:
 		if lod != _chunk_lods[k]:
 			_chunk_lods[k] = lod
 			chunk.mesh = _lod_meshes[lod]
+
+
+func _add_collision() -> void:
+	var shape := HeightMapShape3D.new()
+	shape.map_width = INNER.heights.get_width()
+	shape.map_depth = INNER.heights.get_width()
+	shape.map_data = _heights
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	var body := StaticBody3D.new()
+	body.add_child(collider)
+	add_child(body)
 
 
 func _add_chunks(data: TerrainData, surface: Texture2D, mesh: ArrayMesh, skirt: float,
