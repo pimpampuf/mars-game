@@ -46,6 +46,9 @@ Surviving Mars. Zielplattform ist später der PC.
   `Terrain.get_height(x, z)` liefert die Bodenhöhe.
 - Die Karte geht von -512 bis 512 m, der Landeplatz (0, 0) ist eben. Das Umland
   außerhalb ist nur Kulisse.
+- Die Versionsnummer im Bild ist die laufende Nummer des GitHub-Baus. Der Bau setzt
+  sie ein und benennt die Spieldaten danach (`tools/stamp_web_build.py`), damit
+  Safari keine alte Fassung aus dem Zwischenspeicher zeigt.
 - `scripts/main.gd` ist eine vorläufige Kamerafahrt, bis der Astronaut kommt.
 
 ## Aktueller Meilenstein: M0 (Technik-Test)

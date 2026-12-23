@@ -47,8 +47,12 @@ jobs:
           unzip -qj "$templates" 'templates/web_nothreads*' templates/version.txt -d "$target"
 
       - name: Web-Export bauen
+        env:
+          VERSION: ${{ github.run_number }}
         run: |
           set -o pipefail
+          sed -i "s/^config\/version=.*/config\/version=\"$VERSION\"/" project.godot
+          grep -qF "config/version=\"$VERSION\"" project.godot
           mkdir -p build/web
           "$HOME/godot/godot" --headless --path . --import 2>&1 | tee export.log
           "$HOME/godot/godot" --headless --path . --export-release Web build/web/index.html 2>&1 | tee -a export.log
@@ -59,6 +63,7 @@ jobs:
           fi
           test -s build/web/index.wasm
           test -s build/web/index.pck
+          python3 tools/stamp_web_build.py build/web "$VERSION"
 
       - uses: actions/configure-pages@v6
 

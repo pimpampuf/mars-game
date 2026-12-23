@@ -8,6 +8,7 @@ const ORBIT_SPEED := 0.06
 ## Erst einschwingen lassen, bevor der FPS-Tiefstwert zählt.
 const SETTLE_TIME := 3.0
 
+var _version: String = ProjectSettings.get_setting("application/config/version")
 var _ground := false
 var _time := 0.0
 var _path_angle := 0.0
@@ -29,7 +30,8 @@ func _process(delta: float) -> void:
 	var fps := int(Engine.get_frames_per_second())
 	if _time > SETTLE_TIME:
 		_lowest_fps = fps if _lowest_fps == 0 else mini(_lowest_fps, fps)
-	_info.text = "%s\nFPS: %d (Tiefstwert: %s)\nDreiecke: %d Tsd.\nTippen: Kamera wechseln" % [
+	_info.text = "Version %s - %s\nFPS: %d (Tiefstwert: %s)\nDreiecke: %d Tsd.\nTippen: Kamera wechseln" % [
+		_version,
 		"Bodennähe" if _ground else "Überblick",
 		fps,
 		str(_lowest_fps) if _lowest_fps > 0 else "...",
