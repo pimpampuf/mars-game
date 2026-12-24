@@ -117,15 +117,52 @@ Surviving Mars. Zielplattform ist später der PC.
 
 ## Aktueller Meilenstein: M1 (Epoche 1 „Landung“)
 
-Der Plan für M1 fehlt noch. Offen und vom Nutzer zu entscheiden: erstes Ziel nach der
-Landung, wie hart das Spiel ist (kann man sterben?), womit die Epoche endet.
-Bis dahin nur bauen, was der Nutzer ausdrücklich nennt:
+Schon gebaut:
 
 - Kapsel betreten und verlassen (0.1.1)
 - Kapsel außen und innen realistisch (0.1.2)
 - Astronaut im Stil der Kapsel mit neuen Bewegungen (0.1.3)
 - Karte und Mars schöner und realistischer (0.1.4)
 - Beine knicken bergab nicht mehr ein (0.1.5)
+
+### Plan: VORSCHLAG, wartet auf das OK des Nutzers. Vorher nichts davon bauen.
+
+**Idee:** Man landet allein, die Fracht liegt verstreut. Immer derselbe Ablauf: hingehen, Teil holen, zur Kapsel
+tragen, aufstellen. Jedes Teil macht den nächsten Weg möglich.
+
+- **Erstes Ziel:** Strom, eine Solaranlage neben der Kapsel.
+- **Sterben:** nicht endgültig. Ohne Luft wird man ohnmächtig und wacht in der Kapsel auf, das getragene
+  Teil bleibt draußen liegen.
+- **Ende:** Das erste Wohnmodul steht, man verbringt die erste Nacht darin.
+- **Luft:** Tank 3 Minuten, mit dem Sauerstoffgerät 6. Sprinten verbraucht doppelt. In der Kapsel füllt er sich.
+- **Tragen:** immer nur ein Teil in den Händen, rund 2,8 m/s, ohne Sprint. Kein Inventar, Plätze zum
+  Aufstellen sind fest vorgegeben.
+
+Ziele, alle vom Start aus sichtbar und im Spiel abgelaufen (Zeit für den einfachen Weg im normalen Lauf):
+
+| Ziel | Ort (x, z) | Weg | Was es bringt |
+|---|---|---|---|
+| 1 Strom | (19, -7) neben der Kapsel | | Kapsel läuft, Funk zeigt die Frachtkisten |
+| 2 Luft | (178, 2) Hügel rechts, 45 m hoch | 55 s | Sauerstoffgerät, größerer Tank |
+| 3 Wasser | (-334, -25) Dünen links | 90 s | Ofen holt Wasser aus dem Sand, Kanister zurücktragen |
+| 4 Zuhause | (-57, -225) Berg vorne, 98 m hoch | 93 s | Wohnmodul, Bauplatz (30, -17) noch einebnen |
+
+Mit 3 Minuten Luft schafft man nur Ziel 2 (hin und mit Teil zurück rund 123 s), nicht 3 (212 s) und 4 (206 s).
+Auf den Berg geht es geradeaus nicht, bei (-39, -162) und (3, -171) ist eine Stufe zu steil. Begehbar ist der
+Bogen links herum: (-25, -48), (-56, -88), (-85, -128), (-75, -154), (-98, -190), (-98, -230).
+
+Schritte:
+
+1. 0.1.6 Zielanzeige, Tragen, Solaranlage
+2. 0.1.7 Luft mit Atemgeräusch und Ohnmacht, erste Frachtkiste. **Danach entscheidet der Nutzer, ob der Kern
+   Spaß macht**, erst dann weiter
+3. 0.1.8 Start in der Kapsel, Funksprüche als Text, automatisches Speichern
+4. 0.1.9 Wasser in den Dünen
+5. 0.1.10 Wohnmodul mit Innenraum, Ende der Epoche
+6. 0.1.11 Ton: Schritte, Wind, Geräte, Funk
+7. 0.1.12 Landeanflug als Einstieg, Feinschliff
+
+Nicht in Epoche 1: Inventar, freies Bauen, NPCs, Menüs, Fahrzeuge, Hunger, Tag und Nacht.
 
 **Noch nicht freigegeben:** Sauerstoff, Inventar, Bausystem, NPCs, Menüs.
 
@@ -150,4 +187,5 @@ Bis dahin nur bauen, was der Nutzer ausdrücklich nennt:
       Der NASA-Astronaut aus 0.1.2 gefiel nicht. Zur Bildrate gab es keine Rückmeldung
 - [x] Neuer Astronaut (0.1.3) und neuer Mars (0.1.4) vom Nutzer abgenommen („Sehr gut“), nur die
       Beine knickten bergab zu stark ein. Zur Bildrate gab es keine Rückmeldung
-- [ ] Neue Beinbewegung (0.1.5) auf dem iPad geprüft
+- [x] Neue Beinbewegung (0.1.5) vom Nutzer abgenommen („Passt“). Zur Bildrate gab es keine Rückmeldung
+- [ ] Plan für M1 vom Nutzer bestätigt
