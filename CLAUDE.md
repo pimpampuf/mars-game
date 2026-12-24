@@ -127,6 +127,9 @@ Schon gebaut:
 
 ### Plan: VORSCHLAG, wartet auf das OK des Nutzers. Vorher nichts davon bauen.
 
+Der Nutzer plant in einem anderen Chat weiter und bringt die Ergebnisse mit. Grundlage dafür ist `SPIELSTAND.md`,
+bei sichtbaren Änderungen am Spiel dort nachtragen.
+
 **Idee:** Man landet allein, die Fracht liegt verstreut. Immer derselbe Ablauf: hingehen, Teil holen, zur Kapsel
 tragen, aufstellen. Jedes Teil macht den nächsten Weg möglich.
 
