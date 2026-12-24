@@ -1,7 +1,8 @@
 class_name Lander
 extends Node3D
-## Landemodul aus einfachen Formen, rund 6 m hoch, dazu ein Mast mit Blinklicht als
-## Orientierungspunkt. Die Leiter zeigt nach -Z, der Boden ist bei y = 0.
+## Landemodul, rund 6 m hoch, dazu ein Mast mit Blinklicht als Orientierungspunkt.
+## Die Leiter zeigt nach -Z, der Boden ist bei y = 0. Das Modell baut tools/blender/lander.py,
+## hier kommen Material, Kollision und die Umschaltung zwischen innen und außen dazu.
 
 ## Standort (x, z). Das Gelände ist dort eingeebnet: Wer ihn ändert, muss
 ## tools/bake_terrain.gd neu laufen lassen.
@@ -9,20 +10,21 @@ const SITE := Vector2(9.5, -15.0)
 const RENDER_LAYER := 4
 const LEG_COUNT := 4
 
-const SHADER := preload("res://shaders/mars_object.gdshader")
+const MODEL := preload("res://models/lander.glb")
+const SHADER := preload("res://shaders/mars_model.gdshader")
 const SURFACE := preload("res://terrain/inner_surface.png")
-
-const WHITE := Color(0.84, 0.83, 0.80)
-const GOLD := Color(0.78, 0.50, 0.16)
-const GREY := Color(0.42, 0.42, 0.44)
-const DARK := Color(0.10, 0.10, 0.12)
-const ORANGE := Color(0.85, 0.36, 0.10)
-const GLOSS := {GOLD: 0.45, DARK: 0.6}
+## Texturen je Teil: Farbe, Oberfläche, dazu Umgebungsschatten, Rauheit, Metall und Sonne.
+const TEXTURES := {
+	"Base": [preload("res://models/lander_base_color.png"), preload("res://models/lander_base_normal.png"),
+			preload("res://models/lander_base_orm.png")],
+	"Cabin": [preload("res://models/lander_cabin_color.png"), preload("res://models/lander_cabin_normal.png"),
+			preload("res://models/lander_cabin_orm.png")],
+}
+const BEACON := Vector3(-0.35, 8.25, 0.2)
 
 @export var terrain: Terrain
 
-var _kit := MeshKit.new()
-var _exterior := Node3D.new()
+var _exterior: Node3D = MODEL.instantiate()
 var _materials: Array[ShaderMaterial] = []
 var _body := StaticBody3D.new()
 
@@ -35,13 +37,13 @@ func _ready() -> void:
 	position = Vector3(SITE.x, terrain.get_height(SITE.x, SITE.y), SITE.y)
 	add_child(_body)
 	add_child(_exterior)
-	_build_descent_stage()
-	_build_cabin()
-	for k in LEG_COUNT:
-		_build_leg(TAU * (k / float(LEG_COUNT)))
-	_build_ladder()
+	for mesh: MeshInstance3D in _exterior.find_children("*", "MeshInstance3D", true, false):
+		mesh.material_override = _make_material(TEXTURES[String(mesh.name)])
+		mesh.layers = RENDER_LAYER
+	$Beacon.position = BEACON
+	$Beam.position = BEACON
+	_build_colliders()
 	show_interior(false)
-	_kit.build(_exterior, _make_material, RENDER_LAYER)
 
 
 ## Innen gibt es nur den Innenraum, außen nur die Hülle. So darf der Raum etwas größer
@@ -67,87 +69,24 @@ func get_shadow_materials() -> Array[ShaderMaterial]:
 	return _materials
 
 
-func _build_descent_stage() -> void:
-	_kit.cylinder(GOLD, 2.0, 2.0, 1.5, Vector3(0, 2.25, 0), 8)
-	_kit.cylinder(GOLD, 2.0, 1.45, 0.35, Vector3(0, 1.325, 0), 8)
-	_kit.cylinder(GREY, 2.08, 2.08, 0.14, Vector3(0, 3.07, 0), 8)
-	_kit.cylinder(GREY, 2.04, 2.04, 0.08, Vector3(0, 1.54, 0), 8)
-	_kit.cylinder(DARK, 0.32, 0.78, 0.85, Vector3(0, 0.78, 0), 24)
-	for k in 4:
-		var around := Basis(Vector3.UP, TAU * (k + 0.5) / 4.0)
-		_kit.sphere(WHITE, 0.52, around * Vector3(0, 2.3, -1.72))
+func _build_colliders() -> void:
 	_solid_cylinder(2.05, 2.0, 2.15)
 	_solid_cylinder(0.8, 0.8, 0.75)
-
-
-func _build_cabin() -> void:
-	_kit.cylinder(WHITE, 1.45, 1.45, 1.6, Vector3(0, 3.94, 0), 32)
-	_kit.cylinder(ORANGE, 1.465, 1.465, 0.13, Vector3(0, 4.52, 0), 32)
-	_kit.cylinder(GREY, 1.48, 1.48, 0.1, Vector3(0, 3.2, 0), 32)
-	_kit.cylinder(WHITE, 0.72, 1.45, 0.75, Vector3(0, 5.115, 0), 32)
-	_kit.cylinder(GREY, 0.6, 0.6, 0.28, Vector3(0, 5.62, 0), 24)
-	_kit.cylinder(DARK, 0.48, 0.48, 0.06, Vector3(0, 5.77, 0), 24)
-	# Luke, Vorbau und Fenster auf der Leiterseite
-	_kit.box(GREY, Vector3(0.95, 1.2, 0.12), Vector3(0, 3.78, -1.42))
-	_kit.box(WHITE, Vector3(0.78, 1.03, 0.12), Vector3(0, 3.78, -1.46))
-	_kit.box(DARK, Vector3(0.3, 0.2, 0.12), Vector3(0, 4.05, -1.49))
-	_kit.box(GREY, Vector3(1.1, 0.07, 1.0), Vector3(0, 3.12, -2.2))
-	for side: float in [-1.0, 1.0]:
-		var turn := Basis(Vector3.UP, 0.62 * side)
-		_kit.box(GREY, Vector3(0.56, 0.5, 0.1), turn * Vector3(0, 4.06, -1.43), turn)
-		_kit.box(DARK, Vector3(0.44, 0.38, 0.1), turn * Vector3(0, 4.06, -1.455), turn)
-		_kit.strut(GREY, 0.025, Vector3(0.52 * side, 3.12, -2.66), Vector3(0.52 * side, 4.05, -2.66))
-		_kit.strut(GREY, 0.025, Vector3(0.52 * side, 4.05, -2.66), Vector3(0.52 * side, 4.05, -1.4))
-	# Steuerdüsen
-	for k in 4:
-		var turn := Basis(Vector3.UP, TAU * (k + 0.5) / 4.0)
-		_kit.box(GREY, Vector3(0.3, 0.34, 0.24), turn * Vector3(0, 4.25, -1.55), turn)
-		for tilt: float in [-1.0, 1.0]:
-			_kit.cylinder(DARK, 0.03, 0.09, 0.16, turn * Vector3(0, 4.25 + 0.24 * tilt, -1.58), 10,
-					turn * Basis(Vector3.RIGHT, PI if tilt > 0.0 else 0.0))
-	# Schüssel und Mast
-	var aim := Basis(Vector3.UP, 2.3) * Basis(Vector3.RIGHT, -0.75)
-	_kit.strut(GREY, 0.035, Vector3(0.75, 5.1, 0.7), Vector3(1.15, 5.95, 1.05))
-	_kit.cylinder(WHITE, 0.55, 0.08, 0.2, Vector3(1.15, 6.0, 1.05), 24, aim)
-	_kit.strut(GREY, 0.03, Vector3(-0.35, 5.5, 0.2), Vector3(-0.35, 8.2, 0.2))
-	_kit.strut(GREY, 0.018, Vector3(-0.75, 7.2, 0.2), Vector3(0.05, 7.2, 0.2))
-	_kit.sphere(ORANGE, 0.09, Vector3(-0.35, 8.22, 0.2))
-	$Beacon.position = Vector3(-0.35, 8.25, 0.2)
-	$Beam.position = $Beacon.position
 	_solid_cylinder(1.47, 2.7, 4.4)
+	for k in LEG_COUNT:
+		var turn := Basis(Vector3.UP, TAU * k / LEG_COUNT)
+		_solid_strut(turn * Vector3(0, 2.75, -1.95), turn * Vector3(0, 0.12, -3.7), 0.12)
 
 
-func _build_leg(angle: float) -> void:
-	var turn := Basis(Vector3.UP, angle)
-	var foot := Vector3(0, 0.12, -3.7)
-	var top := Vector3(0, 2.75, -1.95)
-	var knee := top.lerp(foot, 0.55)
-	_kit.strut(WHITE, 0.10, turn * top, turn * knee)
-	_kit.strut(GREY, 0.065, turn * knee, turn * foot)
-	for side: float in [-1.0, 1.0]:
-		_kit.strut(GREY, 0.045, turn * Vector3(0.95 * side, 1.6, -1.7), turn * knee)
-	_kit.cylinder(GREY, 0.36, 0.5, 0.14, turn * Vector3(0, 0.07, -3.7), 20)
-	_solid_strut(turn * top, turn * foot, 0.12)
-
-
-func _build_ladder() -> void:
-	var top := Vector3(0, 3.1, -2.72)
-	var bottom := Vector3(0, 0.75, -3.62)
-	for side: float in [-0.24, 0.24]:
-		_kit.strut(WHITE, 0.03, top + Vector3.RIGHT * side, bottom + Vector3.RIGHT * side)
-	for k in 8:
-		var pos := top.lerp(bottom, (k + 0.5) / 8.0)
-		_kit.strut(WHITE, 0.022, pos + Vector3.LEFT * 0.24, pos + Vector3.RIGHT * 0.24)
-
-
-func _make_material(color: Color) -> ShaderMaterial:
+func _make_material(textures: Array) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = SHADER
 	material.set_shader_parameter("surface_map", SURFACE)
 	material.set_shader_parameter("ground_height", position.y)
 	material.set_shader_parameter("to_sun", Sun.direction())
-	material.set_shader_parameter("albedo", color)
-	material.set_shader_parameter("gloss", GLOSS.get(color, 0.0))
+	material.set_shader_parameter("color_map", textures[0])
+	material.set_shader_parameter("normal_map", textures[1])
+	material.set_shader_parameter("orm_map", textures[2])
 	_materials.append(material)
 	return material
 
@@ -163,7 +102,7 @@ func _solid_strut(from: Vector3, to: Vector3, radius: float) -> void:
 	var shape := CapsuleShape3D.new()
 	shape.radius = radius
 	shape.height = from.distance_to(to) + radius * 2.0
-	_add_shape(shape, Transform3D(MeshKit.along(to - from), (from + to) * 0.5))
+	_add_shape(shape, Transform3D(Basis(Quaternion(Vector3.UP, (to - from).normalized())), (from + to) * 0.5))
 
 
 func _add_shape(shape: Shape3D, xform: Transform3D) -> void:

@@ -7,10 +7,9 @@ render_mode specular_disabled;
 // Spiegelungen des Marshimmels selbst, weil es keine Echtzeit-Schatten gibt.
 uniform sampler2D color_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic;
-// Rot = Umgebungsschatten, Grün = Rauheit, Blau = Metall
+// Rot = Umgebungsschatten, Grün = Rauheit, Blau = Metall. Alpha = ob die Sonne hinkommt,
+// vorberechnet für Dinge, die sich nie bewegen (0,1 = Schatten, 1 = Sonne).
 uniform sampler2D orm_map : filter_linear_mipmap;
-// 1 = Sonne kommt hin, vorberechnet. Nur für Dinge, die sich nie bewegen.
-uniform sampler2D sun_map : filter_linear_mipmap, hint_default_white;
 
 uniform sampler2D surface_map : filter_linear_mipmap, repeat_disable;
 uniform sampler2D rock_shadow_map : filter_linear_mipmap, repeat_disable, hint_default_white;
@@ -21,6 +20,7 @@ uniform vec3 to_sun = vec3(0.0, 1.0, 0.0);
 
 varying vec3 world_pos;
 varying float sunlit;
+varying vec3 glint;  // Farbe des Sonnenglanzes: bei Metall die des Metalls
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -52,12 +52,12 @@ vec3 surroundings(vec3 direction, float roughness) {
 
 void fragment() {
 	vec3 base = texture(color_map, UV).rgb;
-	vec3 orm = texture(orm_map, UV).rgb;
+	vec4 orm = texture(orm_map, UV);
 	float shade = orm.r;
 	float roughness = max(orm.g, 0.05);
 	float metal = orm.b;
 	NORMAL_MAP = texture(normal_map, UV).rgb;
-	sunlit = texture(sun_map, UV).r * static_light(world_pos) * light_past_casters(world_pos, 0.0);
+	sunlit = clamp((orm.a - 0.1) / 0.9, 0.0, 1.0) * static_light(world_pos) * light_past_casters(world_pos, 0.0);
 
 	// NORMAL_MAP wirkt erst nach fragment(), für die Spiegelung hier selbst rechnen.
 	vec3 bump = NORMAL_MAP * 2.0 - 1.0;
@@ -69,6 +69,10 @@ void fragment() {
 	vec3 f0 = mix(vec3(0.04), base, metal);
 	vec3 fresnel = f0 + (max(vec3(1.0 - roughness), f0) - f0) * pow(1.0 - facing, 5.0);
 
+	// Farbiges Metall etwas kräftiger, sonst bleicht Gold im hellen Glanz ins Gelbgrüne aus.
+	vec3 hue = base / max(max(base.r, max(base.g, base.b)), 0.001);
+	glint = mix(vec3(0.04), base * mix(vec3(1.0), hue, 0.5) * 0.9, metal);
+
 	ALBEDO = base * (1.0 - metal);
 	ROUGHNESS = roughness;
 	METALLIC = metal;
@@ -76,7 +80,7 @@ void fragment() {
 	// Von unten kommt weniger Himmelslicht, dafür etwas rötliches vom Boden.
 	AO = shade * mix(0.5, 1.0, world_n.y * 0.5 + 0.5);
 	AO_LIGHT_AFFECT = 0.0;
-	EMISSION = surroundings(mirrored, roughness) * fresnel * shade
+	EMISSION = surroundings(mirrored, roughness) * fresnel * shade * (1.0 + 0.35 * metal)
 			+ ALBEDO * vec3(0.16, 0.055, 0.02) * shade * clamp(0.35 - world_n.y * 0.65, 0.0, 1.0);
 }
 
@@ -90,6 +94,7 @@ void light() {
 	float a = ROUGHNESS * ROUGHNESS;
 	float a2 = max(a * a, 0.0006);
 	float d = nh * nh * (a2 - 1.0) + 1.0;
-	float shine = min(a2 / (d * d), 60.0) * 0.25 / max(mix(1.0, clamp(dot(LIGHT, half_way), 0.0, 1.0), 0.9), 0.2);
-	SPECULAR_LIGHT += towards * sun * shine * mix(0.04, 0.8, METALLIC);
+	float peak = a2 / (d * d) * 0.25;
+	float shine = peak / (1.0 + peak * 0.25) / max(mix(1.0, clamp(dot(LIGHT, half_way), 0.0, 1.0), 0.9), 0.2);
+	SPECULAR_LIGHT += towards * sun * shine * glint;
 }

@@ -22,7 +22,7 @@ Surviving Mars. Zielplattform ist später der PC.
 - Kleine Schritte. Jeden Schritt: auf Fehler prüfen, committen, dann sagen, was
   zu testen ist.
 - Nichts bauen, was nicht zum aktuellen Meilenstein gehört.
-- Geprüfte M0-Schritte dürfen direkt auf `main` gepusht werden (vom Nutzer erlaubt).
+- Geprüfte Schritte immer direkt auf `main` pushen (vom Nutzer dauerhaft erlaubt).
 - Ehrlich berichten: Was nur in der Cloud geprüft wurde, ist nicht auf dem iPad
   geprüft. Vor allem die Bildrate lässt sich nur auf dem iPad beurteilen.
 
@@ -57,7 +57,19 @@ Surviving Mars. Zielplattform ist später der PC.
   (`tools/stamp_web_build.py`), damit Safari keine alte Fassung zeigt.
 - `scripts/player.gd` ist die Figur samt Kamera. Alle Werte zum Spielgefühl
   (Tempo, Sprung, Empfindlichkeit) stehen dort oben als Konstanten.
-- `scripts/astronaut_model.gd` baut den Platzhalter-Astronauten aus einfachen Formen.
+- `scripts/astronaut_model.gd` lädt das Modell und berechnet die Bewegungen (Gehen, Rennen,
+  Springen, Landen) aus Kurven oben in der Datei, fertige Animationen gibt es nicht.
+- **Modelle** kommen aus `tools/blender/*.py` und liegen fertig in `models/`, dort nie von Hand
+  ändern. Blender läuft als Python-Modul: `pip install bpy` (Python 3.13), dann z. B.
+  `python tools/blender/lander.py .` Die möglichen Schalter stehen oben in jeder Datei.
+  - `astronaut.py`: Grundlage ist der Z2-Anzug aus github.com/nasa/NASA-3D-Resources (frei, ohne
+    Urheberrecht). Die NASA-Logos sind entfernt, weil ihre Nutzung eingeschränkt ist: nicht
+    wieder einbauen. Die Quelldatei ist Draco-gepackt, vorher mit gltf-transform entpacken.
+  - `lander.py`, `interior.py`: selbst gebaut, Bausteine und Materialien in `kit.py`.
+  - Sonne und Umgebungsschatten sind eingebacken: Bei neuem Sonnenstand oder Standort der
+    Kapsel beide neu laufen lassen (je rund 5 Minuten).
+  - Nach dem Backen `godot --headless --path . --import`. Texturen verlustbehaftet mit Mipmaps.
+- `shaders/mars_model.gdshader` zeichnet Astronaut und Kapsel außen samt Himmelsspiegelung.
 - `scripts/touch_controls.gd` ist Joystick, Wischfläche und Knöpfe. Fingerbewegungen
   dort selbst berechnen: `event.relative` vermischt im Browser die Finger.
 - **Keine Echtzeit-Schatten einschalten:** Im Compatibility-Renderer wird das Gelände
@@ -70,18 +82,19 @@ Surviving Mars. Zielplattform ist später der PC.
   Bei neuem Standort das Gelände neu berechnen.
 - `scripts/capsule_interior.gd` ist der Innenraum. Er sitzt an der echten Stelle in der
   Kapsel, sichtbar ist aber immer nur innen oder außen (`Lander.show_interior`). Er darf
-  deshalb größer sein als die Hülle. Sein Licht rechnet `shaders/interior.gdshader`.
-  Innen gilt statt der Physik nur ein Kreis, in dem man laufen kann.
+  deshalb größer sein als die Hülle. Das Licht steckt fertig in `models/interior_light.png`,
+  `shaders/interior.gdshader` ergänzt nur Spiegelungen. Die Maße stehen in der `.gd` und in
+  `interior.py`, beide müssen gleich sein. Innen gilt statt der Physik nur ein Kreis, in dem
+  man laufen kann.
 - `scripts/interactable.gd`: Alles, was man benutzen kann, bekommt so einen Knoten. Knopf
   und Taste E zeigt `scripts/main.gd` von selbst an.
-- `scripts/mesh_kit.gd` setzt Modelle aus einfachen Formen zusammen.
 - Über dem Landemodul steht ein Lichtstrahl (`shaders/beam.gdshader`), weil man das
   Modul selbst nur von rund einem Viertel der weiter entfernten Fläche sieht.
 - `scripts/quality_guard.gd` misst Ruckler und schaltet notfalls die Kantenglättung ab.
 - Aussehen der Ladeseite: `splash.png` und `html/head_include` in `export_presets.cfg`.
 - Der fertige Export prüft nicht, ob ein Objekt noch existiert. Zugriffe auf gelöschte
   Knoten zerstören dort den Speicher und lassen den Tab abstürzen.
-- Objekte auf dem Gelände nutzen `shaders/mars_object.gdshader`, damit sie im Schatten
+- Neue Objekte auf dem Gelände nutzen `shaders/mars_model.gdshader`, damit sie im Schatten
   eines Hügels dunkel werden.
 
 ## Aktueller Meilenstein: M1 (Epoche 1 „Landung“)
@@ -90,12 +103,12 @@ Der Plan für M1 fehlt noch. Offen und vom Nutzer zu entscheiden: erstes Ziel na
 Landung, wie hart das Spiel ist (kann man sterben?), womit die Epoche endet.
 Bis dahin nur bauen, was der Nutzer ausdrücklich nennt:
 
-- Kapsel betreten und verlassen
+- Kapsel betreten und verlassen (0.1.1)
+- Astronaut und Kapsel außen und innen realistisch (0.1.2)
 
 **Noch nicht freigegeben:** Sauerstoff, Inventar, Bausystem, NPCs, Menüs.
 
-**Für später gemerkt:** Der Mars soll realistischer aussehen. Astronaut und Kapsel
-gefallen dem Nutzer so, daran nichts ändern.
+**Für später gemerkt:** Der Mars soll realistischer aussehen.
 
 ## Stand
 
@@ -115,3 +128,4 @@ gefallen dem Nutzer so, daran nichts ändern.
 - [x] Feinschliff gebaut (Kantenglättung, Ladebild, Lichtstrahl, Schatten auf der Figur)
 - [x] M0 fertig (0.0.7). Zu Bildrate, Rucklern und Vollbild gab es keine Rückmeldung
 - [ ] Kapsel betreten und verlassen (0.1.1) auf dem iPad geprüft
+- [ ] Realistische Modelle (0.1.2) auf dem iPad geprüft

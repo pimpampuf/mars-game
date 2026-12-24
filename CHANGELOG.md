@@ -7,6 +7,14 @@ So liest man eine Nummer wie **0.1.4**:
   „Außenposten“ und so weiter.
 - **4** ist das vierte Update in diesem Meilenstein. Danach geht es wieder bei 1 los.
 
+## 0.1.2 (24.12.2026)
+
+- Astronaut realistisch: echter Marsanzug-Entwurf der NASA mit goldenem Visier, Staub und
+  eigenem Abzeichen, dazu neue Bewegungen für Gehen, Rennen, Springen und Landen
+- Kapsel außen realistisch: Goldfolie, Nieten, Düsen, Fensterrahmen, Gitterrost, Staub
+- Kapsel innen realistisch: Sitze mit Gurten, Schalterpulte, Luke, Schläuche und
+  vorberechnetes Licht mit Sonnenflecken
+
 ## 0.1.1 (24.12.2026)
 
 - Man kann die Landekapsel betreten und verlassen (Knopf an der Leiter, am PC Taste E)
