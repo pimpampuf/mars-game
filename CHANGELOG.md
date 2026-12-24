@@ -1,11 +1,18 @@
 # Versionen
 
-So liest man eine Nummer wie **0.1.4**:
+So liest man eine Nummer wie **0.1.5**:
 
 - **0** heißt: noch nicht fertig. Die 1 kommt mit dem fertigen Spiel.
 - **1** ist der Meilenstein: 0 = Technik-Test, 1 = Epoche „Landung“, 2 = Epoche
   „Außenposten“ und so weiter.
-- **4** ist das vierte Update in diesem Meilenstein. Danach geht es wieder bei 1 los.
+- **5** ist das fünfte Update in diesem Meilenstein. Danach geht es wieder bei 1 los.
+
+## 0.1.5 (24.12.2026)
+
+- Bergab knicken die Beine nicht mehr ein: Das Bein, auf dem die Figur steht, bleibt fast gestreckt
+- Auch in der Ebene und bergauf federn die Knie weniger und bewegen sich ohne Rucken
+- Anhalten: Der Fuß setzt gleich auf, statt noch einmal hochzugehen
+- Am Hang steht die Figur natürlicher, Füße enger und Becken leicht gekippt
 
 ## 0.1.4 (24.12.2026)
 

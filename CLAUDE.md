@@ -71,7 +71,8 @@ Surviving Mars. Zielplattform ist später der PC.
   (Tempo, Sprung, Empfindlichkeit) stehen dort oben als Konstanten.
 - `scripts/astronaut_model.gd` lädt das Modell, `scripts/astronaut_motion.gd` berechnet in jedem
   Bild die Haltung, fertige Animationen gibt es nicht. Aufgesetzte Füße bleiben fest an ihrer
-  Stelle, Knie und Hüfte richten sich danach. Rhythmus nach Tempo steht oben in der Datei.
+  Stelle. Die Höhe der Hüfte folgt dem stehenden Bein, damit es bergab nicht einknickt, das freie
+  Bein schwingt von der Hüfte aus. Rhythmus nach Tempo steht oben in der Datei.
 - `scripts/gait_data.gd` enthält Gang und Lauf echter Menschen und kommt aus
   `tools/gait/bake_gait.py` (Aufnahmen der CMU, Quelle in `QUELLEN.md`). Nie von Hand ändern.
 - **Modelle** kommen aus `tools/blender/*.py` und liegen fertig in `models/`, dort nie von Hand
@@ -124,6 +125,7 @@ Bis dahin nur bauen, was der Nutzer ausdrücklich nennt:
 - Kapsel außen und innen realistisch (0.1.2)
 - Astronaut im Stil der Kapsel mit neuen Bewegungen (0.1.3)
 - Karte und Mars schöner und realistischer (0.1.4)
+- Beine knicken bergab nicht mehr ein (0.1.5)
 
 **Noch nicht freigegeben:** Sauerstoff, Inventar, Bausystem, NPCs, Menüs.
 
@@ -146,4 +148,6 @@ Bis dahin nur bauen, was der Nutzer ausdrücklich nennt:
 - [x] M0 fertig (0.0.7). Zu Bildrate, Rucklern und Vollbild gab es keine Rückmeldung
 - [x] Kapsel betreten und verlassen (0.1.1), Kapsel innen und außen (0.1.2) vom Nutzer abgenommen.
       Der NASA-Astronaut aus 0.1.2 gefiel nicht. Zur Bildrate gab es keine Rückmeldung
-- [ ] Neuer Astronaut (0.1.3) und neuer Mars (0.1.4) auf dem iPad geprüft
+- [x] Neuer Astronaut (0.1.3) und neuer Mars (0.1.4) vom Nutzer abgenommen („Sehr gut“), nur die
+      Beine knickten bergab zu stark ein. Zur Bildrate gab es keine Rückmeldung
+- [ ] Neue Beinbewegung (0.1.5) auf dem iPad geprüft

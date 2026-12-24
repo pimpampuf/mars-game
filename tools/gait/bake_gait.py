@@ -130,9 +130,10 @@ class Clip:
         sides = []
         for side in ("Right", "Left"):
             flip = np.ones(3) if side == "Right" else MIRROR_MOVE
-            ankle, ball, tip, shoulder, elbow, wrist = [place(side + n) * flip for n in
-                                                        ("Foot", "ToeBase", "ToeBaseEnd", "Arm", "ForeArm", "Hand")]
-            sides.append(np.hstack((ball[:, 1:] / leg, tilt(ball - ankle), tilt(tip - ball), unit(elbow - shoulder), unit(wrist - elbow))))
+            hip, ankle, ball, shoulder, elbow, wrist = [place(side + n) * flip for n in
+                                                        ("UpLeg", "Foot", "ToeBase", "Arm", "ForeArm", "Hand")]
+            reach = (ankle - hip)[:, [2, 1]] * [-1, 1] / leg  # nach vorn, nach oben
+            sides.append(np.hstack((reach, tilt(ball - ankle), unit(elbow - shoulder), unit(wrist - elbow))))
         middle = np.hstack((place("Hips") / leg, turned("Hips"), turned("Spine1"), turned("Head")))
         return sides, middle
 
@@ -163,21 +164,21 @@ def write(folder, project):
     out = ["class_name GaitData", "extends RefCounted", "## Gang und Lauf echter Menschen, erzeugt von tools/gait/bake_gait.py. Nicht von Hand ändern.",
            "## Ein Doppelschritt je Tabelle, er beginnt, wenn der rechte Fuß aufsetzt. Fuß und Arm gelten für",
            "## rechts, links ist gespiegelt und einen halben Doppelschritt versetzt.",
-           "## Winkel in Grad (x nicken, y drehen, z neigen), Strecken in Beinlängen, vorn ist -Z.", ""]
+           "## Winkel in Grad (x nicken, y drehen, z neigen), Strecken in Beinlängen, vorn ist -Z.",
+           "## \"ankle\" ist der Knöchel von der Hüfte aus gesehen: nach vorn, nach oben.", ""]
     for name, clips, flat in (("WALK", WALK, (0.10, 0.38)), ("RUN", RUN, (0.03, 0.13))):
         side, middle = average(folder, clips)
         at = np.arange(STEPS) / STEPS
         standing = (at >= flat[0]) & (at <= flat[1])
-        side[:, 0] -= side[standing, 0].min()
         side[:, 2] -= np.median(side[standing, 2])  # Fuß flach = 0
-        side[:, 3] -= np.median(side[standing, 3])
         middle[:, :3] -= middle[:, :3].mean(axis=0)
         out.append(f"const {name} := {{")
-        for key, columns, digits in (("ball_y", side[:, 0], 3), ("ball_z", side[:, 1], 3), ("foot", side[:, 2], 1), ("toe", side[:, 3], 1)):
-            out.append(f'\t"{key}": [' + ", ".join(f"{v:.{digits}f}" for v in columns) + "],")
-        for key, columns, digits in (("arm", side[:, 4:7], 3), ("forearm", side[:, 7:10], 3), ("hips_move", middle[:, :3], 3),
-                                     ("hips", middle[:, 3:6], 1), ("chest", middle[:, 6:9], 1), ("head", middle[:, 9:12], 1)):
-            rows = [", ".join("Vector3(" + ", ".join(f"{v:.{digits}f}" for v in row) + ")" for row in columns[i:i + 4])
+        out.append('\t"foot": [' + ", ".join(f"{v:.1f}" for v in side[:, 2]) + "],")
+        for key, columns, digits in (("ankle", side[:, :2], 3), ("arm", side[:, 3:6], 3), ("forearm", side[:, 6:9], 3),
+                                     ("hips_move", middle[:, :3], 3), ("hips", middle[:, 3:6], 1),
+                                     ("chest", middle[:, 6:9], 1), ("head", middle[:, 9:12], 1)):
+            kind = f"Vector{columns.shape[1]}("
+            rows = [", ".join(kind + ", ".join(f"{v:.{digits}f}" for v in row) + ")" for row in columns[i:i + 4])
                     for i in range(0, STEPS, 4)]
             out.append(f'\t"{key}": [\n\t\t' + ",\n\t\t".join(rows) + "],")
         out.append("}")
