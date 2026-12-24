@@ -42,6 +42,8 @@ def along(a, b):
 class Kit:
     """Sammelt Teile. Jedes Teil ist ein bmesh mit einem Material."""
 
+    font = None  # Schriftdatei, sonst Blenders Standardschrift
+
     def __init__(self):
         self.parts = []
         self.at = Matrix.Identity(4)  # Lage, die für alle neuen Teile gilt
@@ -240,6 +242,9 @@ class Kit:
         curve.size = size
         curve.align_x, curve.align_y = "CENTER", "CENTER"
         curve.resolution_u = 3
+        if self.font:
+            curve.font = bpy.data.fonts.load(self.font, check_existing=True)
+            curve.offset = size * 0.018  # etwas fetter
         holder = bpy.data.objects.new("text", curve)
         bpy.context.collection.objects.link(holder)
         bpy.context.view_layer.update()
@@ -262,6 +267,7 @@ class Kit:
         mesh = bpy.data.meshes.new(name)
         slots = []
         whole = bmesh.new()
+        whole.verts.layers.deform.verify()
         for material, bm in self.parts:
             if material not in slots:
                 slots.append(material)
@@ -320,7 +326,8 @@ class Paint:
     """Material aus Rechenmustern. Farbe, Rauheit und Metall lassen sich einzeln ausgeben."""
 
     def __init__(self, name, color, roughness, metal=0.0, dust=1.0, grime=0.0, crinkle=0.0, grain=0.0, streaks=0.0,
-                 variation=0.0, emission=0.0, studs=0.0, weave=0.0):
+                 variation=0.0, emission=0.0, studs=0.0, weave=0.0, fineness=1.0, dusty_below=1.7):
+        self.fineness = fineness  # größer = feinere Muster, für kleine Dinge wie den Anzug
         self.material = bpy.data.materials.new(name)
         self.material.use_nodes = True
         tree = self.material.node_tree
@@ -337,7 +344,7 @@ class Paint:
             base = self.mix(self.math("MULTIPLY", self.ramp(lines, 0.52, 0.78), streaks), base, (0.16, 0.09, 0.055))
         if grime:
             hidden = self.nodes.new("ShaderNodeAmbientOcclusion")
-            hidden.inputs["Distance"].default_value = 0.12
+            hidden.inputs["Distance"].default_value = 0.12 / fineness
             hidden.samples = 4
             corner = self.math("MULTIPLY", self.ramp(hidden.outputs["AO"], 0.95, 0.35), self.math("ADD", spots, 0.35))
             base = self.mix(self.math("MULTIPLY", corner, grime), base, (0.13, 0.07, 0.045))
@@ -348,7 +355,7 @@ class Paint:
             self.links.new(self.place.outputs["Normal"], up.inputs[0])
             height = self.nodes.new("ShaderNodeSeparateXYZ")
             self.links.new(self.place.outputs["Position"], height.inputs[0])
-            low = self.ramp(height.outputs["Z"], 1.7, 0.1)
+            low = self.ramp(height.outputs["Z"], dusty_below, 0.1)
             lying = self.math("MULTIPLY", self.ramp(up.outputs["Z"], 0.35, 0.95), 0.55)
             amount = self.math("ADD", self.math("MULTIPLY", low, 0.75), lying)
             amount = self.math("MULTIPLY", amount, self.ramp(self.noise(4.5, 6.0), 0.28, 0.62))
@@ -408,7 +415,7 @@ class Paint:
 
     def noise(self, scale, detail, stretch=None, output=0):
         node = self.nodes.new("ShaderNodeTexNoise")
-        node.inputs["Scale"].default_value = scale
+        node.inputs["Scale"].default_value = scale * self.fineness
         node.inputs["Detail"].default_value = detail
         source = self.place.outputs["Position"]
         if stretch:

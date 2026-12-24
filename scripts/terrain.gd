@@ -65,6 +65,12 @@ func get_height(x: float, z: float) -> float:
 	return far + (below - far) * (1.0 - u) + (right - far) * (1.0 - v)
 
 
+## Richtung senkrecht zum Boden, über gut einen halben Meter gemittelt.
+func get_normal(x: float, z: float) -> Vector3:
+	return Vector3(get_height(x - 0.3, z) - get_height(x + 0.3, z), 0.6,
+			get_height(x, z - 0.3) - get_height(x, z + 0.3)).normalized()
+
+
 func get_shadow_materials() -> Array[ShaderMaterial]:
 	return [_inner_material]
 

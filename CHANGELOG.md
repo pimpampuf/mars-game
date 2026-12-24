@@ -7,6 +7,14 @@ So liest man eine Nummer wie **0.1.4**:
   „Außenposten“ und so weiter.
 - **4** ist das vierte Update in diesem Meilenstein. Danach geht es wieder bei 1 los.
 
+## 0.1.3 (24.12.2026)
+
+- Neuer Astronaut im Stil der Kapsel: weiße Schalen, dunkler Stoff, orange Akzente, goldenes
+  Visier, leuchtende Anzeigen auf Brust, Arm und Rucksack
+- Bewegungen komplett neu, Grundlage sind Aufnahmen von echten Menschen: Gehen, Laufen, Sprinten,
+  Anlaufen, Bremsen, Umdrehen, Springen, Landen und ruhiges Stehen
+- Füße rutschen nicht mehr und passen sich an Hänge und Felsen an, der Kopf schaut mit der Kamera mit
+
 ## 0.1.2 (24.12.2026)
 
 - Astronaut realistisch: echter Marsanzug-Entwurf der NASA mit goldenem Visier, Staub und

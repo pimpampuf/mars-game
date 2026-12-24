@@ -57,14 +57,16 @@ Surviving Mars. Zielplattform ist später der PC.
   (`tools/stamp_web_build.py`), damit Safari keine alte Fassung zeigt.
 - `scripts/player.gd` ist die Figur samt Kamera. Alle Werte zum Spielgefühl
   (Tempo, Sprung, Empfindlichkeit) stehen dort oben als Konstanten.
-- `scripts/astronaut_model.gd` lädt das Modell und berechnet die Bewegungen (Gehen, Rennen,
-  Springen, Landen) aus Kurven oben in der Datei, fertige Animationen gibt es nicht.
+- `scripts/astronaut_model.gd` lädt das Modell, `scripts/astronaut_motion.gd` berechnet in jedem
+  Bild die Haltung, fertige Animationen gibt es nicht. Aufgesetzte Füße bleiben fest an ihrer
+  Stelle, Knie und Hüfte richten sich danach. Rhythmus nach Tempo steht oben in der Datei.
+- `scripts/gait_data.gd` enthält Gang und Lauf echter Menschen und kommt aus
+  `tools/gait/bake_gait.py` (Aufnahmen der CMU, Quelle in `QUELLEN.md`). Nie von Hand ändern.
 - **Modelle** kommen aus `tools/blender/*.py` und liegen fertig in `models/`, dort nie von Hand
   ändern. Blender läuft als Python-Modul: `pip install bpy` (Python 3.13), dann z. B.
   `python tools/blender/lander.py .` Die möglichen Schalter stehen oben in jeder Datei.
-  - `astronaut.py`: Grundlage ist der Z2-Anzug aus github.com/nasa/NASA-3D-Resources (frei, ohne
-    Urheberrecht). Die NASA-Logos sind entfernt, weil ihre Nutzung eingeschränkt ist: nicht
-    wieder einbauen. Die Quelldatei ist Draco-gepackt, vorher mit gltf-transform entpacken.
+  - `astronaut.py`: selbst gebaut im Stil der Kapsel, gleiche Materialien aus `kit.py`, Schalen und
+    Faltenbälge aus `shells.py`. Jedes Teil hängt an einem Knochen (`m.bone`). Keine NASA-Logos.
   - `lander.py`, `interior.py`: selbst gebaut, Bausteine und Materialien in `kit.py`.
   - Sonne und Umgebungsschatten sind eingebacken: Bei neuem Sonnenstand oder Standort der
     Kapsel beide neu laufen lassen (je rund 5 Minuten).
@@ -104,7 +106,9 @@ Landung, wie hart das Spiel ist (kann man sterben?), womit die Epoche endet.
 Bis dahin nur bauen, was der Nutzer ausdrücklich nennt:
 
 - Kapsel betreten und verlassen (0.1.1)
-- Astronaut und Kapsel außen und innen realistisch (0.1.2)
+- Kapsel außen und innen realistisch (0.1.2)
+- Astronaut im Stil der Kapsel mit neuen Bewegungen (0.1.3)
+- Karte und Mars schöner und realistischer (0.1.4)
 
 **Noch nicht freigegeben:** Sauerstoff, Inventar, Bausystem, NPCs, Menüs.
 
@@ -127,5 +131,6 @@ Bis dahin nur bauen, was der Nutzer ausdrücklich nennt:
 - [x] Felsen und Landemodul vom Nutzer abgenommen, 60 FPS auf dem iPad
 - [x] Feinschliff gebaut (Kantenglättung, Ladebild, Lichtstrahl, Schatten auf der Figur)
 - [x] M0 fertig (0.0.7). Zu Bildrate, Rucklern und Vollbild gab es keine Rückmeldung
-- [ ] Kapsel betreten und verlassen (0.1.1) auf dem iPad geprüft
-- [ ] Realistische Modelle (0.1.2) auf dem iPad geprüft
+- [x] Kapsel betreten und verlassen (0.1.1), Kapsel innen und außen (0.1.2) vom Nutzer abgenommen.
+      Der NASA-Astronaut aus 0.1.2 gefiel nicht. Zur Bildrate gab es keine Rückmeldung
+- [ ] Neuer Astronaut (0.1.3) auf dem iPad geprüft

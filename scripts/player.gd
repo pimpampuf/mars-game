@@ -25,6 +25,7 @@ const TOUCH_SENSITIVITY := 0.0045
 ## Näher als so weit verschwindet die Figur, sonst schaut man in sie hinein.
 const HIDE_DISTANCE := 0.9
 const LANDING_DIP := 0.035  # Meter Einfedern je m/s Aufprall
+const FOOT_REACH := 0.35  # so hohe Steine zählen für die Füße noch als Boden
 const FOV := 70.0
 const SPRINT_FOV := 76.0
 
@@ -75,6 +76,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_look(touch.take_look() * TOUCH_SENSITIVITY)
 	_update_camera(delta)
+	if not _room:
+		# Hier statt im Physik-Takt, damit die Füße in jedem Bild genau an ihrer Stelle bleiben.
+		var body := _model.get_global_transform_interpolated()
+		var look := Vector2(angle_difference(body.basis.get_euler().y, _yaw), _pitch)
+		_model.animate(delta, body, velocity, is_on_floor(), look, _ground_at)
 
 
 func _physics_process(delta: float) -> void:
@@ -115,7 +121,6 @@ func _physics_process(delta: float) -> void:
 	elif flat.length() > 0.3:
 		var facing := atan2(-flat.x, -flat.z)
 		_model.rotation.y = lerp_angle(_model.rotation.y, facing, minf(TURN_SPEED * delta, 1.0))
-	_model.animate(flat.length(), is_on_floor(), delta)
 
 
 func request_jump() -> void:
@@ -154,7 +159,20 @@ func _place(to: Vector3, yaw: float) -> void:
 	_dip_target = 0.0
 	_arm = CAMERA_DISTANCE
 	_since_jump_pressed = INF
+	_model.motion.reset()
 	reset_physics_interpolation()
+
+
+## Boden unter einem Fuß als [Höhe, Normale]: Gelände oder ein Fels, auf dem man steht.
+func _ground_at(place: Vector3) -> Array:
+	var height := terrain.get_height(place.x, place.z)
+	var normal := terrain.get_normal(place.x, place.z)
+	var from := Vector3(place.x, maxf(position.y, height) + FOOT_REACH, place.z)
+	var query := PhysicsRayQueryParameters3D.create(from, Vector3(place.x, height, place.z), collision_mask, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty() and hit.position.y > height + 0.02:
+		return [hit.position.y, Vector3.UP.slerp(hit.normal, 0.5)]
+	return [height, normal]
 
 
 ## Der Raum ist rund und eben, dafür genügt ein Kreis statt der Physik.

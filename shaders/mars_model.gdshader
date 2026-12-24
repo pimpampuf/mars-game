@@ -8,8 +8,10 @@ render_mode specular_disabled;
 uniform sampler2D color_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic;
 // Rot = Umgebungsschatten, Grün = Rauheit, Blau = Metall. Alpha = ob die Sonne hinkommt,
-// vorberechnet für Dinge, die sich nie bewegen (0,1 = Schatten, 1 = Sonne).
+// vorberechnet für Dinge, die sich nie bewegen (0,1 = Schatten, 1 = Sonne). Mit glow > 0
+// bedeutet Alpha stattdessen: 0,1 = leuchtet selbst, 1 = normal.
 uniform sampler2D orm_map : filter_linear_mipmap;
+uniform float glow = 0.0;
 
 uniform sampler2D surface_map : filter_linear_mipmap, repeat_disable;
 uniform sampler2D rock_shadow_map : filter_linear_mipmap, repeat_disable, hint_default_white;
@@ -57,7 +59,8 @@ void fragment() {
 	float roughness = max(orm.g, 0.05);
 	float metal = orm.b;
 	NORMAL_MAP = texture(normal_map, UV).rgb;
-	sunlit = clamp((orm.a - 0.1) / 0.9, 0.0, 1.0) * static_light(world_pos) * light_past_casters(world_pos, 0.0);
+	float marked = clamp((orm.a - 0.1) / 0.9, 0.0, 1.0);
+	sunlit = (glow > 0.0 ? 1.0 : marked) * static_light(world_pos) * light_past_casters(world_pos, 0.0);
 
 	// NORMAL_MAP wirkt erst nach fragment(), für die Spiegelung hier selbst rechnen.
 	vec3 bump = NORMAL_MAP * 2.0 - 1.0;
@@ -81,7 +84,8 @@ void fragment() {
 	AO = shade * mix(0.5, 1.0, world_n.y * 0.5 + 0.5);
 	AO_LIGHT_AFFECT = 0.0;
 	EMISSION = surroundings(mirrored, roughness) * fresnel * shade * (1.0 + 0.35 * metal)
-			+ ALBEDO * vec3(0.16, 0.055, 0.02) * shade * clamp(0.35 - world_n.y * 0.65, 0.0, 1.0);
+			+ ALBEDO * vec3(0.16, 0.055, 0.02) * shade * clamp(0.35 - world_n.y * 0.65, 0.0, 1.0)
+			+ base * glow * (1.0 - marked);
 }
 
 void light() {
