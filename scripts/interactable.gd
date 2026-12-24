@@ -5,9 +5,13 @@ extends Node3D
 signal used
 
 const GROUP := "interactable"
+## So weit darf es seitlich vom Blick liegen, wenn man hinschauen muss (Kosinus von 45 Grad).
+const LOOK_LIMIT := 0.707
 
 @export var text := "Benutzen"
 @export var reach := 2.0
+## In engen Räumen ist alles nah, dort muss man auch hinschauen.
+@export var needs_look := false
 
 var enabled := true
 
@@ -16,13 +20,14 @@ func _ready() -> void:
 	add_to_group(GROUP)
 
 
-## Das nächste benutzbare Ding in Reichweite, sonst null.
-static func nearest(tree: SceneTree, from: Vector3) -> Interactable:
+## Das nächste benutzbare Ding in Reichweite, sonst null. `look` ist die Blickrichtung.
+static func nearest(tree: SceneTree, from: Vector3, look: Vector3) -> Interactable:
 	var best: Interactable = null
 	var best_distance := INF
 	for node: Interactable in tree.get_nodes_in_group(GROUP):
 		var distance := node.global_position.distance_to(from)
-		if node.enabled and distance < node.reach and distance < best_distance:
+		if node.enabled and distance < node.reach and distance < best_distance \
+				and (not node.needs_look or look.dot(from.direction_to(node.global_position)) > LOOK_LIMIT):
 			best = node
 			best_distance = distance
 	return best

@@ -1,11 +1,23 @@
 # Versionen
 
-So liest man eine Nummer wie **0.1.5**:
+So liest man eine Nummer wie **0.1.6**:
 
 - **0** heißt: noch nicht fertig. Die 1 kommt mit dem fertigen Spiel.
 - **1** ist der Meilenstein: 0 = Technik-Test, 1 = Epoche „Landung“, 2 = Epoche
   „Außenposten“ und so weiter.
-- **5** ist das fünfte Update in diesem Meilenstein. Danach geht es wieder bei 1 los.
+- **6** ist das sechste Update in diesem Meilenstein. Danach geht es wieder bei 1 los.
+
+## 0.1.6 (24.12.2026)
+
+- Das Spiel beginnt jetzt in der Kapsel, direkt nach dem Absturz: In der Wand ist ein Loch, durch das man den
+  Mars sieht
+- Im gelben Reparaturkasten an der Wand steckt ein Flicken. Nehmen und auf das Loch setzen, dort bleibt er kleben
+- Dafür hat man 30 Sekunden. Sonst wird es kurz schwarz, und man wacht wieder am Anfang auf
+- Die Luke geht erst auf, wenn das Loch dicht ist. Danach kann man wie bisher raus
+- In der Kapsel erscheint ein Knopf nur noch, wenn man auch hinschaut, das gilt jetzt auch für die Luke
+- Behoben: Senkte das Spiel bei Rucklern die Auflösung, ließ es den Finger auf dem Bildschirm los
+- Nur zum Testen: Oben links läuft die Zeit mit, oben rechts kann man die Szene überspringen
+- Warnlicht, Anzeigen und Ton fehlen noch, sie kommen in den nächsten beiden Updates
 
 ## 0.1.5 (24.12.2026)
 

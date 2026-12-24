@@ -18,6 +18,9 @@
 [ext_resource type="Script" path="res://scripts/interactable.gd" id="15"]
 [ext_resource type="Script" path="res://scripts/footprints.gd" id="16"]
 [ext_resource type="Script" path="res://scripts/step_dust.gd" id="17"]
+[ext_resource type="Script" path="res://scripts/leak_scene.gd" id="18"]
+[ext_resource type="Script" path="res://scripts/start_screen.gd" id="19"]
+[ext_resource type="Script" path="res://scripts/test_button.gd" id="20"]
 
 [sub_resource type="ShaderMaterial" id="beam_mat"]
 shader = ExtResource("13")
@@ -55,6 +58,18 @@ ambient_light_energy = 0.7
 reflected_light_source = 1
 tonemap_mode = 2
 tonemap_white = 4.0
+
+[sub_resource type="StyleBoxFlat" id="test_button"]
+bg_color = Color(1, 1, 1, 0.14)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 0.55)
+corner_radius_top_left = 26
+corner_radius_top_right = 26
+corner_radius_bottom_right = 26
+corner_radius_bottom_left = 26
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -102,6 +117,7 @@ position = Vector3(0, 3.15, -1.9)
 script = ExtResource("15")
 text = "Aussteigen"
 reach = 1.6
+needs_look = true
 
 [node name="Player" type="CharacterBody3D" parent="." node_paths=PackedStringArray("terrain", "touch")]
 floor_max_angle = 0.87
@@ -123,6 +139,12 @@ top_level = true
 fov = 70.0
 near = 0.1
 far = 8000.0
+
+[node name="Leak" type="Node" parent="." node_paths=PackedStringArray("interior", "player", "door")]
+script = ExtResource("18")
+interior = NodePath("../Lander/Interior")
+player = NodePath("../Player")
+door = NodePath("../Lander/DoorInside")
 
 [node name="Footprints" type="MultiMeshInstance3D" parent="." node_paths=PackedStringArray("model", "terrain")]
 script = ExtResource("16")
@@ -194,3 +216,30 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 color = Color(0, 0, 0, 0)
+
+[node name="Start" type="Label" parent="UI"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_colors/font_color = Color(0.92, 0.86, 0.8, 1)
+theme_override_font_sizes/font_size = 34
+horizontal_alignment = 1
+vertical_alignment = 1
+script = ExtResource("19")
+
+[node name="Skip" type="Label" parent="UI"]
+visible = false
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -324.0
+offset_top = 20.0
+offset_right = -24.0
+offset_bottom = 72.0
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("test_button")
+text = "Test: Szene überspringen"
+horizontal_alignment = 1
+vertical_alignment = 1
+script = ExtResource("20")

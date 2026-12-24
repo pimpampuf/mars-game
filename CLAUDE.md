@@ -76,11 +76,14 @@ Surviving Mars. Zielplattform ist später der PC.
 - `scripts/gait_data.gd` enthält Gang und Lauf echter Menschen und kommt aus
   `tools/gait/bake_gait.py` (Aufnahmen der CMU, Quelle in `QUELLEN.md`). Nie von Hand ändern.
 - **Modelle** kommen aus `tools/blender/*.py` und liegen fertig in `models/`, dort nie von Hand
-  ändern. Blender läuft als Python-Modul: `pip install bpy` (Python 3.13), dann z. B.
-  `python tools/blender/lander.py .` Die möglichen Schalter stehen oben in jeder Datei.
+  ändern. Blender läuft als Python-Modul: `pip install bpy==5.2.6` (Python 3.13), dann z. B.
+  `python tools/blender/lander.py .` Die möglichen Schalter stehen oben in jeder Datei. Andere
+  Blender-Versionen wickeln die Texturen anders ab, dann passt das eingebackene Licht nicht mehr.
   - `astronaut.py`: selbst gebaut im Stil der Kapsel, gleiche Materialien aus `kit.py`, Schalen und
     Faltenbälge aus `shells.py`. Jedes Teil hängt an einem Knochen (`m.bone`). Keine NASA-Logos.
   - `lander.py`, `interior.py`: selbst gebaut, Bausteine und Materialien in `kit.py`.
+  - `leak.py`: Loch und Reparaturkasten der Startszene, läuft über `interior.py` mit. Mit `--leak` rechnet es nur
+    diese neu, das Licht im Raum bleibt.
   - Sonne und Umgebungsschatten sind eingebacken: Bei neuem Sonnenstand oder Standort der
     Kapsel beide neu laufen lassen (je rund 5 Minuten).
   - Nach dem Backen `godot --headless --path . --import`. Texturen verlustbehaftet mit Mipmaps.
@@ -104,8 +107,18 @@ Surviving Mars. Zielplattform ist später der PC.
   `shaders/interior.gdshader` ergänzt nur Spiegelungen. Die Maße stehen in der `.gd` und in
   `interior.py`, beide müssen gleich sein. Innen gilt statt der Physik nur ein Kreis, in dem
   man laufen kann.
+- `scripts/leak_scene.gd` ist die Startszene „Das Leck“ mit Zeit, Tod und Neustart, die Zahlen stehen dort oben.
+  `scripts/patch.gd` ist der Flicken (Kasten, Hand, Loch). Das Schwarzblenden macht `scripts/main.gd`.
+- **Loch in der Wand:** `shaders/interior_hole.gdshader` lässt aus, was in `models/hole.png` innerhalb des Umrisses
+  liegt. Er gilt nur für die eine Wandplatte („Wall“ in `interior.glb`), weil Aussparungen auf dem iPad Leistung
+  kosten.
+- `scripts/start_screen.gd` ist „Tippen zum Starten“. Es reagiert beim Loslassen, weil Safari erst dann Ton erlaubt.
+- `scripts/test_button.gd` und die zweite Zeile oben links sind nur zum Testen, vor der fertigen Epoche entfernen.
 - `scripts/interactable.gd`: Alles, was man benutzen kann, bekommt so einen Knoten. Knopf
-  und Taste E zeigt `scripts/main.gd` von selbst an.
+  und Taste E zeigt `scripts/main.gd` von selbst an. Mit `needs_look` muss man auch hinschauen, das gilt für
+  alles in der Kapsel.
+- Beim Laden zeichnet `main.gd` hinter dem schwarzen Bild erst draußen, dann drinnen. Der Schatten der Kapsel am
+  Boden entsteht nur in diesen ersten Bildern.
 - Über dem Landemodul steht ein Lichtstrahl (`shaders/beam.gdshader`), weil man das
   Modul selbst nur von rund einem Viertel der weiter entfernten Fläche sieht.
 - `scripts/quality_guard.gd` misst die Bildrate und spart notfalls: erst Kantenglättung, dann Auflösung.
@@ -124,8 +137,31 @@ Schon gebaut:
 - Astronaut im Stil der Kapsel mit neuen Bewegungen (0.1.3)
 - Karte und Mars schöner und realistischer (0.1.4)
 - Beine knicken bergab nicht mehr ein (0.1.5)
+- Startszene Schritt 1: Loch, Reparaturkasten, Flicken, 30 Sekunden (0.1.6)
 
-### Plan: VORSCHLAG, wartet auf das OK des Nutzers. Vorher nichts davon bauen.
+### Startszene „Das Leck“: vom Nutzer entworfen und freigegeben, nach jedem Schritt testet er
+
+Man wacht nach dem Absturz in der Kapsel auf und dichtet ein Loch in der Wand mit einem Flicken aus dem
+Reparaturkasten ab.
+
+- Keine Anleitung: kein Text, keine Stimme, keine Zielanzeige. Nur der Knopf „Benutzen“ erscheint in der Nähe, am Loch
+  erst mit dem Flicken in der Hand. Aufschriften auf Geräten („REPARATUR“, „DRUCK“) sind in Ordnung.
+- Das Loch ist die ganze Zeit da und deutlich als Loch zu erkennen. Der Flicken bleibt darauf kleben.
+- **30 Sekunden**, drei Phasen zu je 10: Alarm, rotes Licht, Druck fällt / Notsystem springt an, Rauschen wird
+  lauter / Sicht verschwimmt, schwerer Atem, man wird langsamer. Danach Tod, kurz schwarz, alles auf Anfang.
+- Der Alarm darf das Zischen nicht übertönen. Alles muss auch ohne Ton lösbar sein.
+- Mit dem Abdichten gehen Alarm, Zischen und Warnlicht aus, es wird still. Die Kapsel sieht dann aus wie vorher.
+
+Schritte:
+
+1. 0.1.6 Loch, Kasten, Flicken und Zeit ohne Effekte. **Gebaut, der Nutzer testet**
+2. 0.1.7 Licht, Anzeigen und Sichteffekte: Lampen aus, pulsierendes Warnlicht, flackernde Bildschirme, einer zeigt
+   „DRUCK“, Sonnenstrahl durch das Loch, verschwommene Sicht, langsameres Gehen
+3. 0.1.8 Ton: Alarm tief und mit Pausen, Zischen hoch und durchgehend, näher am Loch lauter, dazu Rauschen und Atem
+
+Nicht bauen: Inventar, Sauerstoff draußen, Funk, Anzug anlegen, Wrackteil, Schäden außen, Speichern.
+
+### Plan danach: VORSCHLAG, wartet auf das OK des Nutzers. Vorher nichts davon bauen.
 
 Der Nutzer plant in einem anderen Chat weiter und bringt die Ergebnisse mit. Grundlage dafür ist `SPIELSTAND.md`,
 bei sichtbaren Änderungen am Spiel dort nachtragen.
@@ -156,14 +192,14 @@ Bogen links herum: (-25, -48), (-56, -88), (-85, -128), (-75, -154), (-98, -190)
 
 Schritte:
 
-1. 0.1.6 Zielanzeige, Tragen, Solaranlage
-2. 0.1.7 Luft mit Atemgeräusch und Ohnmacht, erste Frachtkiste. **Danach entscheidet der Nutzer, ob der Kern
+1. 0.1.9 Zielanzeige, Tragen, Solaranlage
+2. 0.1.10 Luft mit Atemgeräusch und Ohnmacht, erste Frachtkiste. **Danach entscheidet der Nutzer, ob der Kern
    Spaß macht**, erst dann weiter
-3. 0.1.8 Start in der Kapsel, Funksprüche als Text, automatisches Speichern
-4. 0.1.9 Wasser in den Dünen
-5. 0.1.10 Wohnmodul mit Innenraum, Ende der Epoche
-6. 0.1.11 Ton: Schritte, Wind, Geräte, Funk
-7. 0.1.12 Landeanflug als Einstieg, Feinschliff
+3. 0.1.11 Funksprüche als Text, automatisches Speichern
+4. 0.1.12 Wasser in den Dünen
+5. 0.1.13 Wohnmodul mit Innenraum, Ende der Epoche
+6. 0.1.14 Ton draußen: Schritte, Wind, Geräte, Funk
+7. 0.1.15 Landeanflug als Einstieg, Feinschliff
 
 Nicht in Epoche 1: Inventar, freies Bauen, NPCs, Menüs, Fahrzeuge, Hunger, Tag und Nacht.
 
@@ -191,4 +227,6 @@ Nicht in Epoche 1: Inventar, freies Bauen, NPCs, Menüs, Fahrzeuge, Hunger, Tag 
 - [x] Neuer Astronaut (0.1.3) und neuer Mars (0.1.4) vom Nutzer abgenommen („Sehr gut“), nur die
       Beine knickten bergab zu stark ein. Zur Bildrate gab es keine Rückmeldung
 - [x] Neue Beinbewegung (0.1.5) vom Nutzer abgenommen („Passt“). Zur Bildrate gab es keine Rückmeldung
-- [ ] Plan für M1 vom Nutzer bestätigt
+- [x] Startszene „Das Leck“ vom Nutzer entworfen, Plan dafür bestätigt
+- [ ] Startszene Schritt 1 (0.1.6) gebaut, in Chromium geprüft, wartet auf den Test des Nutzers
+- [ ] Plan für den Rest von M1 vom Nutzer bestätigt

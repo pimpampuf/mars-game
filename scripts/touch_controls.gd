@@ -43,6 +43,7 @@ var _last_size := Vector2.ZERO
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	visible = DisplayServer.is_touchscreen_available()
+	_last_size = size
 	resized.connect(_on_resized)
 	_release_all()
 

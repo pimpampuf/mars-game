@@ -1,6 +1,6 @@
 # Mars-Spiel: Spielstand und Rahmen für die Planung
 
-Stand: Version 0.1.5, 24.12.2026. Diese Datei erklärt alles, was es bisher gibt, damit man das Spiel in
+Stand: Version 0.1.6, 24.12.2026. Diese Datei erklärt alles, was es bisher gibt, damit man das Spiel in
 einem anderen Chat weiterplanen kann.
 
 ## Hinweis an den Planungs-Chat
@@ -26,9 +26,11 @@ Zielplattform ist später der PC, getestet wird zurzeit auf einem iPad Air 5 im 
 
 ## Was man heute im Spiel tun kann
 
-Kurz gesagt: Man läuft frei über einen Quadratkilometer echten Mars und kann in die Landekapsel ein- und
-aussteigen. **Es gibt noch kein Ziel, keine Aufgabe, keine Gefahr und keinen Ton.**
+Kurz gesagt: Man wacht in der beschädigten Kapsel auf und dichtet ein Loch ab (Startszene, siehe unten). Danach läuft
+man frei über einen Quadratkilometer echten Mars und kann in die Kapsel ein- und aussteigen. **Draußen gibt es noch
+kein Ziel, keine Aufgabe und keine Gefahr, und das ganze Spiel hat noch keinen Ton.**
 
+- In der Startszene den Flicken nehmen und auf das Loch setzen
 - Gehen, laufen, sprinten, springen
 - Zwischen Ego-Sicht und Sicht von hinten wechseln
 - Zur Leiter der Kapsel gehen, einsteigen, sich innen umsehen, wieder aussteigen
@@ -51,6 +53,26 @@ aussteigen. **Es gibt noch kein Ziel, keine Aufgabe, keine Gefahr und keinen Ton
 - Mars-Schwerkraft 3,71 m/s²: rund 1,7 m hohe Sprünge, etwa 2 Sekunden in der Luft
 - Hänge bis rund 50 Grad sind begehbar, steilere Stufen halten einen auf
 - Kein Fallschaden, keine Ausdauer
+
+## Startszene „Das Leck“
+
+Beschlossen und in drei Schritten im Bau. Der Flug war geplant, dann ging etwas schief, und die Kapsel ist halb
+abgestürzt. Das Spiel erklärt das nicht: kein Text, keine Stimme, keine Zielanzeige.
+
+- Beginn: schwarzes Bild mit „Tippen zum Starten“, dann wacht man in der Kapsel auf.
+- Links in der Wand ist von Anfang an ein Loch, rund 45 cm breit, man sieht den Mars dahinter. Fast genau gegenüber
+  hängt ein gelber Kasten mit der Aufschrift „REPARATUR“ und dem Flicken darin.
+- Man nimmt den Flicken und setzt ihn auf das Loch. Dort bleibt er kleben, das Ende der Szene.
+- 30 Sekunden Zeit. Danach stirbt man, das Bild wird kurz schwarz, und alles beginnt wieder beim Aufwachen.
+- Die Luke bleibt zu, bis das Loch dicht ist.
+
+| Schritt | Inhalt | Stand |
+|---|---|---|
+| 0.1.6 | Loch, Kasten, Flicken und Zeit | gebaut, der Nutzer testet |
+| 0.1.7 | Warnlicht, flackernde Bildschirme, Druckanzeige, Sonnenstrahl, trübe Sicht, langsamer werden | geplant |
+| 0.1.8 | Alarm, Zischen, Rauschen, Atem | geplant |
+
+Phasen ab 0.1.7: 0 bis 10 s Alarm und rotes Licht, 10 bis 20 s Notsystem, 20 bis 30 s verschwommene Sicht und langsamer.
 
 ## Die Welt
 
@@ -80,8 +102,8 @@ Richtungen vom Start aus gesehen, Entfernungen als echter Laufweg:
 
 Weißer Anzug mit harten Schalen, dunkler Stoff, orange Akzente, goldenes Visier, leuchtende Anzeigen auf Brust,
 Arm und Rucksack. Die Anzeigen sind Deko. Bewegungen beruhen auf Aufnahmen echter Menschen, die Füße passen sich
-an Hänge an. Er wirbelt Staub auf und hinterlässt Fußspuren (die letzten 300 bleiben). Er kann bisher **nichts in
-die Hand nehmen**.
+an Hänge an. Er wirbelt Staub auf und hinterlässt Fußspuren (die letzten 300 bleiben). In die Hand nehmen
+kann er bisher nur den Flicken in der Startszene.
 
 ## Landekapsel
 
@@ -89,11 +111,13 @@ die Hand nehmen**.
   Stil wie der Astronaut.
 - **Innen:** runder Raum mit 4 m Durchmesser, ein Stück größer, als er von außen aussieht. Luke, zwei Fenster mit
   Blick auf das echte Gelände, zwei Pulte mit Bildschirmen, Sitze mit Gurten, Schränke, Schläuche,
-  Sauerstoffflaschen, Feuerlöscher, eine kleine Pflanze. **Alles Deko**, benutzen kann man nur die Luke. Innen gilt immer die Ego-Sicht.
+  Sauerstoffflaschen, Feuerlöscher, eine kleine Pflanze. Benutzen kann man nur die Luke und in der Startszene Kasten
+  und Loch, **alles andere ist Deko**. Innen gilt immer die Ego-Sicht.
+- Bis auf das Loch sieht man der Kapsel den Absturz nicht an, außen steht sie heil da.
 
 ## Was es noch nicht gibt
 
-Ziele, Geschichte, Sauerstoff oder andere Werte, Sterben, Gegenstände, Inventar, Bauen, Rohstoffe, andere
+Ziele nach der Startszene, Sauerstoff oder andere Werte, Gefahr draußen, Inventar, Bauen, Rohstoffe, andere
 Menschen, Fahrzeuge, Menüs, Speichern, Ton, Tag und Nacht, Landeanflug.
 
 ## Vorschlag für Epoche 1 (noch nicht beschlossen, darf geändert werden)
@@ -117,16 +141,17 @@ stellt es auf. Jedes Teil macht den nächsten Weg möglich.
 - **Geschätzte Spielzeit:** 20 bis 30 Minuten, davon rund 9 Minuten reiner Weg.
 - **Schwachpunkt:** Im Kern sind das vier Botengänge. Ob die knappe Luft das spannend macht, muss ein Test zeigen.
 
-Geplante Reihenfolge: Tragen und Solaranlage, dann Luft und erste Kiste (danach prüfen, ob es Spaß macht), Start in
-der Kapsel mit Funksprüchen und Speichern, Wasser, Wohnmodul, Ton, Landeanflug.
+Geplante Reihenfolge nach der Startszene: Tragen und Solaranlage, dann Luft und erste Kiste (danach prüfen, ob es Spaß
+macht), Funksprüche und Speichern, Wasser, Wohnmodul, Ton draußen, Landeanflug.
 
 ## Offene Entscheidungen
 
 1. Passt der Ablauf Strom, Luft, Wasser, Zuhause, oder soll es etwas anderes sein?
-2. Wie hart soll es sein? Ohnmacht, echter Tod oder ganz ohne Gefahr?
+2. Wie hart soll es draußen sein? Ohnmacht, echter Tod oder ganz ohne Gefahr? In der Startszene stirbt man und
+   beginnt neu.
 3. Womit endet Epoche 1?
 4. Was macht die Wege spannender als reines Hin- und Hertragen?
-5. Welche Geschichte steckt dahinter? Warum ist man allein, wer meldet sich über Funk?
+5. Wie geht die Geschichte nach dem Leck weiter? Warum ist man allein, wer meldet sich über Funk?
 6. Was passiert in Epoche 2, und was muss Epoche 1 dafür vorbereiten?
 
 ## Grenzen, die man beim Planen kennen sollte

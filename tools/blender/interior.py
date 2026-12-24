@@ -1,6 +1,7 @@
-"""Baut den Innenraum der Kapsel und backt sein komplettes Licht in eine Textur.
+"""Baut den Innenraum der Kapsel und backt sein komplettes Licht in eine Textur, dazu Loch und Reparaturkasten.
 
-Aufruf: python interior.py <Projektordner> [Testbild-Ordner] [--look | --quick]
+Aufruf: python interior.py <Projektordner> [Testbild-Ordner] [--look | --quick] [--leak]
+--leak rechnet nur Loch und Kasten neu (leak.py), das Licht im Raum bleibt, wie es ist.
 Maße passen zu scripts/capsule_interior.gd: Radius 2 m, Boden bei 0, Fenster bei +-35 Grad.
 Die Bildschirme setzt das Spiel selbst ein, weil sie sich bewegen.
 """
@@ -11,6 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kit as k  # noqa: E402
+import leak  # noqa: E402
 from kit import Paint, bmesh, bpy, place, turn_z  # noqa: E402
 import numpy as np  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
@@ -52,6 +54,10 @@ def materials():
         "led_amber": Paint("led_amber", (1.0, 0.45, 0.06), 0.4, dust=0, emission=2.2),
         "led_blue": Paint("led_blue", (0.10, 0.45, 1.0), 0.4, dust=0, emission=2.0),
         "porthole": Paint("porthole", (0.80, 0.50, 0.30), 0.2, dust=0, emission=0.8),
+        "yellow": Paint("yellow", (0.95, 0.58, 0.015), 0.45, dust=0, grime=0.4, grain=0.0005, variation=0.05),
+        "bare": Paint("bare", (0.62, 0.61, 0.60), 0.3, 1.0, dust=0, grain=0.0004),
+        "foam": Paint("foam", (0.50, 0.36, 0.19), 0.95, dust=0, variation=0.35),
+        "foil": Paint("foil", (0.66, 0.44, 0.19), 0.25, 1.0, dust=0),
     }
 
 
@@ -485,6 +491,68 @@ def build():
     return m
 
 
+def bake_light(obj, paints, path, small, large):
+    """Backt Farbe mal Licht (samt Leuchten), Alpha = wie blank die Fläche ist."""
+    for paint in paints.values():
+        paint.show("color")
+    color = k.bake(obj, "EMIT", large, 2)
+    for paint in paints.values():
+        paint.show("rough")
+    rough = k.bake(obj, "EMIT", small, 1)[..., :1]
+    for paint in paints.values():
+        paint.show("metal")
+    metal = k.bake(obj, "EMIT", small, 1)[..., :1]
+    for paint in paints.values():
+        paint.show(None)
+    lit = k.bake(obj, "DIFFUSE", small, 80, pass_filter={"DIRECT", "INDIRECT"})
+    facing = k.bake(obj, "NORMAL", small, 1, normal_space="OBJECT") * 2.0 - 1.0
+    factor = large // small
+    lit = k.enlarge(denoise(lit, color[::factor, ::factor], facing), factor)
+    colors = {name: paint.color for name, paint in paints.items()}
+    for name, paint in paints.items():
+        paint.color = paint.color if name in ("lamp", "led_green", "led_amber", "led_blue", "porthole") else 0.0
+        paint.show("color")
+    glow = k.bake(obj, "EMIT", large, 1)
+    for name, paint in paints.items():
+        paint.color = colors[name]
+        paint.show(None)
+    total = color * lit + glow * 1.6
+    print("Helligkeit: Mittel", (color * lit).mean().round(3), "99 %", np.percentile(color * lit, 99).round(2))
+    shine = np.clip((1.0 - rough) * (0.25 + 0.75 * metal), 0, 1)
+    alpha = 0.1 + 0.9 * k.enlarge(shine, factor)
+    k.save(np.concatenate((k.to_srgb(total / RANGE), alpha), axis=2), path)
+
+
+def shade_light(shade):
+    """Wie hell es rund um den Reparaturkasten an der Wand ist, entrauscht."""
+    lit = k.bake(shade, "DIFFUSE", 128, 40 if QUICK else 300, pass_filter={"DIRECT", "INDIRECT"})
+    return denoise(lit, np.ones_like(lit), np.zeros_like(lit)).mean(axis=2, keepdims=True)
+
+
+def bake_leak(models, wall, paints):
+    """Loch und Reparaturkasten: Form, Licht und der Schatten, den der Kasten auf die Wand wirft."""
+    hole = leak.Hole()
+    k.save(hole.map, os.path.join(models, "hole.png"))
+    leak.perforate(wall, hole)
+    m = k.Kit()
+    leak.rim(m, hole)
+    leak.case(m)
+    things = m.join("Leak", paints)
+    k.finish(things, 0.004)
+    shade = leak.shade()
+    shade.hide_render = True
+    size = 256 if QUICK else 1024
+    bake_light(things, paints, os.path.join(models, "leak_light.png"), size, size)
+    shade.hide_render = False
+    light_with = shade_light(shade)
+    things.hide_render = True
+    ratio = np.clip(light_with / np.maximum(shade_light(shade), 0.001), 0, 1)
+    to_edge = np.minimum(np.linspace(0, 1, len(ratio)), np.linspace(1, 0, len(ratio)))
+    fade = np.clip(np.minimum(to_edge[:, None], to_edge[None, :]) / 0.1, 0, 1)[..., None]
+    k.save(np.repeat(1 - (1 - ratio) * fade, 3, axis=2), os.path.join(models, "leak_shade.png"))
+    k.export([things, shade], os.path.join(models, "leak.glb"))
+
+
 def main():
     scene = k.reset()
     paints = materials()
@@ -499,32 +567,13 @@ def main():
         preview(scene)
         return
     models = os.path.join(PROJECT, "models") if not QUICK else os.path.abspath(PREVIEW)
-    k.export([room], os.path.join(models, "interior.glb"))
-    for paint in paints.values():
-        paint.show("color")
-    color = k.bake(room, "EMIT", LARGE, 2)
-    for paint in paints.values():
-        paint.show("rough")
-    rough = k.bake(room, "EMIT", SMALL, 1)[..., :1]
-    for paint in paints.values():
-        paint.show("metal")
-    metal = k.bake(room, "EMIT", SMALL, 1)[..., :1]
-    for paint in paints.values():
-        paint.show(None)
     scene.cycles.max_bounces = scene.cycles.diffuse_bounces = 5
     scene.cycles.sample_clamp_indirect = 4.0
-    lit = k.bake(room, "DIFFUSE", SMALL, 80, pass_filter={"DIRECT", "INDIRECT"})
-    facing = k.bake(room, "NORMAL", SMALL, 1, normal_space="OBJECT") * 2.0 - 1.0
-    lit = k.enlarge(denoise(lit, color[::2, ::2], facing), 2)
-    for name, paint in paints.items():
-        paint.color = paint.color if name in ("lamp", "led_green", "led_amber", "led_blue", "porthole") else 0.0
-        paint.show("color")
-    glow = k.bake(room, "EMIT", LARGE, 1)
-    total = color * lit + glow * 1.6
-    print("Helligkeit: Mittel", (color * lit).mean().round(3), "99 %", np.percentile(color * lit, 99).round(2))
-    shine = np.clip((1.0 - rough) * (0.25 + 0.75 * metal), 0, 1)
-    alpha = 0.1 + 0.9 * k.enlarge(shine, 2)
-    k.save(np.concatenate((k.to_srgb(total / RANGE), alpha), axis=2), os.path.join(models, "interior_light.png"))
+    if "--leak" not in sys.argv:
+        bake_light(room, paints, os.path.join(models, "interior_light.png"), SMALL, LARGE)
+    wall = leak.split_wall(room)
+    k.export([room, wall], os.path.join(models, "interior.glb"))
+    bake_leak(models, wall, paints)
 
 
 def preview(scene):

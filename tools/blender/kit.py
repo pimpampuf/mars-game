@@ -531,12 +531,12 @@ def to_srgb(linear):
 
 
 def save(array, path):
-    size = array.shape[0]
+    height, width = array.shape[:2]
     has_alpha = array.shape[2] == 4
-    image = bpy.data.images.new("out", size, size, alpha=has_alpha, is_data=True)
+    image = bpy.data.images.new("out", width, height, alpha=has_alpha, is_data=True)
     if has_alpha:
         image.alpha_mode = "CHANNEL_PACKED"
-    rgba = np.ones((size, size, 4), dtype=np.float32)
+    rgba = np.ones((height, width, 4), dtype=np.float32)
     rgba[..., : array.shape[2]] = np.clip(array, 0.0, 1.0)
     image.pixels.foreach_set(rgba.ravel())
     image.filepath_raw = path

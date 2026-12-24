@@ -33,6 +33,8 @@ const SPRINT_FOV := 76.0
 @export var touch: TouchControls
 
 var first_person := false
+## Dann reagiert die Figur auf nichts, auch nicht auf Umsehen.
+var frozen := false
 
 var _room: CapsuleInterior = null  # der Raum, in dem man gerade ist, sonst null
 var _yaw := deg_to_rad(-9.0)  # Blick auf Kapsel und Berg
@@ -74,7 +76,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	_look(touch.take_look() * TOUCH_SENSITIVITY)
+	_look(touch.take_look() * TOUCH_SENSITIVITY)  # auch wenn sie starr ist, sonst staut sich das Wischen auf
 	_update_camera(delta)
 	if not _room:
 		# Hier statt im Physik-Takt, damit die Füße in jedem Bild genau an ihrer Stelle bleiben.
@@ -85,7 +87,7 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	stick = (stick + touch.move).limit_length(1.0)
+	stick = Vector2.ZERO if frozen else (stick + touch.move).limit_length(1.0)
 	if _room:
 		_walk_in_room(Basis(Vector3.UP, _yaw) * Vector3(stick.x, 0.0, stick.y) * ROOM_SPEED, delta)
 		return
@@ -128,11 +130,11 @@ func request_jump() -> void:
 		_since_jump_pressed = 0.0
 
 
-## Innen gilt immer die Ego-Sicht, die Wahl für draußen bleibt gemerkt.
-func enter_room(room: CapsuleInterior) -> void:
+## Innen gilt immer die Ego-Sicht, die Wahl für draußen bleibt gemerkt. Ohne Drehung schaut man zur Luke.
+func enter_room(room: CapsuleInterior, spot := CapsuleInterior.START, turn := 0.0) -> void:
 	_room = room
 	_model.visible = false
-	_place(room.to_global(CapsuleInterior.START), room.global_rotation.y)
+	_place(room.to_global(spot), room.global_rotation.y + turn)
 
 
 func leave_room(to: Vector3, yaw: float) -> void:
@@ -148,6 +150,16 @@ func toggle_camera() -> void:
 	first_person = not first_person
 	if not first_person:
 		_arm = HIDE_DISTANCE  # fährt von der Figur aus nach hinten
+
+
+## Lage der Augen, für Dinge in der Hand.
+func view() -> Transform3D:
+	return _camera.global_transform
+
+
+## Blickrichtung ohne Neigung.
+func look_direction() -> Vector3:
+	return Vector3(-sin(_yaw), 0.0, -cos(_yaw))
 
 
 func _place(to: Vector3, yaw: float) -> void:
@@ -185,6 +197,8 @@ func _walk_in_room(target: Vector3, delta: float) -> void:
 
 
 func _look(angles: Vector2) -> void:
+	if frozen:
+		return
 	_yaw = wrapf(_yaw - angles.x, -PI, PI)
 	_pitch = clampf(_pitch - angles.y, deg_to_rad(-80.0), deg_to_rad(75.0))
 
