@@ -4,7 +4,7 @@ render_mode unshaded, fog_disabled, cull_disabled, depth_draw_never, shadows_dis
 // Blinklicht, das zur Kamera zeigt und in der Ferne nicht kleiner als ein paar Pixel wird.
 uniform vec3 color : source_color = vec3(1.0, 0.25, 0.08);
 uniform float size = 0.5;
-uniform float min_angle = 0.016;
+uniform float min_angle = 0.03;
 
 varying float pulse;
 

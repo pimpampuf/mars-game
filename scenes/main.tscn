@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/terrain.gd" id="2"]
@@ -13,6 +13,16 @@
 [ext_resource type="Script" path="res://scripts/rocks.gd" id="9"]
 [ext_resource type="Script" path="res://scripts/lander.gd" id="10"]
 [ext_resource type="Shader" path="res://shaders/beacon.gdshader" id="11"]
+[ext_resource type="Script" path="res://scripts/quality_guard.gd" id="12"]
+[ext_resource type="Shader" path="res://shaders/beam.gdshader" id="13"]
+
+[sub_resource type="ShaderMaterial" id="beam_mat"]
+shader = ExtResource("13")
+
+[sub_resource type="QuadMesh" id="beam"]
+material = SubResource("beam_mat")
+size = Vector2(1, 160)
+center_offset = Vector3(0, 80, 0)
 
 [sub_resource type="ShaderMaterial" id="beacon_mat"]
 shader = ExtResource("11")
@@ -74,6 +84,10 @@ terrain = NodePath("../Terrain")
 mesh = SubResource("beacon")
 extra_cull_margin = 60.0
 
+[node name="Beam" type="MeshInstance3D" parent="Lander"]
+mesh = SubResource("beam")
+extra_cull_margin = 10.0
+
 [node name="Player" type="CharacterBody3D" parent="." node_paths=PackedStringArray("terrain", "touch")]
 floor_max_angle = 0.87
 floor_snap_length = 0.5
@@ -111,16 +125,20 @@ center_height = 4.0
 extent = 11.0
 is_static = true
 
+[node name="QualityGuard" type="Node" parent="."]
+script = ExtResource("12")
+
 [node name="UI" type="CanvasLayer" parent="."]
 
 [node name="Info" type="Label" parent="UI"]
-offset_left = 32.0
-offset_top = 32.0
-offset_right = 800.0
-offset_bottom = 240.0
-theme_override_constants/outline_size = 8
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
-theme_override_font_sizes/font_size = 28
+modulate = Color(1, 1, 1, 0.7)
+offset_left = 24.0
+offset_top = 18.0
+offset_right = 900.0
+offset_bottom = 50.0
+theme_override_constants/outline_size = 6
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.5)
+theme_override_font_sizes/font_size = 18
 
 [node name="Touch" type="Control" parent="UI"]
 layout_mode = 3

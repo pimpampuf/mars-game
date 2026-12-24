@@ -21,6 +21,9 @@ const CAMERA_SHOULDER := 0.45
 const CAMERA_CLEARANCE := 0.3
 const MOUSE_SENSITIVITY := 0.0025
 const TOUCH_SENSITIVITY := 0.0045
+## Näher als so weit verschwindet die Figur, sonst schaut man in sie hinein.
+const HIDE_DISTANCE := 0.9
+const LANDING_DIP := 0.035  # Meter Einfedern je m/s Aufprall
 const FOV := 70.0
 const SPRINT_FOV := 76.0
 
@@ -32,6 +35,8 @@ var first_person := false
 var _yaw := deg_to_rad(-54.0)  # Blick zum großen Krater
 var _pitch := deg_to_rad(-8.0)
 var _arm := CAMERA_DISTANCE
+var _dip := 0.0
+var _dip_target := 0.0
 var _skip_mouse_motion := false
 var _since_jump_pressed := INF
 var _since_floor := INF
@@ -94,7 +99,10 @@ func _physics_process(delta: float) -> void:
 	elif not on_floor:
 		velocity.y -= GRAVITY * delta
 
+	var fall_speed := -velocity.y
 	move_and_slide()
+	if is_on_floor() and not on_floor and fall_speed > 1.5:
+		_dip_target = minf(fall_speed * LANDING_DIP, 0.25)
 	_keep_on_map()
 
 	if first_person:
@@ -111,10 +119,8 @@ func request_jump() -> void:
 
 func toggle_camera() -> void:
 	first_person = not first_person
-	# In der Ego-Sicht sieht man den eigenen Körper nicht, nur seinen Schatten.
-	_camera.set_cull_mask_value(2, not first_person)
 	if not first_person:
-		_arm = 0.6  # fährt von der Figur aus nach hinten
+		_arm = HIDE_DISTANCE  # fährt von der Figur aus nach hinten
 
 
 func _look(angles: Vector2) -> void:
@@ -123,7 +129,11 @@ func _look(angles: Vector2) -> void:
 
 
 func _update_camera(delta: float) -> void:
-	var eye := get_global_transform_interpolated().origin + Vector3.UP * EYE_HEIGHT
+	_dip = lerpf(_dip, _dip_target, 1.0 - exp(-22.0 * delta))
+	_dip_target = lerpf(_dip_target, 0.0, 1.0 - exp(-9.0 * delta))
+	var feet := get_global_transform_interpolated().origin
+	var eye := feet + Vector3.UP * (EYE_HEIGHT - _dip)
+	_model.set_ground_height(minf(terrain.get_height(feet.x, feet.z), feet.y))
 	var view := Basis.from_euler(Vector3(_pitch, _yaw, 0.0))
 	if first_person:
 		_camera.global_transform = Transform3D(view, eye)
@@ -135,6 +145,9 @@ func _update_camera(delta: float) -> void:
 		var pos := eye + offset.normalized() * _arm
 		pos.y = maxf(pos.y, terrain.get_height(pos.x, pos.z) + CAMERA_CLEARANCE)
 		_camera.global_transform = Transform3D(view, pos)
+
+	# Der Schatten bleibt auch dann, wenn der Körper ausgeblendet ist.
+	_camera.set_cull_mask_value(2, not first_person and _arm > HIDE_DISTANCE)
 
 	var fast := Vector2(velocity.x, velocity.z).length() > WALK_SPEED * 1.3
 	_camera.fov = lerpf(_camera.fov, SPRINT_FOV if fast else FOV, 1.0 - exp(-5.0 * delta))

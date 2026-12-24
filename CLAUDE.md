@@ -65,6 +65,10 @@ Surviving Mars. Zielplattform ist später der PC.
   sie an und macht mittlere und große in der Nähe der Figur fest.
 - `scripts/lander.gd` ist das Landemodul. Unter `Lander.SITE` ist der Boden eingeebnet:
   Bei neuem Standort das Gelände neu berechnen.
+- Über dem Landemodul steht ein Lichtstrahl (`shaders/beam.gdshader`), weil man das
+  Modul selbst nur von rund einem Viertel der weiter entfernten Fläche sieht.
+- `scripts/quality_guard.gd` misst Ruckler und schaltet notfalls die Kantenglättung ab.
+- Aussehen der Ladeseite: `splash.png` und `html/head_include` in `export_presets.cfg`.
 - Der fertige Export prüft nicht, ob ein Objekt noch existiert. Zugriffe auf gelöschte
   Knoten zerstören dort den Speicher und lassen den Tab abstürzen.
 - Objekte auf dem Gelände nutzen `shaders/mars_object.gdshader`, damit sie im Schatten
@@ -97,5 +101,6 @@ Surviving Mars. Zielplattform ist später der PC.
 - [x] Astronaut, Kamera, Steuerung gebaut, in Chromium geprüft
 - [x] Astronaut, Kamera, Steuerung vom Nutzer abgenommen, 60 FPS auf dem iPad
 - [x] Felsen und Landemodul gebaut, in Chromium geprüft
-- [ ] Felsen und Landemodul auf dem iPad geprüft
-- [ ] Leistung auf dem iPad geprüft
+- [x] Felsen und Landemodul vom Nutzer abgenommen, 60 FPS auf dem iPad
+- [x] Feinschliff gebaut (Kantenglättung, Ladebild, Lichtstrahl, Schatten auf der Figur)
+- [ ] Feinschliff auf dem iPad geprüft, danach ist M0 fertig

@@ -4,6 +4,7 @@ extends Node3D
 
 const SHADER := preload("res://shaders/mars_object.gdshader")
 const SURFACE := preload("res://terrain/inner_surface.png")
+const ROCK_SHADOWS := preload("res://terrain/rock_shadows.png")
 
 const RENDER_LAYER := 2
 
@@ -56,6 +57,12 @@ func get_shadow_materials() -> Array[ShaderMaterial]:
 	var result: Array[ShaderMaterial] = []
 	result.assign(_materials.values())
 	return result
+
+
+## Der Boden unter der Figur, damit Schatten auch im Sprung an der richtigen Stelle liegen.
+func set_ground_height(height: float) -> void:
+	for material: ShaderMaterial in _materials.values():
+		material.set_shader_parameter("ground_height", height)
 
 
 func animate(speed: float, on_floor: bool, delta: float) -> void:
@@ -115,6 +122,8 @@ func _add(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color, gloss: float) 
 		var material := ShaderMaterial.new()
 		material.shader = SHADER
 		material.set_shader_parameter("surface_map", SURFACE)
+		material.set_shader_parameter("rock_shadow_map", ROCK_SHADOWS)
+		material.set_shader_parameter("to_sun", Sun.direction())
 		material.set_shader_parameter("albedo", color)
 		material.set_shader_parameter("gloss", gloss)
 		_materials[color] = material

@@ -88,6 +88,7 @@ func _build_cabin() -> void:
 	_strut(GREY, 0.018, Vector3(-0.75, 7.2, 0.2), Vector3(0.05, 7.2, 0.2))
 	_sphere(ORANGE, 0.09, Vector3(-0.35, 8.22, 0.2))
 	$Beacon.position = Vector3(-0.35, 8.25, 0.2)
+	$Beam.position = $Beacon.position
 	_solid_cylinder(1.47, 2.7, 4.4)
 
 
@@ -120,6 +121,8 @@ func _finish() -> void:
 		var material := ShaderMaterial.new()
 		material.shader = SHADER
 		material.set_shader_parameter("surface_map", SURFACE)
+		material.set_shader_parameter("ground_height", position.y)
+		material.set_shader_parameter("to_sun", Sun.direction())
 		material.set_shader_parameter("albedo", color)
 		material.set_shader_parameter("gloss", GLOSS.get(color, 0.0))
 		_materials.append(material)
