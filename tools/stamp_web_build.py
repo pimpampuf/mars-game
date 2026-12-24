@@ -1,8 +1,8 @@
-"""Gibt der Spieldaten-Datei des Web-Exports einen Namen pro Version.
+"""Gibt der Spieldaten-Datei des Web-Exports einen Namen pro Bau.
 
 Safari behält Dateien von GitHub Pages rund 10 Minuten im Zwischenspeicher. Mit
 neuem Namen lädt es nach einem Update sicher die neuen Spieldaten.
-Aufruf: python3 tools/stamp_web_build.py build/web <Version>
+Aufruf: python3 tools/stamp_web_build.py build/web <Version>-<Baunummer>
 """
 import json
 import pathlib

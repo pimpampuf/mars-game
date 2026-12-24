@@ -48,11 +48,14 @@ jobs:
 
       - name: Web-Export bauen
         env:
-          VERSION: ${{ github.run_number }}
+          BUILD: ${{ github.run_number }}
         run: |
           set -o pipefail
-          sed -i "s/^config\/version=.*/config\/version=\"$VERSION\"/" project.godot
-          grep -qF "config/version=\"$VERSION\"" project.godot
+          version=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot)
+          if ! grep -qF "## $version " CHANGELOG.md; then
+            echo "::error::Version '$version' fehlt in CHANGELOG.md"
+            exit 1
+          fi
           mkdir -p build/web
           "$HOME/godot/godot" --headless --path . --import 2>&1 | tee export.log
           "$HOME/godot/godot" --headless --path . --export-release Web build/web/index.html 2>&1 | tee -a export.log
@@ -63,7 +66,7 @@ jobs:
           fi
           test -s build/web/index.wasm
           test -s build/web/index.pck
-          python3 tools/stamp_web_build.py build/web "$VERSION"
+          python3 tools/stamp_web_build.py build/web "$version-$BUILD"
 
       - uses: actions/configure-pages@v6
 

@@ -10,6 +10,7 @@ const JUMP_SPEED := 3.6  # ergibt rund 1,7 m Sprunghöhe und 2 s in der Luft
 const GROUND_ACCELERATION := 16.0
 const AIR_ACCELERATION := 2.5  # in der Luft kann man kaum noch lenken
 const TURN_SPEED := 10.0
+const ROOM_SPEED := 2.2
 ## So lange zählt ein Sprung noch, wenn man knapp zu früh oder zu spät drückt.
 const JUMP_GRACE := 0.13
 ## Weiter kommt man nicht, die Karte endet bei 512 m.
@@ -32,6 +33,7 @@ const SPRINT_FOV := 76.0
 
 var first_person := false
 
+var _room: CapsuleInterior = null  # der Raum, in dem man gerade ist, sonst null
 var _yaw := deg_to_rad(-54.0)  # Blick zum großen Krater
 var _pitch := deg_to_rad(-8.0)
 var _arm := CAMERA_DISTANCE
@@ -78,6 +80,9 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	stick = (stick + touch.move).limit_length(1.0)
+	if _room:
+		_walk_in_room(Basis(Vector3.UP, _yaw) * Vector3(stick.x, 0.0, stick.y) * ROOM_SPEED, delta)
+		return
 	var sprinting := Input.is_action_pressed("sprint") or touch.sprint
 	var speed := SPRINT_SPEED if sprinting else WALK_SPEED
 	var target := Basis(Vector3.UP, _yaw) * Vector3(stick.x, 0.0, stick.y) * speed
@@ -114,13 +119,51 @@ func _physics_process(delta: float) -> void:
 
 
 func request_jump() -> void:
-	_since_jump_pressed = 0.0
+	if not _room:
+		_since_jump_pressed = 0.0
+
+
+## Innen gilt immer die Ego-Sicht, die Wahl für draußen bleibt gemerkt.
+func enter_room(room: CapsuleInterior) -> void:
+	_room = room
+	_model.visible = false
+	_place(room.to_global(CapsuleInterior.START), room.global_rotation.y)
+
+
+func leave_room(to: Vector3, yaw: float) -> void:
+	_room = null
+	_model.visible = true
+	_model.rotation.y = yaw
+	_place(to, yaw)
 
 
 func toggle_camera() -> void:
+	if _room:
+		return
 	first_person = not first_person
 	if not first_person:
 		_arm = HIDE_DISTANCE  # fährt von der Figur aus nach hinten
+
+
+func _place(to: Vector3, yaw: float) -> void:
+	position = to
+	velocity = Vector3.ZERO
+	_yaw = yaw
+	_pitch = deg_to_rad(-4.0)
+	_dip = 0.0
+	_dip_target = 0.0
+	_arm = CAMERA_DISTANCE
+	_since_jump_pressed = INF
+	reset_physics_interpolation()
+
+
+## Der Raum ist rund und eben, dafür genügt ein Kreis statt der Physik.
+func _walk_in_room(target: Vector3, delta: float) -> void:
+	velocity = velocity.move_toward(target, GROUND_ACCELERATION * delta)
+	var center := _room.global_position
+	var offset := position + velocity * delta - center
+	offset.y = 0.0
+	position = center + offset.limit_length(CapsuleInterior.WALK_RADIUS)
 
 
 func _look(angles: Vector2) -> void:
@@ -135,7 +178,7 @@ func _update_camera(delta: float) -> void:
 	var eye := feet + Vector3.UP * (EYE_HEIGHT - _dip)
 	_model.set_ground_height(minf(terrain.get_height(feet.x, feet.z), feet.y))
 	var view := Basis.from_euler(Vector3(_pitch, _yaw, 0.0))
-	if first_person:
+	if first_person or _room:
 		_camera.global_transform = Transform3D(view, eye)
 	else:
 		var offset := view * Vector3(CAMERA_SHOULDER, 0.0, CAMERA_DISTANCE)

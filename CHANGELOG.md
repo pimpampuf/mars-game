@@ -1,0 +1,43 @@
+# Versionen
+
+So liest man eine Nummer wie **0.1.4**:
+
+- **0** heißt: noch nicht fertig. Die 1 kommt mit dem fertigen Spiel.
+- **1** ist der Meilenstein: 0 = Technik-Test, 1 = Epoche „Landung“, 2 = Epoche
+  „Außenposten“ und so weiter.
+- **4** ist das vierte Update in diesem Meilenstein. Danach geht es wieder bei 1 los.
+
+## 0.1.1 (24.12.2026)
+
+- Man kann die Landekapsel betreten und verlassen (Knopf an der Leiter, am PC Taste E)
+- Innenraum mit Luke, Fenstern zum echten Gelände, Pulten, Sitzbänken und Schränken
+- Neue Versionsnummern und diese Liste
+
+## 0.0.7 (24.12.2026), früher „Version 7“
+
+- Glattere Kanten, Ladebild, Vollbild vom Home-Bildschirm
+- Lichtstrahl über der Kapsel, Felsschatten auf der Figur, weichere Landung
+
+## 0.0.6 (23.12.2026), früher „Version 6“
+
+- Rund 30.000 Felsen und die Landekapsel
+
+## 0.0.5 (23.12.2026), früher „Version 5“
+
+- Astronaut mit Ego- und 3rd-Person-Kamera, Touch und Tastatur/Maus
+
+## 0.0.4 (23.12.2026), früher „Version 4“
+
+- Marshimmel, tiefe Sonne, lange Schatten, Staubnebel
+
+## 0.0.3 (23.12.2026), früher „Version 3“
+
+- Updates kommen in Safari sofort an
+
+## 0.0.2 (23.12.2026)
+
+- Mars-Gelände 1 x 1 km mit Hügeln und Kratern
+
+## 0.0.1 (23.12.2026)
+
+- Testszene mit Würfel, automatische Veröffentlichung

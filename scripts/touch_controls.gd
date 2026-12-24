@@ -1,10 +1,11 @@
 class_name TouchControls
 extends Control
-## Touch-Steuerung: links Joystick, rechts wischen zum Umsehen, dazu drei Knöpfe.
+## Touch-Steuerung: links Joystick, rechts wischen zum Umsehen, dazu Knöpfe.
 ## Wer mit dem Daumen auf einem Knopf bleibt, kann sich damit trotzdem umsehen.
 
 signal jump_pressed
 signal camera_pressed
+signal action_pressed
 
 const STICK_RADIUS := 95.0
 const KNOB_RADIUS := 42.0
@@ -19,6 +20,17 @@ const LINE := Color(1, 1, 1, 0.55)
 ## Laufrichtung, Länge 0 bis 1. y = -1 heißt vorwärts.
 var move := Vector2.ZERO
 var sprint := false
+## Aufschrift des Knopfs zum Benutzen. Leer heißt, dass es ihn gerade nicht gibt.
+var action := "":
+	set(value):
+		action = value
+		queue_redraw()
+## In Räumen gibt es kein Springen, Sprinten und keinen Kamerawechsel.
+var indoors := false:
+	set(value):
+		indoors = value
+		sprint = false
+		queue_redraw()
 
 var _look := Vector2.ZERO
 var _stick_finger := NO_FINGER
@@ -67,13 +79,15 @@ func take_look() -> Vector2:
 
 
 func _press(finger: int, pos: Vector2) -> void:
-	if _hits(pos, _camera_center(), 48.0):
+	if action != "" and _hits(pos, _action_center(), 66.0):
+		action_pressed.emit()
+	elif not indoors and _hits(pos, _camera_center(), 48.0):
 		camera_pressed.emit()
-	elif _hits(pos, _jump_center(), 72.0):
+	elif not indoors and _hits(pos, _jump_center(), 72.0):
 		_jump_finger = finger
 		_look_fingers[finger] = pos
 		jump_pressed.emit()
-	elif _hits(pos, _sprint_center(), 56.0):
+	elif not indoors and _hits(pos, _sprint_center(), 56.0):
 		sprint = not sprint
 		_look_fingers[finger] = pos
 	elif pos.x < size.x * STICK_AREA:
@@ -126,6 +140,10 @@ func _sprint_center() -> Vector2:
 	return size - Vector2(310.0, 120.0)
 
 
+func _action_center() -> Vector2:
+	return size - Vector2(330.0, 285.0)
+
+
 func _camera_center() -> Vector2:
 	return Vector2(size.x - 100.0, 100.0)
 
@@ -135,6 +153,10 @@ func _draw() -> void:
 	draw_circle(_stick_center, STICK_RADIUS, LINE, false, 2.5, true)
 	draw_circle(_stick_center + move * STICK_RADIUS, KNOB_RADIUS,
 			FILL_ACTIVE if _stick_finger != NO_FINGER else LINE, true, -1.0, true)
+	if action != "":
+		_draw_button(_action_center(), 66.0, action, true)
+	if indoors:
+		return
 	_draw_button(_jump_center(), 72.0, "Springen", _jump_finger != NO_FINGER)
 	_draw_button(_sprint_center(), 56.0, "Sprint", sprint)
 	_draw_button(_camera_center(), 48.0, "Kamera", false)

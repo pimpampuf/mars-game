@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/terrain.gd" id="2"]
@@ -15,6 +15,8 @@
 [ext_resource type="Shader" path="res://shaders/beacon.gdshader" id="11"]
 [ext_resource type="Script" path="res://scripts/quality_guard.gd" id="12"]
 [ext_resource type="Shader" path="res://shaders/beam.gdshader" id="13"]
+[ext_resource type="Script" path="res://scripts/capsule_interior.gd" id="14"]
+[ext_resource type="Script" path="res://scripts/interactable.gd" id="15"]
 
 [sub_resource type="ShaderMaterial" id="beam_mat"]
 shader = ExtResource("13")
@@ -88,6 +90,22 @@ extra_cull_margin = 60.0
 mesh = SubResource("beam")
 extra_cull_margin = 10.0
 
+[node name="Interior" type="Node3D" parent="Lander"]
+position = Vector3(0, 3.15, 0)
+script = ExtResource("14")
+
+[node name="DoorOutside" type="Node3D" parent="Lander"]
+position = Vector3(0, 0, -3.9)
+script = ExtResource("15")
+text = "Einsteigen"
+reach = 2.4
+
+[node name="DoorInside" type="Node3D" parent="Lander"]
+position = Vector3(0, 3.15, -1.9)
+script = ExtResource("15")
+text = "Aussteigen"
+reach = 1.6
+
 [node name="Player" type="CharacterBody3D" parent="." node_paths=PackedStringArray("terrain", "touch")]
 floor_max_angle = 0.87
 floor_snap_length = 0.5
@@ -146,3 +164,26 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("7")
+
+[node name="Hint" type="Label" parent="UI"]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -200.0
+offset_top = -130.0
+offset_right = 200.0
+offset_bottom = -90.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 26
+horizontal_alignment = 1
+
+[node name="Fade" type="ColorRect" parent="UI"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0, 0, 0, 0)

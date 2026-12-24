@@ -49,9 +49,12 @@ Surviving Mars. Zielplattform ist später der PC.
 - Der Sonnenstand ist fest (`scripts/sun.gd`). Geländeschatten sind dafür in die
   Oberflächentextur eingerechnet: Bei Änderung das Gelände neu berechnen. Für einen
   Tag-Nacht-Wechsel bräuchte es später eine andere Lösung.
-- Die Versionsnummer im Bild ist die laufende Nummer des GitHub-Baus. Der Bau setzt
-  sie ein und benennt die Spieldaten danach (`tools/stamp_web_build.py`), damit
-  Safari keine alte Fassung aus dem Zwischenspeicher zeigt.
+- **Versionen:** `0.<Meilenstein>.<Update>`, Stand steht in `config/version` in
+  `project.godot`. Bei jedem Update, das der Nutzer testet, hochzählen und oben in
+  `CHANGELOG.md` in einfachem Deutsch eintragen. Fehlt der Eintrag, bricht der Bau ab.
+  Reine Änderungen an Doku oder Code ohne sichtbare Wirkung zählen nicht hoch.
+- Der Bau benennt die Spieldaten nach Version und Baunummer
+  (`tools/stamp_web_build.py`), damit Safari keine alte Fassung zeigt.
 - `scripts/player.gd` ist die Figur samt Kamera. Alle Werte zum Spielgefühl
   (Tempo, Sprung, Empfindlichkeit) stehen dort oben als Konstanten.
 - `scripts/astronaut_model.gd` baut den Platzhalter-Astronauten aus einfachen Formen.
@@ -65,6 +68,13 @@ Surviving Mars. Zielplattform ist später der PC.
   sie an und macht mittlere und große in der Nähe der Figur fest.
 - `scripts/lander.gd` ist das Landemodul. Unter `Lander.SITE` ist der Boden eingeebnet:
   Bei neuem Standort das Gelände neu berechnen.
+- `scripts/capsule_interior.gd` ist der Innenraum. Er sitzt an der echten Stelle in der
+  Kapsel, sichtbar ist aber immer nur innen oder außen (`Lander.show_interior`). Er darf
+  deshalb größer sein als die Hülle. Sein Licht rechnet `shaders/interior.gdshader`.
+  Innen gilt statt der Physik nur ein Kreis, in dem man laufen kann.
+- `scripts/interactable.gd`: Alles, was man benutzen kann, bekommt so einen Knoten. Knopf
+  und Taste E zeigt `scripts/main.gd` von selbst an.
+- `scripts/mesh_kit.gd` setzt Modelle aus einfachen Formen zusammen.
 - Über dem Landemodul steht ein Lichtstrahl (`shaders/beam.gdshader`), weil man das
   Modul selbst nur von rund einem Viertel der weiter entfernten Fläche sieht.
 - `scripts/quality_guard.gd` misst Ruckler und schaltet notfalls die Kantenglättung ab.
@@ -74,18 +84,18 @@ Surviving Mars. Zielplattform ist später der PC.
 - Objekte auf dem Gelände nutzen `shaders/mars_object.gdshader`, damit sie im Schatten
   eines Hügels dunkel werden.
 
-## Aktueller Meilenstein: M0 (Technik-Test)
+## Aktueller Meilenstein: M1 (Epoche 1 „Landung“)
 
-- Hügeliges Mars-Gelände mit Kratern und Felsen, ca. 1 x 1 km
-- Marshimmel, tiefe Sonne, leichter Staubnebel
-- Astronaut (Platzhalter): laufen, sprinten, springen
-- Wechsel zwischen Ego- und 3rd-Person-Kamera (Taste V)
-- Landemodul als Orientierungspunkt
-- Touch: links Joystick, rechts wischen zum Umsehen, Buttons für Springen,
-  Sprint und Kamera
-- Läuft flüssig auf dem iPad
+Der Plan für M1 fehlt noch. Offen und vom Nutzer zu entscheiden: erstes Ziel nach der
+Landung, wie hart das Spiel ist (kann man sterben?), womit die Epoche endet.
+Bis dahin nur bauen, was der Nutzer ausdrücklich nennt:
 
-**Nicht in M0:** Sauerstoff, Inventar, Bausystem, NPCs, Menüs.
+- Kapsel betreten und verlassen
+
+**Noch nicht freigegeben:** Sauerstoff, Inventar, Bausystem, NPCs, Menüs.
+
+**Für später gemerkt:** Der Mars soll realistischer aussehen. Astronaut und Kapsel
+gefallen dem Nutzer so, daran nichts ändern.
 
 ## Stand
 
@@ -103,4 +113,5 @@ Surviving Mars. Zielplattform ist später der PC.
 - [x] Felsen und Landemodul gebaut, in Chromium geprüft
 - [x] Felsen und Landemodul vom Nutzer abgenommen, 60 FPS auf dem iPad
 - [x] Feinschliff gebaut (Kantenglättung, Ladebild, Lichtstrahl, Schatten auf der Figur)
-- [ ] Feinschliff auf dem iPad geprüft, danach ist M0 fertig
+- [x] M0 fertig (0.0.7). Zu Bildrate, Rucklern und Vollbild gab es keine Rückmeldung
+- [ ] Kapsel betreten und verlassen (0.1.1) auf dem iPad geprüft
