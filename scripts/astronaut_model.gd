@@ -8,8 +8,6 @@ const SHADER := preload("res://shaders/mars_model.gdshader")
 const COLOR_MAP := preload("res://models/astronaut_color.png")
 const NORMAL_MAP := preload("res://models/astronaut_normal.png")
 const ORM_MAP := preload("res://models/astronaut_orm.png")
-const SURFACE := preload("res://terrain/inner_surface.png")
-const ROCK_SHADOWS := preload("res://terrain/rock_shadows.png")
 
 const RENDER_LAYER := 2
 ## Leuchtstärke von Bildschirmen und Lampen am Anzug.
@@ -36,7 +34,8 @@ func _ready() -> void:
 	_hips = _names.find("hips")
 	_material.shader = SHADER
 	for parameter: Array in [["color_map", COLOR_MAP], ["normal_map", NORMAL_MAP],
-			["orm_map", ORM_MAP], ["surface_map", SURFACE], ["rock_shadow_map", ROCK_SHADOWS],
+			["orm_map", ORM_MAP], ["info_map", Terrain.GROUND_INFO],
+			["rock_shadow_map", Terrain.ROCK_SHADOWS],
 			["to_sun", Sun.direction()], ["glow", GLOW]]:
 		_material.set_shader_parameter(parameter[0], parameter[1])
 	for mesh: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):

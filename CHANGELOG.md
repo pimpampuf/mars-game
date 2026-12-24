@@ -7,6 +7,17 @@ So liest man eine Nummer wie **0.1.4**:
   „Außenposten“ und so weiter.
 - **4** ist das vierte Update in diesem Meilenstein. Danach geht es wieder bei 1 los.
 
+## 0.1.4 (24.12.2026)
+
+- Der Mars ist jetzt ein echter Ort: ein Quadratkilometer am Fuß des Mount Sharp im Gale-Krater,
+  gebaut aus Höhen- und Farbkarten von Raumsonden. Auch die Berge am Horizont stehen dort wirklich
+- Boden aus der Nähe: rissige Felsplatten, Sand, Kies und einzelne Kiesel, die Schatten werfen
+- Neue Felsen in acht Formen, von Kieseln bis zu mannshohen Brocken
+- Neues Licht, dünne Wolken und Dunst in der Ferne
+- Fußspuren im Boden, Staub beim Rennen und Landen
+- Ruckelt das Spiel länger, senkt es notfalls auch die Auflösung
+- Neues Ladebild
+
 ## 0.1.3 (24.12.2026)
 
 - Neuer Astronaut im Stil der Kapsel: weiße Schalen, dunkler Stoff, orange Akzente, goldenes

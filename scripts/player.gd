@@ -35,7 +35,7 @@ const SPRINT_FOV := 76.0
 var first_person := false
 
 var _room: CapsuleInterior = null  # der Raum, in dem man gerade ist, sonst null
-var _yaw := deg_to_rad(-54.0)  # Blick zum großen Krater
+var _yaw := deg_to_rad(-9.0)  # Blick auf Kapsel und Berg
 var _pitch := deg_to_rad(-8.0)
 var _arm := CAMERA_DISTANCE
 var _dip := 0.0

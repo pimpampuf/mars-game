@@ -1,7 +1,7 @@
 class_name TerrainData
 extends Resource
 ## Vorberechnete Höhen eines quadratischen Geländes, mittig um den Ursprung.
-## Erzeugt von tools/bake_terrain.gd.
+## Berechnet in tools/mars/bake_map.py, eingepackt von tools/pack_terrain.gd.
 
 ## Höhen in Metern, Format RF, (Kantenlänge / spacing + 1) Punkte pro Seite.
 @export var heights: Image

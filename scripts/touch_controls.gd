@@ -37,12 +37,13 @@ var _stick_finger := NO_FINGER
 var _stick_center := Vector2.ZERO
 var _look_fingers := {}  # Finger -> letzte Position
 var _jump_finger := NO_FINGER
+var _last_size := Vector2.ZERO
 
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	visible = DisplayServer.is_touchscreen_available()
-	resized.connect(_release_all)
+	resized.connect(_on_resized)
 	_release_all()
 
 
@@ -69,6 +70,15 @@ func _input(event: InputEvent) -> void:
 			_look_fingers[event.index] = event.position
 	elif event is InputEventKey or event is InputEventMouseButton:
 		visible = false  # am PC stören die Knöpfe nur
+
+
+## Beim Drehen des Geräts alle Finger loslassen. Senkt QualityGuard die Auflösung, ändert sich die
+## Größe durch Runden nur um ein paar Punkte, dann läuft die Figur weiter.
+func _on_resized() -> void:
+	if size.distance_to(_last_size) > 20.0:
+		_release_all()
+	_last_size = size
+	queue_redraw()
 
 
 ## Liefert die Wischbewegung seit dem letzten Aufruf.

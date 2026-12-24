@@ -40,9 +40,8 @@ func _process(delta: float) -> void:
 	_time = 0.0 if _quality.was_paused or _switching else _time + delta
 	if _time > SETTLE_TIME:
 		_longest_frame = maxf(_longest_frame, _quality.frame_time)
-	_info.text = "Version %s  |  %d FPS  |  längster Ruckler %d ms  |  Kantenglättung %s" % [
-		_version, Engine.get_frames_per_second(), roundi(_longest_frame * 1000.0),
-		"an" if _quality.smooth_edges else "aus"]
+	_info.text = "Version %s  |  %d FPS  |  längster Ruckler %d ms  |  %s" % [
+		_version, Engine.get_frames_per_second(), roundi(_longest_frame * 1000.0), _quality.describe()]
 
 
 func _find_target() -> void:

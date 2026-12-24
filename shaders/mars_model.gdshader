@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode specular_disabled;
 
+#include "atmosphere.gdshaderinc"
 #include "silhouette.gdshaderinc"
 
 // Für Modelle mit gemalten Texturen (Astronaut, Kapsel). Rechnet Sonne, Schatten und
@@ -13,7 +14,8 @@ uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic;
 uniform sampler2D orm_map : filter_linear_mipmap;
 uniform float glow = 0.0;
 
-uniform sampler2D surface_map : filter_linear_mipmap, repeat_disable;
+// Bodenkarte, Alpha = ob die Sonne hinkommt, dazu die Schatten der Felsen
+uniform sampler2D info_map : filter_linear_mipmap, repeat_disable;
 uniform sampler2D rock_shadow_map : filter_linear_mipmap, repeat_disable, hint_default_white;
 uniform float map_size = 1024.0;
 // Bodenhöhe unter dem Objekt und Richtung zur Sonne, für Schatten in der richtigen Höhe.
@@ -30,7 +32,7 @@ void vertex() {
 
 float ground_light(vec2 xz) {
 	vec2 uv = xz / map_size + 0.5;
-	return min(textureLod(surface_map, uv, 0.0).a, textureLod(rock_shadow_map, uv, 0.0).r);
+	return textureLod(info_map, uv, 0.0).a * textureLod(rock_shadow_map, uv, 0.0).r;
 }
 
 // Ein Punkt liegt nur dann im Schatten, wenn sowohl der Boden senkrecht unter ihm als auch
@@ -40,7 +42,8 @@ float static_light(vec3 pos) {
 	return max(ground_light(pos.xz), ground_light(pos.xz - to_sun.xz * height / to_sun.y));
 }
 
-// Der Himmel aus mars_sky.gdshader, vereinfacht, darunter der Boden.
+// Was sich spiegelt: vereinfachter Himmel, darunter der Boden. Absichtlich dunkler und röter als
+// der echte Himmel, sonst sehen Folie und Visier fahl aus.
 vec3 surroundings(vec3 direction, float roughness) {
 	float up = max(direction.y, 0.0);
 	vec3 sky = mix(vec3(0.75, 0.46, 0.26), vec3(0.34, 0.18, 0.107), pow(up, 0.55));
@@ -86,6 +89,8 @@ void fragment() {
 	EMISSION = surroundings(mirrored, roughness) * fresnel * shade * (1.0 + 0.35 * metal)
 			+ ALBEDO * vec3(0.16, 0.055, 0.02) * shade * clamp(0.35 - world_n.y * 0.65, 0.0, 1.0)
 			+ base * glow * (1.0 - marked);
+	vec3 way = world_pos - CAMERA_POSITION_WORLD;
+	FOG = vec4(sky_color(normalize(vec3(way.x, max(way.y, 0.0), way.z))), 1.0 - exp(-length(way) * HAZE));
 }
 
 void light() {

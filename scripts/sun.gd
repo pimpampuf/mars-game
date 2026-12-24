@@ -1,7 +1,7 @@
 class_name Sun
 extends DirectionalLight3D
-## Fester Sonnenstand. Die Geländeschatten sind dafür vorberechnet: Wer hier etwas
-## ändert, muss tools/bake_terrain.gd neu laufen lassen.
+## Fester Sonnenstand. Licht und Schatten auf Gelände, Felsen und Modellen sind dafür vorberechnet:
+## Wer hier etwas ändert, muss alles neu berechnen (tools/mars/ und tools/blender/).
 
 const ELEVATION_DEG := 15.0
 const AZIMUTH_DEG := 46.0

@@ -38,17 +38,29 @@ Surviving Mars. Zielplattform ist später der PC.
 
 ## Aufbau
 
-- `tools/bake_terrain.gd` berechnet das Gelände vor und schreibt nach `terrain/`.
-  Nach Änderungen: `godot --headless --path . -s tools/bake_terrain.gd`, dann
-  `godot --headless --path . --import`. Dateien in `terrain/` nie von Hand ändern.
-- `scripts/terrain.gd` baut daraus Kacheln mit 4 Feinheitsstufen,
-  `shaders/terrain.gdshader` hebt die Gitter auf die richtige Höhe.
-  `Terrain.get_height(x, z)` liefert die Bodenhöhe.
-- Die Karte geht von -512 bis 512 m, der Landeplatz (0, 0) ist eben. Das Umland
-  außerhalb ist nur Kulisse.
-- Der Sonnenstand ist fest (`scripts/sun.gd`). Geländeschatten sind dafür in die
-  Oberflächentextur eingerechnet: Bei Änderung das Gelände neu berechnen. Für einen
-  Tag-Nacht-Wechsel bräuchte es später eine andere Lösung.
+- **Der Mars ist ein echter Ort** im Gale-Krater am Fuß des Mount Sharp (Quellen in `QUELLEN.md`).
+  Berechnet wird er außerhalb von Godot, das Ergebnis liegt in `terrain/`, dort nie etwas von Hand
+  ändern. Braucht `pip install rasterio numpy scipy pillow` und einen Datenordner außerhalb des Projekts:
+  1. `python -I tools/mars/fetch.py <Daten>` lädt die Mars-Daten (nur beim ersten Mal, rund 250 MB)
+  2. `python -I tools/mars/bake_map.py <Daten>` macht Höhen, Farbe, Licht, Umland und Horizont
+  3. `python -I tools/mars/bake_ground.py <Daten>` macht die Nahaufnahmen des Bodens und die Wolken
+  4. `python -I tools/mars/bake_rocks.py <Daten>` macht Formen, Verteilung und Schatten der Felsen
+  5. `godot --headless --path . -s tools/pack_terrain.gd -- <Daten>/work` packt alles für Godot ein
+  Die Schritte 2 bis 5 nehmen auch einzelne Teile (steht oben in jeder Datei). **Nach
+  `bake_map.py textures` immer `bake_rocks.py place`**, sonst fehlt die Dichte der kleinen Steine.
+- `scripts/terrain.gd` baut daraus Kacheln, die in der Ferne gröber werden, `shaders/terrain.gdshader`
+  hebt die Gitter auf die richtige Höhe. `Terrain.get_height(x, z)` liefert die Bodenhöhe.
+- Die Karte geht von -512 bis 512 m, Start ist (0, 0). Dahinter kommt Kulisse: bis 6 km ein grobes
+  Netz (`terrain_outer.gdshader`), danach ein Panorama auf einem Zylinder (`horizon.gdshader`).
+- Der Sonnenstand ist fest (`scripts/sun.gd`), Licht und Schatten sind eingerechnet. Bei Änderung alles
+  neu berechnen. Für einen Tag-Nacht-Wechsel bräuchte es später eine andere Lösung.
+- **Farben in Shadern:** Der Compatibility-Renderer erwartet ALBEDO, EMISSION und Himmelsfarbe
+  sRGB-kodiert. Die Shader rechnen linear und geben `encoded(...)` aus. Licht und Dunst stehen in
+  `shaders/atmosphere.gdshaderinc` und müssen zu `tools/mars/bake_map.py` passen.
+- Aussehen des Bodens: `ground_look.gdshaderinc` (Satellitenbild, Licht) und `ground_detail.gdshaderinc`
+  (Nahaufnahmen, mit der Entfernung größer gelegt).
+- Die Bilder in `terrain/` sind als **ASTC** verdichtet, das liest jeder Apple-Chip direkt. PC-Grafikkarten
+  können das meist nicht: Für die PC-Version in `pack_terrain.gd` auf BC7 umstellen.
 - **Versionen:** `0.<Meilenstein>.<Update>`, Stand steht in `config/version` in
   `project.godot`. Bei jedem Update, das der Nutzer testet, hochzählen und oben in
   `CHANGELOG.md` in einfachem Deutsch eintragen. Fehlt der Eintrag, bricht der Bau ab.
@@ -77,9 +89,12 @@ Surviving Mars. Zielplattform ist später der PC.
 - **Keine Echtzeit-Schatten einschalten:** Im Compatibility-Renderer wird das Gelände
   dann doppelt gezeichnet und die Farben überstrahlen. Bewegte Objekte bekommen ihren
   Schatten über `scripts/silhouette_shadow.gd`.
-- `tools/bake_rocks.gd` (läuft mit `bake_terrain.gd` mit) verteilt die Felsen und
-  berechnet ihre Schatten nach `terrain/rock_shadows.png`. `scripts/rocks.gd` zeigt
-  sie an und macht mittlere und große in der Nähe der Figur fest.
+- `scripts/rocks.gd` zeigt die Felsen: große und mittlere haben feste Plätze, in der Nähe der Figur sind
+  sie fest. Kleine Steine und Kiesel sind ein Muster, das mit der Kamera mitwandert
+  (`scripts/stone_carpet.gd`). Schatten sind bis rund 45 m echte Umrisse (`rock_shadow.gdshader`),
+  danach übernimmt `terrain/rock_shadows.res`.
+- `scripts/footprints.gd` und `scripts/step_dust.gd` hängen am Signal `stepped` der Figur: Fußspuren
+  (die letzten 300) und Staub.
 - `scripts/lander.gd` ist das Landemodul. Unter `Lander.SITE` ist der Boden eingeebnet:
   Bei neuem Standort das Gelände neu berechnen.
 - `scripts/capsule_interior.gd` ist der Innenraum. Er sitzt an der echten Stelle in der
@@ -92,7 +107,7 @@ Surviving Mars. Zielplattform ist später der PC.
   und Taste E zeigt `scripts/main.gd` von selbst an.
 - Über dem Landemodul steht ein Lichtstrahl (`shaders/beam.gdshader`), weil man das
   Modul selbst nur von rund einem Viertel der weiter entfernten Fläche sieht.
-- `scripts/quality_guard.gd` misst Ruckler und schaltet notfalls die Kantenglättung ab.
+- `scripts/quality_guard.gd` misst die Bildrate und spart notfalls: erst Kantenglättung, dann Auflösung.
 - Aussehen der Ladeseite: `splash.png` und `html/head_include` in `export_presets.cfg`.
 - Der fertige Export prüft nicht, ob ein Objekt noch existiert. Zugriffe auf gelöschte
   Knoten zerstören dort den Speicher und lassen den Tab abstürzen.
@@ -111,8 +126,6 @@ Bis dahin nur bauen, was der Nutzer ausdrücklich nennt:
 - Karte und Mars schöner und realistischer (0.1.4)
 
 **Noch nicht freigegeben:** Sauerstoff, Inventar, Bausystem, NPCs, Menüs.
-
-**Für später gemerkt:** Der Mars soll realistischer aussehen.
 
 ## Stand
 
@@ -133,4 +146,4 @@ Bis dahin nur bauen, was der Nutzer ausdrücklich nennt:
 - [x] M0 fertig (0.0.7). Zu Bildrate, Rucklern und Vollbild gab es keine Rückmeldung
 - [x] Kapsel betreten und verlassen (0.1.1), Kapsel innen und außen (0.1.2) vom Nutzer abgenommen.
       Der NASA-Astronaut aus 0.1.2 gefiel nicht. Zur Bildrate gab es keine Rückmeldung
-- [ ] Neuer Astronaut (0.1.3) auf dem iPad geprüft
+- [ ] Neuer Astronaut (0.1.3) und neuer Mars (0.1.4) auf dem iPad geprüft

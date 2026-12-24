@@ -4,15 +4,14 @@ extends Node3D
 ## Die Leiter zeigt nach -Z, der Boden ist bei y = 0. Das Modell baut tools/blender/lander.py,
 ## hier kommen Material, Kollision und die Umschaltung zwischen innen und außen dazu.
 
-## Standort (x, z). Das Gelände ist dort eingeebnet: Wer ihn ändert, muss
-## tools/bake_terrain.gd neu laufen lassen.
+## Standort (x, z). Das Gelände ist dort eingeebnet: Wer ihn ändert, muss die Karte neu berechnen
+## (LANDER in tools/mars/bake_map.py und bake_rocks.py).
 const SITE := Vector2(9.5, -15.0)
 const RENDER_LAYER := 4
 const LEG_COUNT := 4
 
 const MODEL := preload("res://models/lander.glb")
 const SHADER := preload("res://shaders/mars_model.gdshader")
-const SURFACE := preload("res://terrain/inner_surface.png")
 ## Texturen je Teil: Farbe, Oberfläche, dazu Umgebungsschatten, Rauheit, Metall und Sonne.
 const TEXTURES := {
 	"Base": [preload("res://models/lander_base_color.png"), preload("res://models/lander_base_normal.png"),
@@ -81,7 +80,7 @@ func _build_colliders() -> void:
 func _make_material(textures: Array) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = SHADER
-	material.set_shader_parameter("surface_map", SURFACE)
+	material.set_shader_parameter("info_map", Terrain.GROUND_INFO)
 	material.set_shader_parameter("ground_height", position.y)
 	material.set_shader_parameter("to_sun", Sun.direction())
 	material.set_shader_parameter("color_map", textures[0])

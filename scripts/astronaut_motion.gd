@@ -6,7 +6,8 @@ extends RefCounted
 ## egal wie schnell die Figur ist oder wie schräg der Boden.
 ## Körperkoordinaten: rechts +X, oben +Y, vorn -Z, Füße bei y = 0.
 
-signal stepped(place: Vector3, strength: float)
+## Ein Fuß setzt auf: Fußballen, Richtung der Fußspitze, 1 rechts oder -1 links, Wucht (gehen 1, landen bis 6).
+signal stepped(place: Vector3, yaw: float, side: float, strength: float)
 
 ## Rhythmus nach Tempo (m/s): Doppelschritte pro Sekunde und wie lange ein Fuß davon steht.
 ## Bei 0,38 g sind die Schritte länger und die Flugphasen größer als auf der Erde.
@@ -202,7 +203,7 @@ func _plant(leg: Leg, place: Vector3, yaw: float, ground: Callable, strength: fl
 	leg.rolling = false
 	leg.step = -1.0
 	if strength > 0.0:
-		stepped.emit(leg.ball, strength)
+		stepped.emit(leg.ball, yaw, leg.side, strength)
 
 
 func _lift(leg: Leg, begin: float) -> void:

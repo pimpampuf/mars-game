@@ -1,11 +1,10 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/terrain.gd" id="2"]
-
 [ext_resource type="Script" path="res://scripts/sun.gd" id="3"]
 [ext_resource type="Shader" path="res://shaders/mars_sky.gdshader" id="4"]
-
+[ext_resource type="Texture2D" path="res://terrain/clouds.res" id="clouds"]
 [ext_resource type="Script" path="res://scripts/player.gd" id="5"]
 [ext_resource type="Script" path="res://scripts/astronaut_model.gd" id="6"]
 [ext_resource type="Script" path="res://scripts/touch_controls.gd" id="7"]
@@ -17,6 +16,8 @@
 [ext_resource type="Shader" path="res://shaders/beam.gdshader" id="13"]
 [ext_resource type="Script" path="res://scripts/capsule_interior.gd" id="14"]
 [ext_resource type="Script" path="res://scripts/interactable.gd" id="15"]
+[ext_resource type="Script" path="res://scripts/footprints.gd" id="16"]
+[ext_resource type="Script" path="res://scripts/step_dust.gd" id="17"]
 
 [sub_resource type="ShaderMaterial" id="beam_mat"]
 shader = ExtResource("13")
@@ -38,6 +39,7 @@ height = 1.85
 
 [sub_resource type="ShaderMaterial" id="sky_mat"]
 shader = ExtResource("4")
+shader_parameter/cloud_map = ExtResource("clouds")
 
 [sub_resource type="Sky" id="sky"]
 sky_material = SubResource("sky_mat")
@@ -53,12 +55,6 @@ ambient_light_energy = 0.7
 reflected_light_source = 1
 tonemap_mode = 2
 tonemap_white = 4.0
-fog_enabled = true
-fog_light_color = Color(0.88, 0.71, 0.55, 1)
-fog_sun_scatter = 0.0
-fog_density = 0.0007
-fog_aerial_perspective = 0.9
-fog_sky_affect = 0.0
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -74,9 +70,10 @@ script = ExtResource("3")
 [node name="Terrain" type="Node3D" parent="."]
 script = ExtResource("2")
 
-[node name="Rocks" type="Node3D" parent="." node_paths=PackedStringArray("player")]
+[node name="Rocks" type="Node3D" parent="." node_paths=PackedStringArray("player", "terrain")]
 script = ExtResource("9")
 player = NodePath("../Player")
+terrain = NodePath("../Terrain")
 
 [node name="Lander" type="Node3D" parent="." node_paths=PackedStringArray("terrain")]
 script = ExtResource("10")
@@ -125,18 +122,28 @@ physics_interpolation_mode = 2
 top_level = true
 fov = 70.0
 near = 0.1
-far = 5000.0
+far = 8000.0
+
+[node name="Footprints" type="MultiMeshInstance3D" parent="." node_paths=PackedStringArray("model", "terrain")]
+script = ExtResource("16")
+model = NodePath("../Player/Model")
+terrain = NodePath("../Terrain")
+
+[node name="StepDust" type="MultiMeshInstance3D" parent="." node_paths=PackedStringArray("model", "terrain")]
+script = ExtResource("17")
+model = NodePath("../Player/Model")
+terrain = NodePath("../Terrain")
 
 [node name="PlayerShadow" type="SubViewport" parent="." node_paths=PackedStringArray("target", "receivers")]
 script = ExtResource("8")
 target = NodePath("../Player")
-receivers = [NodePath("../Terrain"), NodePath("../Rocks"), NodePath("../Lander")]
+receivers = [NodePath("../Terrain"), NodePath("../Rocks"), NodePath("../Lander"), NodePath("../Footprints")]
 
 [node name="LanderShadow" type="SubViewport" parent="." node_paths=PackedStringArray("target", "receivers")]
 script = ExtResource("8")
 parameter_prefix = "lander"
 target = NodePath("../Lander")
-receivers = [NodePath("../Terrain"), NodePath("../Rocks"), NodePath("../Player/Model")]
+receivers = [NodePath("../Terrain"), NodePath("../Rocks"), NodePath("../Player/Model"), NodePath("../Footprints")]
 caster_layer = 4
 resolution = 1024
 center_height = 4.0
