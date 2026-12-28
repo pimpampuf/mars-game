@@ -18,6 +18,9 @@ var frame_time := 0.0
 ## Der Tab war im Hintergrund, das letzte Bild ist kein Ruckler.
 var was_paused := false
 
+## Solange nicht messen, zum Beispiel wenn kurz etwas Teures zu sehen ist.
+var paused := false
+
 var _last_tick := 0
 var _time := -WARM_UP
 var _frames := 0
@@ -37,7 +40,7 @@ func _process(_delta: float) -> void:
 	frame_time = (now - _last_tick) / 1e6
 	_last_tick = now
 	was_paused = frame_time > PAUSE_TIME
-	if was_paused:
+	if was_paused or paused:
 		_restart()
 	elif _next < FEATURES.size():
 		_measure()

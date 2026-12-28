@@ -64,6 +64,10 @@ func exit_position() -> Vector3:
 	return spot
 
 
+func room() -> Room:
+	return $Interior
+
+
 func get_shadow_materials() -> Array[ShaderMaterial]:
 	return _materials
 

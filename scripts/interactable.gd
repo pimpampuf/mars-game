@@ -12,8 +12,19 @@ const LOOK_LIMIT := 0.707
 @export var reach := 2.0
 ## In engen Räumen ist alles nah, dort muss man auch hinschauen.
 @export var needs_look := false
+## So viele Sekunden muss man den Knopf halten, 0 = einmal tippen genügt.
+@export var hold := 0.0
 
 var enabled := true
+
+
+static func create(label: String, distance: float, hold_time := 0.0) -> Interactable:
+	var thing := Interactable.new()
+	thing.text = label
+	thing.reach = distance
+	thing.hold = hold_time
+	thing.enabled = false
+	return thing
 
 
 func _ready() -> void:
@@ -25,8 +36,10 @@ static func nearest(tree: SceneTree, from: Vector3, look: Vector3) -> Interactab
 	var best: Interactable = null
 	var best_distance := INF
 	for node: Interactable in tree.get_nodes_in_group(GROUP):
+		if not node.enabled:
+			continue
 		var distance := node.global_position.distance_to(from)
-		if node.enabled and distance < node.reach and distance < best_distance \
+		if distance < node.reach and distance < best_distance \
 				and (not node.needs_look or look.dot(from.direction_to(node.global_position)) > LOOK_LIMIT):
 			best = node
 			best_distance = distance

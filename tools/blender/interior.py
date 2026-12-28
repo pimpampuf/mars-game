@@ -23,6 +23,7 @@ PREVIEW = sys.argv[2] if len(sys.argv) > 2 and not sys.argv[2].startswith("--") 
 RADIUS, WALL, CEILING, DOME_TOP = 2.0, 2.3, 2.95, 0.75
 WINDOW, HALF, LOW, HIGH = math.radians(35), math.radians(15), 1.2, 2.05
 SUN_ELEVATION, SUN_AZIMUTH, SITE = math.radians(15), math.radians(46), (9.5, -15.0)
+ALARM_RANGE = 2.0  # wie in shaders/interior.gdshaderinc
 RANGE = 2.5  # hellster Wert in der Textur, das Spiel rechnet ihn zurück
 QUICK = "--quick" in sys.argv  # kleine Texturen zum Prüfen des Ablaufs
 SMALL, LARGE = (256, 512) if QUICK else (2048, 4096)
@@ -58,6 +59,9 @@ def materials():
         "bare": Paint("bare", (0.62, 0.61, 0.60), 0.3, 1.0, dust=0, grain=0.0004),
         "foam": Paint("foam", (0.50, 0.36, 0.19), 0.95, dust=0, variation=0.35),
         "foil": Paint("foil", (0.66, 0.44, 0.19), 0.25, 1.0, dust=0),
+        "beacon": Paint("beacon", (0.60, 0.02, 0.012), 0.25, dust=0),
+        "soot": Paint("soot", (0.035, 0.03, 0.027), 0.9, dust=0, variation=0.3),
+        "crack": Paint("crack", (0.25, 0.23, 0.21), 0.3, dust=0),
     }
 
 
@@ -118,11 +122,16 @@ def sector(r0, r1, a0, a1, steps=14):
     return [(r1 * math.sin(a), r1 * math.cos(a)) for a in angles] + [(r0 * math.sin(a), r0 * math.cos(a)) for a in angles[::-1]]
 
 
+MISSING_PLATE = (276, 1.715)  # beim Absturz abgefallen, siehe damage()
+
+
 def walls(m):
     edges = [52, 84, 116, 148, 180, 212, 244, 276, 308]
     for lo, hi in zip(edges, edges[1:]):
         a, b = deg(lo) + 0.006, deg(hi) - 0.006
         for z0, z1, name in ((0.14, 1.07, "panel"), (1.155, 1.70, "padding"), (1.715, 2.24, "padding")):
+            if (lo, z0) == MISSING_PLATE:
+                continue
             depth = 0.045 if name == "padding" else 0.035
             m.curved_plate(name, RADIUS + 0.03, z0, z1, a, b, depth, columns=10, bevel=0.018 if name == "padding" else 0.006, inward=True)
             for corner in (a + 0.022, b - 0.022):
@@ -172,6 +181,8 @@ def ceiling(m):
     for i in range(12):
         a = math.tau * i / 12
         for t0, t1 in ((0.03, 0.36), (0.50, 0.97)):
+            if i == LOOSE_PANEL and t0 < 0.1:  # hängt herunter, siehe damage()
+                continue
             r0, r1 = RADIUS + (DOME_TOP - RADIUS) * t0, RADIUS + (DOME_TOP - RADIUS) * t1
             z0, z1 = WALL + (CEILING - WALL) * t0, WALL + (CEILING - WALL) * t1
             m.curved_plate("panel", r0 + 0.03, z0, z1, a + 0.008, a + math.tau / 12 - 0.008, 0.035, r1 + 0.03, 0.008, 8, True)
@@ -202,8 +213,10 @@ def ceiling(m):
     # Lüftungsschläuche
     for side in (-1, 1):
         points = [at(deg(165) * side, 1.86, 2.06), at(deg(160) * side, 1.80, 2.32), at(deg(140) * side, 1.52, 2.44), at(deg(105) * side, 1.50, 2.45), at(deg(75) * side, 1.52, 2.44), at(deg(62) * side, 1.74, 2.36)]
+        if side < 0:  # abgerissen, das Ende baumelt
+            points = points[:3] + [at(deg(-112), 1.50, 2.43), at(deg(-97), 1.44, 2.33), at(deg(-91), 1.42, 2.10), at(deg(-90), 1.45, 1.90)]
         m.tube("dark", points, 0.052, 14, 9)
-        for i in range(8):
+        for i in range(8 if side > 0 else 3):
             a = deg(140 - 70 * i / 7) * side
             m.tube("steel", [at(a, 1.51, 2.445) + Vector((0, 0, 0.056 * math.cos(math.tau * n / 12))) + at(a, 0.056 * math.sin(math.tau * n / 12), 0) for n in range(13)], 0.006, 6, 1)
 
@@ -314,7 +327,9 @@ def seat(m, side):
     for x in (-0.61, 0.0, 0.61):
         m.tube("steel", [spot @ Vector((x, y, z)) for y, z in ((0.10, 0.30), (0.10, 0.62), (0.16, 0.66), (0.42, 0.66), (0.46, 0.62), (0.46, 0.36))], 0.013, 10, 5)
         m.box("dark", (0.045, 0.26, 0.022), spot @ place(x, 0.29, 0.673), 0.008)
-    # Ablage
+    # Ablage, links beim Absturz halb aus der Wand gerissen
+    if side < 0:
+        spot = spot @ place(0.50, 0.17, 1.44) @ Matrix.Rotation(0.24, 4, "Y") @ place(-0.50, -0.17, -1.44)
     m.box("grey", (1.05, 0.27, 0.025), spot @ place(0, 0.17, 1.44), 0.008)
     m.tube("steel", [spot @ Vector(p) for p in ((-0.52, 0.06, 1.51), (-0.52, 0.30, 1.51), (0.52, 0.30, 1.51), (0.52, 0.06, 1.51))], 0.007, 8, 3)
     if side > 0:
@@ -324,7 +339,7 @@ def seat(m, side):
         for i, (name, w) in enumerate((("blue", 0.035), ("orange", 0.028), ("white", 0.045), ("green", 0.03), ("dark", 0.04))):
             m.box(name, (w, 0.15, 0.20 - 0.012 * i), spot @ place(-0.46 + 0.045 * i, 0.16, 1.556 - 0.006 * i), 0.003, 1)
     else:
-        for i, x in enumerate((-0.33, 0.02, 0.36)):
+        for i, x in ((1, 0.02), (2, 0.36)):  # die dritte Tasche liegt am Boden
             cargo_bag(m, spot @ place(x, 0.17, 1.453), (0.31, 0.21, 0.21 - 0.02 * i))
 
 
@@ -362,6 +377,87 @@ def plant(m, spot):
         bmesh.ops.reverse_faces(back, faces=back.faces)
         m.add("leaf", bm, turn)
         m.add("leaf", back, turn @ place(0, 0, -0.0006))
+
+
+FLOOR = 0.031  # Oberseite der Gummimatten
+LOOSE_PANEL = 9  # Deckenplatte über dem Loch
+
+
+def damage(m):
+    """Was der Absturz angerichtet hat: Deckenplatte, Kabel, Scheibe, Kram am Boden. Dazu die beiden Warnlampen."""
+    rng = random.Random(11)
+    # Deckenplatte hängt an ihrer äußeren Kante
+    a = math.tau * (LOOSE_PANEL + 0.5) / 12
+    t0, t1 = 0.03, 0.36
+    r0, r1 = RADIUS + (DOME_TOP - RADIUS) * t0, RADIUS + (DOME_TOP - RADIUS) * t1
+    z0, z1 = WALL + (CEILING - WALL) * t0, WALL + (CEILING - WALL) * t1
+    m.at = turn_z(-a) @ place(0.0, r0, z0) @ Matrix.Rotation(0.10, 4, "Y") @ Matrix.Rotation(1.62, 4, "X") @ place(0.0, -r0, -z0) @ turn_z(a)
+    m.curved_plate("panel", r0 + 0.03, z0, z1, a - math.tau / 24 + 0.012, a + math.tau / 24 - 0.012, 0.035, r1 + 0.03, 0.008, 8, True)
+    back = m.parts[-1][1].copy()
+    bmesh.ops.reverse_faces(back, faces=back.faces)
+    m.at = Matrix.Identity(4)
+    m.add("grey", back)
+    # Kabel aus der Lücke, Enden offen. Hier sprühen im Spiel die Funken (SPARKS in capsule_interior.gd)
+    for name, da, end, low, bow in (("dark", -9, -7, 1.66, 0.10), ("orange", -5, -4.0, 1.86, 0.05), ("dark", 2, 0, 1.80, -0.06),
+                                    ("blue", 6, 7, 1.98, 0.05), ("white", 10, 8, 1.74, -0.05), ("dark", 12, 14, 2.05, 0.02)):
+        begin, stop = a + deg(da), a + deg(end)
+        path = [at(begin, 1.74, 2.50), at(begin, 1.70, 2.36), at((begin + stop) / 2 + bow * 0.4, 1.66, (2.3 + low) / 2), at(stop, 1.68 + bow * 0.3, low)]
+        m.tube(name, path, 0.0085, 8, 6)
+        for n in range(3):  # blanke Litzen
+            m.tube("bare", [path[-1], path[-1] + Vector((rng.uniform(-0.012, 0.012), rng.uniform(-0.012, 0.012), -0.03))], 0.0016, 5, 1)
+    m.tube("steel", [at(a - deg(13), 1.80, 2.42), at(a, 1.72, 2.37), at(a + deg(13), 1.80, 2.42)], 0.012, 8, 5)
+    # Wo die Wandplatte fehlt: zerrissene Dämmfolie, Rippen, Leitungen. Die Platte lehnt unten an der Wand.
+    for n in range(4):
+        m.foil("foil", 0.285, 0.55, inn(deg(280 + 8 * n), RADIUS + 0.036, 1.98) @ Matrix.Rotation(rng.uniform(-0.03, 0.03), 4, "Y"), 14, 24,
+               depth=0.022, seed=40 + n, puff=0.010)
+    for angle in (284, 292, 300):
+        m.box("grey", (0.030, 0.030, 0.52), inn(deg(angle), RADIUS + 0.016, 1.977), 0.004)
+        for z in (1.78, 1.98, 2.18):
+            m.bolt("steel", inn(deg(angle), RADIUS + 0.001, z), 0.007, 0.004)
+    m.tube("dark", [at(deg(276.5 + 5.2 * n), RADIUS - 0.012, 2.10 + 0.02 * math.sin(n * 1.7)) for n in range(7)], 0.012, 8, 5)
+    m.tube("orange", [at(deg(276.5 + 5.2 * n), RADIUS - 0.010, 1.86 + 0.02 * math.cos(n * 2.1)) for n in range(7)], 0.008, 8, 5)
+    # Sprünge in der linken Scheibe
+    middle = (-WINDOW - 0.05, 1.86)
+    for i in range(13):
+        way = math.tau * i / 13 + rng.uniform(-0.15, 0.15)
+        reach, points = rng.uniform(0.20, 0.62), []
+        for n in range(8):
+            t = n / 7
+            u = middle[0] + math.cos(way) * reach * t / 2.1 + rng.uniform(-0.006, 0.006) * (n > 0)
+            v = middle[1] + math.sin(way) * reach * t + rng.uniform(-0.010, 0.010) * (n > 0)
+            u, v = min(max(u, -WINDOW - HALF), -WINDOW + HALF), min(max(v, LOW), HIGH)
+            points.append(at(u, 2.10, v))
+        m.tube("crack", points, 0.0019, 4, 1)
+    for ring, turns in ((0.055, 11), (0.13, 13)):
+        points = [at(middle[0] + ring * rng.uniform(0.8, 1.2) * math.cos(math.tau * n / turns) / 2.1,
+                     2.10, middle[1] + ring * rng.uniform(0.8, 1.2) * math.sin(math.tau * n / turns)) for n in range(turns)]
+        m.tube("crack", points + points[:1], 0.0016, 4, 1)
+    # Tasche und Kram am Boden, in der Mitte nur Flaches
+    cargo_bag(m, inn(deg(-133), 1.50, FLOOR) @ turn_z(0.7), (0.31, 0.21, 0.21))
+    for name, angle, radius, turn, size in (("blue", 62, 1.22, 0.4, (0.15, 0.20, 0.03)), ("orange", 75, 1.02, 1.9, (0.14, 0.19, 0.024)),
+                                            ("green", -150, 1.20, 0.9, (0.14, 0.20, 0.028))):
+        spot = inn(deg(angle), radius, FLOOR) @ turn_z(turn)
+        m.box(name, size, spot @ place(0, 0, size[2] / 2), 0.004, 1)
+        m.box("white", (size[0] - 0.01, size[1] - 0.006, size[2] - 0.008), spot @ place(0.007, 0, size[2] / 2), 0.001, 1)
+    for i in range(9):
+        spot = inn(deg(rng.uniform(-170, 170)), rng.uniform(0.35, 1.30), FLOOR + 0.001 + i * 0.0006) @ turn_z(rng.uniform(0, 6))
+        m.box("white", (0.148, 0.21, 0.0008), spot, 0, 1)
+        for n in range(6):
+            m.box("print", (0.10 - 0.02 * (n % 3), 0.006, 0.0003), spot @ place(-0.008 * (n % 3), 0.075 - n * 0.022, 0.0006), 0, 1)
+    for i in range(16):  # Splitter von Wand und Verkleidung unter dem Loch
+        spot = inn(deg(-62 + rng.uniform(-22, 16)), rng.uniform(1.05, 1.85), FLOOR + 0.006) @ turn_z(rng.uniform(0, 6)) @ Matrix.Rotation(rng.uniform(-0.3, 0.3), 4, "X")
+        size = rng.uniform(0.02, 0.07)
+        m.extrude(rng.choice(("panel", "bare", "grey", "foam")), [(0, 0), (size, size * 0.3), (size * 0.4, size * 1.2)], 0.004,
+                  spot @ Matrix.Rotation(-math.pi / 2, 4, "X"), 0)
+    # Warnlampen über Luke und Schränken (BEACONS in shaders/interior.gdshaderinc)
+    for angle in (0.0, math.pi):
+        spot = inn(angle, 1.86, 2.41) @ Matrix.Scale(1.5, 4)
+        m.cylinder("grey", 0.060, 0.035, spot @ place(0, 0, 0.055), 28, 0.006)
+        m.lathe("beacon", [(0, -0.060), (0.022, -0.056), (0.040, -0.040), (0.046, -0.015), (0.047, 0.040)], 28, spot)
+        for i in range(4):
+            b = math.tau * i / 4
+            m.tube("steel", [spot @ Vector((0.052 * math.sin(b), 0.052 * math.cos(b), 0.04)), spot @ Vector((0.054 * math.sin(b), 0.054 * math.cos(b), -0.03)),
+                             spot @ Vector((0.0, 0.0, -0.070))], 0.0035, 6, 5)
 
 
 def back_wall(m):
@@ -488,6 +584,7 @@ def build():
         console(m, side)
         seat(m, side)
     back_wall(m)
+    damage(m)
     return m
 
 
@@ -521,6 +618,73 @@ def bake_light(obj, paints, path, small, large):
     shine = np.clip((1.0 - rough) * (0.25 + 0.75 * metal), 0, 1)
     alpha = 0.1 + 0.9 * k.enlarge(shine, factor)
     k.save(np.concatenate((k.to_srgb(total / RANGE), alpha), axis=2), path)
+    return lit[::factor, ::factor], glow_masks(obj, paints, small)
+
+
+def glow_masks(obj, paints, size):
+    """Wo Leuchten sitzen: erst die Deckenlampe, dann alles, was bei Alarm weiter leuchtet."""
+    masks = []
+    for chosen in (("lamp",), ("led_green", "led_amber", "led_blue", "porthole")):
+        kept = {name: paint.color for name, paint in paints.items()}
+        for name, paint in paints.items():
+            paint.color = 1.0 if name in chosen else 0.0
+            paint.show("color")
+        masks.append(k.bake(obj, "EMIT", size, 1)[..., :1])
+        for name, paint in paints.items():
+            paint.color = kept[name]
+            paint.show(None)
+    return masks
+
+
+class Alarm:
+    """Licht bei Alarm. Rot = Tageslicht durch Fenster und Loch, Grün = Warnlampen, Blau = Notlicht am Boden.
+    Gespeichert wird, welcher Anteil des normalen Lichts es ist (Wurzel), so genügt im Spiel eine Multiplikation."""
+
+    def __init__(self, scene, paints):
+        self.scene, self.paints, self.lamps = scene, paints, {"red": [], "low": []}
+        for angle in (0.0, math.pi):
+            self._lamp("red", at(angle, 1.72, 2.34), 32.0, 0.05)
+        for angle in (22, 128, 180, -128, -22):
+            self._lamp("low", at(deg(angle), 1.42, 0.16), 5.0, 0.04)
+
+    def _lamp(self, kind, spot, power, size):
+        lamp = bpy.data.objects.new(kind, bpy.data.lights.new(kind, "POINT"))
+        lamp.data.energy, lamp.data.shadow_soft_size, lamp.location = power, size, spot
+        lamp.hide_render = True
+        bpy.context.collection.objects.link(lamp)
+        self.lamps[kind].append(lamp)
+
+    def _only(self, kind):
+        day = kind == "day"
+        self.scene.objects["sun"].hide_render = not day
+        next(n for n in self.scene.world.node_tree.nodes if n.type == "BACKGROUND").inputs[1].default_value = 1.6 if day else 0.0
+        for name, lamps in self.lamps.items():
+            for lamp in lamps:
+                lamp.hide_render = name != kind
+
+    def bake(self, obj, lit, masks, path):
+        strength = {}
+        for name, paint in self.paints.items():
+            strength[name] = paint.shader.inputs["Emission Strength"].default_value
+            paint.shader.inputs["Emission Strength"].default_value = 0.0
+        size = lit.shape[0]
+        half = lit.reshape(size // 2, 2, size // 2, 2, 3).mean((1, 3))
+        bright = np.maximum(half.mean(axis=2, keepdims=True), 0.03)
+        shares = []
+        for kind in ("day", "red", "low"):
+            self._only(kind)
+            part = k.bake(obj, "DIFFUSE", size // 2, 96, pass_filter={"DIRECT", "INDIRECT"})
+            part = denoise(part, np.ones_like(part), k.bake(obj, "NORMAL", size // 2, 1, normal_space="OBJECT") * 2.0 - 1.0)
+            print("Alarm", kind, part.mean().round(3), np.percentile(part, 99).round(2))
+            shares.append(part.mean(axis=2, keepdims=True) / bright)
+        self._only("day")
+        for name, paint in self.paints.items():
+            paint.shader.inputs["Emission Strength"].default_value = strength[name]
+        share = np.sqrt(np.clip(np.concatenate(shares, axis=2) / ALARM_RANGE, 0, 1))
+        lamp, small = (mask.reshape(size // 2, 2, size // 2, 2, 1).mean((1, 3)) for mask in masks)
+        share *= 1 - np.clip(lamp * 2, 0, 1)
+        share[..., :1] = np.maximum(share[..., :1], np.clip(small * 2, 0, 1) * math.sqrt(1 / ALARM_RANGE))
+        k.save(share, path)
 
 
 def shade_light(shade):
@@ -529,7 +693,7 @@ def shade_light(shade):
     return denoise(lit, np.ones_like(lit), np.zeros_like(lit)).mean(axis=2, keepdims=True)
 
 
-def bake_leak(models, wall, paints):
+def bake_leak(models, wall, paints, alarm):
     """Loch und Reparaturkasten: Form, Licht und der Schatten, den der Kasten auf die Wand wirft."""
     hole = leak.Hole()
     k.save(hole.map, os.path.join(models, "hole.png"))
@@ -542,7 +706,8 @@ def bake_leak(models, wall, paints):
     shade = leak.shade()
     shade.hide_render = True
     size = 256 if QUICK else 1024
-    bake_light(things, paints, os.path.join(models, "leak_light.png"), size, size)
+    lit, masks = bake_light(things, paints, os.path.join(models, "leak_light.png"), size, size)
+    alarm.bake(things, lit, masks, os.path.join(models, "leak_alarm.png"))
     shade.hide_render = False
     light_with = shade_light(shade)
     things.hide_render = True
@@ -569,11 +734,20 @@ def main():
     models = os.path.join(PROJECT, "models") if not QUICK else os.path.abspath(PREVIEW)
     scene.cycles.max_bounces = scene.cycles.diffuse_bounces = 5
     scene.cycles.sample_clamp_indirect = 4.0
+    alarm = Alarm(scene, paints)
     if "--leak" not in sys.argv:
-        bake_light(room, paints, os.path.join(models, "interior_light.png"), SMALL, LARGE)
+        lit, masks = bake_light(room, paints, os.path.join(models, "interior_light.png"), SMALL, LARGE)
+        pierced = room.copy()  # bei Alarm scheint die Sonne auch durch das Loch
+        pierced.data = room.data.copy()
+        bpy.context.collection.objects.link(pierced)
+        room.hide_render = True
+        leak.perforate(pierced, leak.Hole())
+        alarm.bake(pierced, lit, masks, os.path.join(models, "interior_alarm.png"))
+        room.hide_render = False
+        bpy.data.objects.remove(pierced)
     wall = leak.split_wall(room)
     k.export([room, wall], os.path.join(models, "interior.glb"))
-    bake_leak(models, wall, paints)
+    bake_leak(models, wall, paints, alarm)
 
 
 def preview(scene):

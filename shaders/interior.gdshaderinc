@@ -2,6 +2,7 @@
 // (tools/blender/interior.py), hier kommen nur die Spiegelungen dazu, weil sie sich mit dem Blick bewegen.
 // Mit HOLE kommt das Loch in der Wand dazu, siehe interior_hole.gdshader.
 uniform sampler2D light_map : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D alarm_map : filter_linear_mipmap;  // Anteile von Tageslicht, Warnlampen und Notlicht
 uniform float light_range = 2.5;  // wie RANGE in tools/blender/interior.py
 uniform float exposure = 0.55;
 uniform float room_radius = 2.0;
@@ -14,6 +15,8 @@ uniform vec3 hole_place;  // Winkel ab der Luke, Höhe, Radius der Wand
 const vec2 HOLE_SIZE = vec2(0.90, 0.56);
 const float HOLE_RANGE = 0.10;
 #endif
+
+#include "cabin_light.gdshaderinc"
 
 const vec3 LAMP = vec3(1.0, 0.92, 0.80);
 const vec3 OUTSIDE = vec3(0.80, 0.52, 0.32);
@@ -33,7 +36,8 @@ vec3 room(vec3 from, vec3 dir, float blur) {
 	float up = (LAMP_RING.y - from.y) / max(dir.y, 0.001);
 	float ring = abs(length(from.xz + dir.xz * up) - LAMP_RING.x);
 	float width = 0.05 + blur * up * 0.9;
-	seen += LAMP * 2.6 * step(0.01, dir.y) * (0.05 / width) * (1.0 - smoothstep(width * 0.5, width * 1.6, ring));
+	seen *= mix(0.25, 1.0, cabin_light.x);
+	seen += LAMP * 2.6 * cabin_light.x * step(0.01, dir.y) * (0.05 / width) * (1.0 - smoothstep(width * 0.5, width * 1.6, ring));
 	float a = max(dot(dir.xz, dir.xz), 0.0001);
 	float b = dot(from.xz, dir.xz);
 	float c = min(dot(from.xz, from.xz) - room_radius * room_radius, 0.0);
@@ -83,5 +87,6 @@ void fragment() {
 	float metal = smoothstep(0.30, 0.60, shine);
 	float strength = mix(0.04 + 0.5 * grazing * shine, 0.55 + 0.35 * grazing, metal) * smoothstep(0.0, 0.15, shine);
 	float blur = mix(0.30, 0.10, shine);
-	ALBEDO = (color + room(pos + n * 0.01, reflect(view, n), blur) * strength) * exposure;
+	color *= mix(alarm_light(texture(alarm_map, UV).rgb, pos), vec3(1.0), cabin_light.x);
+	ALBEDO = (color + beacon_glare(pos) + room(pos + n * 0.01, reflect(view, n), blur) * strength) * exposure;
 }

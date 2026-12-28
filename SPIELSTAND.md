@@ -1,6 +1,6 @@
 # Mars-Spiel: Spielstand und Rahmen für die Planung
 
-Stand: Version 0.1.6, 24.12.2026. Diese Datei erklärt alles, was es bisher gibt, damit man das Spiel in
+Stand: Version 0.1.7, 28.12.2026. Diese Datei erklärt alles, was es bisher gibt, damit man das Spiel in
 einem anderen Chat weiterplanen kann.
 
 ## Hinweis an den Planungs-Chat
@@ -26,15 +26,16 @@ Zielplattform ist später der PC, getestet wird zurzeit auf einem iPad Air 5 im 
 
 ## Was man heute im Spiel tun kann
 
-Kurz gesagt: Man wacht in der beschädigten Kapsel auf und dichtet ein Loch ab (Startszene, siehe unten). Danach läuft
-man frei über einen Quadratkilometer echten Mars und kann in die Kapsel ein- und aussteigen. **Draußen gibt es noch
-kein Ziel, keine Aufgabe und keine Gefahr, und das ganze Spiel hat noch keinen Ton.**
+Kurz gesagt: Es gibt eine Demo mit Anfang und Ende, geschätzt rund 20 Minuten. Man dichtet das Loch in der Kapsel ab,
+holt die verstreute Fracht, baut damit Strom, Luft und Wasser auf und schläft zum Schluss im ersten Haus auf dem Mars.
+Danach kann man sich frei weiter umsehen. **Ob die Demo Spaß macht und wie lange sie wirklich dauert, hat noch
+kein Mensch getestet**, durchgespielt hat sie bisher nur ein Programm.
 
-- In der Startszene den Flicken nehmen und auf das Loch setzen
-- Gehen, laufen, sprinten, springen
-- Zwischen Ego-Sicht und Sicht von hinten wechseln
-- Zur Leiter der Kapsel gehen, einsteigen, sich innen umsehen, wieder aussteigen
+- Teile nehmen, tragen, aufstellen und anschließen
+- Gehen, laufen, sprinten, springen, zwischen Ego-Sicht und Sicht von hinten wechseln
+- Kapsel und Wohnmodul betreten und verlassen
 - Auf Berge steigen, Fußspuren hinterlassen, Aussicht genießen
+- Das Spiel speichert nach jedem Schritt von selbst
 
 ### Steuerung
 
@@ -45,19 +46,19 @@ kein Ziel, keine Aufgabe und keine Gefahr, und das ganze Spiel hat noch keinen T
 | Springen | Knopf | Leertaste |
 | Sprinten | Knopf | Umschalttaste |
 | Kamera wechseln | Knopf | V |
-| Benutzen, z. B. Einsteigen | oranger Knopf, erscheint in der Nähe | E |
+| Benutzen, z. B. Einsteigen | oranger Knopf, erscheint in der Nähe. Steht „halten“ darauf, Finger liegen lassen | E, manchmal halten |
 
 ### Bewegung in Zahlen
 
-- Laufen 3,8 m/s, Sprinten 8 m/s, in der Kapsel 2,2 m/s
+- Laufen 3,8 m/s, Sprinten 8 m/s, mit einem Teil in den Händen 2,8 m/s, in der Kapsel 2,2 m/s
 - Mars-Schwerkraft 3,71 m/s²: rund 1,7 m hohe Sprünge, etwa 2 Sekunden in der Luft
 - Hänge bis rund 50 Grad sind begehbar, steilere Stufen halten einen auf
 - Kein Fallschaden, keine Ausdauer
 
 ## Startszene „Das Leck“
 
-Beschlossen und in drei Schritten im Bau. Der Flug war geplant, dann ging etwas schief, und die Kapsel ist halb
-abgestürzt. Das Spiel erklärt das nicht: kein Text, keine Stimme, keine Zielanzeige.
+Der Flug war geplant, dann ging etwas schief, und die Kapsel ist halb abgestürzt. In der Szene selbst wird nichts
+erklärt: kein Text, keine Stimme, keine Zielanzeige.
 
 - Beginn: schwarzes Bild mit „Tippen zum Starten“, dann wacht man in der Kapsel auf.
 - Links in der Wand ist von Anfang an ein Loch, rund 45 cm breit, man sieht den Mars dahinter. Fast genau gegenüber
@@ -66,13 +67,30 @@ abgestürzt. Das Spiel erklärt das nicht: kein Text, keine Stimme, keine Zielan
 - 30 Sekunden Zeit. Danach stirbt man, das Bild wird kurz schwarz, und alles beginnt wieder beim Aufwachen.
 - Die Luke bleibt zu, bis das Loch dicht ist.
 
-| Schritt | Inhalt | Stand |
-|---|---|---|
-| 0.1.6 | Loch, Kasten, Flicken und Zeit | gebaut, der Nutzer testet |
-| 0.1.7 | Warnlicht, flackernde Bildschirme, Druckanzeige, Sonnenstrahl, trübe Sicht, langsamer werden | geplant |
-| 0.1.8 | Alarm, Zischen, Rauschen, Atem | geplant |
+Ablauf der 30 Sekunden: Von Anfang an Alarm, kreisendes rotes Licht, Funken und ein Bildschirm mit fallendem Druck. Ab
+10 s springt das Notlicht an, das Rauschen wird lauter. Ab 20 s verschwimmt die Sicht, der Atem wird schwer, und man wird
+langsamer. Sitzt der Flicken, quillt Schaum am Rand heraus, sein Licht wird grün, es wird still, und die Lampen gehen an.
 
-Phasen ab 0.1.7: 0 bis 10 s Alarm und rotes Licht, 10 bis 20 s Notsystem, 20 bis 30 s verschwommene Sicht und langsamer.
+## Die Demo nach der Startszene
+
+| | Ziel | Was man tut | Was es bringt |
+|---|---|---|---|
+| 1 | Strom | zwei Solarflügel und eine Batterie im Umkreis der Kapsel holen, aufstellen, anschließen | das Funkgerät geht |
+| 2 | Funk | in der Kapsel das Raumschiff anfunken | Mara schickt die Position der ersten Kiste |
+| 3 | Luft | Sauerstoffgerät vom Hügel rechts holen | Tank hält 6 statt 3 Minuten, am Gerät kann man auffüllen |
+| 4 | Wasser | Ofen in den Dünen links aufstellen, Sand einfüllen, 38 s warten, Kanister zurücktragen | Wasser |
+| 5 | Zuhause | Wohnmodul vom Berg holen, die Markierung führt links herum hinauf, dann aufblasen | Haus mit Innenraum |
+| 6 | Nacht | ins Bett legen | Nacht, letzter Funkspruch, Abspann |
+
+- **Luft:** Draußen wird sie weniger, Sprinten verbraucht doppelt. In Räumen füllt sie sich in 2 Sekunden. Ab 60 s
+  piept es, ab 25 s wird die Sicht trüb. Ist sie leer, wacht man in der Kapsel auf, das Teil bleibt draußen liegen.
+- **Tragen:** immer nur ein Teil, ohne Sprint. Geht man damit in einen Raum, bleibt es vor der Tür liegen. Die Plätze zum
+  Aufstellen sind vorgegeben, ein Fähnchen zeigt sie.
+- **Anzeigen:** oben das Ziel, unten die Luft, dazu eine Markierung mit Entfernung.
+- **Geschichte:** Mara spricht vom Raumschiff Aurora aus über Funk, nur als Text. Ein Trümmerteil hat die Kapsel beim
+  Abstieg getroffen, die Fracht ist vorher abgesprungen. Die anderen können erst in 40 Tagen landen. Alle Texte
+  stehen in `scripts/radio.gd` und sind ein erster Entwurf.
+- **Spielzeit:** Das Programm brauchte 11 Minuten, immer im Sprint und ohne sich umzusehen. 20 Minuten sind geschätzt.
 
 ## Die Welt
 
@@ -102,8 +120,8 @@ Richtungen vom Start aus gesehen, Entfernungen als echter Laufweg:
 
 Weißer Anzug mit harten Schalen, dunkler Stoff, orange Akzente, goldenes Visier, leuchtende Anzeigen auf Brust,
 Arm und Rucksack. Die Anzeigen sind Deko. Bewegungen beruhen auf Aufnahmen echter Menschen, die Füße passen sich
-an Hänge an. Er wirbelt Staub auf und hinterlässt Fußspuren (die letzten 300 bleiben). In die Hand nehmen
-kann er bisher nur den Flicken in der Startszene.
+an Hänge an. Er wirbelt Staub auf und hinterlässt Fußspuren (die letzten 300 bleiben). Er trägt Teile mit beiden
+Händen vor sich.
 
 ## Landekapsel
 
@@ -111,48 +129,27 @@ kann er bisher nur den Flicken in der Startszene.
   Stil wie der Astronaut.
 - **Innen:** runder Raum mit 4 m Durchmesser, ein Stück größer, als er von außen aussieht. Luke, zwei Fenster mit
   Blick auf das echte Gelände, zwei Pulte mit Bildschirmen, Sitze mit Gurten, Schränke, Schläuche,
-  Sauerstoffflaschen, Feuerlöscher, eine kleine Pflanze. Benutzen kann man nur die Luke und in der Startszene Kasten
-  und Loch, **alles andere ist Deko**. Innen gilt immer die Ego-Sicht.
-- Bis auf das Loch sieht man der Kapsel den Absturz nicht an, außen steht sie heil da.
+  Sauerstoffflaschen, Feuerlöscher, eine kleine Pflanze. Benutzen kann man Luke, Funkgerät und in der Startszene
+  Kasten und Loch, **alles andere ist Deko**. Innen gilt immer die Ego-Sicht.
+- Schäden innen: abgerissene Wandplatte, lose Kabel, Sprünge im Fenster, das Loch mit dem Flicken. Außen steht sie heil da.
+
+## Wohnmodul
+
+Aufblasbares Haus rund 30 m neben der Kapsel, rund 7 m Durchmesser. Innen warm eingerichtet: Bett, Tisch, Pflanzenregal,
+Wassertank, Sauerstoffgerät, Bücher, Gitarre, Lichterkette. Benutzen kann man nur Tür und Bett.
 
 ## Was es noch nicht gibt
 
-Ziele nach der Startszene, Sauerstoff oder andere Werte, Gefahr draußen, Inventar, Bauen, Rohstoffe, andere
-Menschen, Fahrzeuge, Menüs, Speichern, Ton, Tag und Nacht, Landeanflug.
-
-## Vorschlag für Epoche 1 (noch nicht beschlossen, darf geändert werden)
-
-**Idee:** Man landet allein, die Fracht liegt verstreut. Man geht zu einer Kiste, trägt das Teil zur Kapsel und
-stellt es auf. Jedes Teil macht den nächsten Weg möglich.
-
-| | Ziel | Wo | Was es bringt |
-|---|---|---|---|
-| 1 | Strom | neben der Kapsel | Solaranlage, der Funk zeigt die Kisten |
-| 2 | Luft | Hügel rechts | Gerät macht Sauerstoff aus der Marsluft, Tank hält 6 statt 3 Minuten |
-| 3 | Wasser | Dünen links | Ofen holt Wasser aus dem Sand |
-| 4 | Zuhause | auf dem Berg | Wohnmodul |
-
-- **Sterben:** nicht endgültig. Ohne Luft wird man ohnmächtig und wacht in der Kapsel auf, das getragene Teil
-  bleibt draußen liegen.
-- **Ende der Epoche:** Das Wohnmodul steht, man verbringt die erste Nacht darin.
-- **Tragen:** immer nur ein Teil in den Händen, langsamer (2,8 m/s) und ohne Sprint. Sprinten verbraucht doppelt
-  Luft.
-- **Hin und mit Teil zurück:** Hügel 123 s, Berg 206 s, Dünen 212 s. Mit 3 Minuten Luft geht also nur der Hügel.
-- **Geschätzte Spielzeit:** 20 bis 30 Minuten, davon rund 9 Minuten reiner Weg.
-- **Schwachpunkt:** Im Kern sind das vier Botengänge. Ob die knappe Luft das spannend macht, muss ein Test zeigen.
-
-Geplante Reihenfolge nach der Startszene: Tragen und Solaranlage, dann Luft und erste Kiste (danach prüfen, ob es Spaß
-macht), Funksprüche und Speichern, Wasser, Wohnmodul, Ton draußen, Landeanflug.
+Inventar, freies Bauen, Rohstoffe, andere Menschen zum Treffen, Fahrzeuge, Hunger, Menüs und Einstellungen, Tag und
+Nacht draußen, gesprochene Stimmen, Schäden außen, Landeanflug.
 
 ## Offene Entscheidungen
 
-1. Passt der Ablauf Strom, Luft, Wasser, Zuhause, oder soll es etwas anderes sein?
-2. Wie hart soll es draußen sein? Ohnmacht, echter Tod oder ganz ohne Gefahr? In der Startszene stirbt man und
-   beginnt neu.
-3. Womit endet Epoche 1?
-4. Was macht die Wege spannender als reines Hin- und Hertragen?
-5. Wie geht die Geschichte nach dem Leck weiter? Warum ist man allein, wer meldet sich über Funk?
-6. Was passiert in Epoche 2, und was muss Epoche 1 dafür vorbereiten?
+1. Macht der Ablauf Strom, Luft, Wasser, Zuhause Spaß, oder sind es zu viele Botengänge?
+2. Ist die Luft zu knapp, zu großzügig oder genau richtig?
+3. Was macht die Wege spannender als reines Hin- und Hertragen?
+4. Passen Mara, die Aurora und die 40 Tage zur Geschichte?
+5. Was passiert in Epoche 2, und was muss Epoche 1 dafür vorbereiten?
 
 ## Grenzen, die man beim Planen kennen sollte
 
@@ -160,7 +157,7 @@ macht), Funksprüche und Speichern, Wasser, Wohnmodul, Ton draußen, Landeanflug
   0.0.6 waren es stabile 60 Bilder pro Sekunde, seit 0.1.2 fehlen Messwerte.
 - **Teuer:** Tag und Nacht (Licht und Schatten sind fest eingerechnet), eine größere Karte, viele bewegte Figuren,
   freies Bauen am Hang.
-- **Mittel:** ein neues Gebäude mit Innenraum, Fahrzeuge, Speichern.
+- **Mittel:** ein neues Gebäude mit Innenraum, Fahrzeuge.
 - **Günstig:** neue Ziele, Texte und Funksprüche, einzelne Geräte, Anzeigen, Regeln und Zahlenwerte.
 - Alles muss mit Touch **und** mit Tastatur und Maus funktionieren.
 - Gebaut wird in kleinen Schritten, jeder davon einzeln testbar.

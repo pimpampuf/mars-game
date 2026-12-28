@@ -70,6 +70,8 @@ class Leg:
 ## Ergebnis: Drehung jedes Knochens gegenüber der Grundhaltung und Lage der Hüfte.
 var turns := {}
 var hips := Vector3(0.0, 0.93, 0.0)
+## Trägt etwas mit beiden Händen vor dem Bauch.
+var carrying := false
 
 var _legs: Array[Leg] = [Leg.new(), Leg.new()]
 var _phase := 0.0
@@ -100,6 +102,7 @@ var _look := Vector2.ZERO
 var _pack := Vector2.ZERO  # Nachfedern des Rucksacks
 var _pack_speed := Vector2.ZERO
 var _fresh := true
+var _hold := 0.0  # wie weit die Arme schon in der Tragehaltung sind
 
 
 func _init() -> void:
@@ -693,6 +696,7 @@ func _pose_arms(delta: float, speed: float, walk: float, rise: float) -> void:
 	var t := clampf(rise / Player.JUMP_SPEED, -1.0, 1.0)
 	var breath := sin(_time * 1.45 - 0.5)
 	var lean := Basis.from_euler(Vector3(_lean.y * 0.6, 0.0, -_lean.x * 0.6))
+	_hold = move_toward(_hold, float(carrying), delta * 4.0)
 	for leg in _legs:
 		var at := _phase + leg.shift + 0.04 * move  # gleicht das Nachziehen unten aus
 		var upper := _blend_vector("arm", at, walk)
@@ -717,6 +721,10 @@ func _pose_arms(delta: float, speed: float, walk: float, rise: float) -> void:
 			var bend := _three(t, Vector3(20.0, 20.0 if front else 78.0, 0.0), Vector3(40.0, 34.0 + row, 0.0), Vector3(26.0, 58.0, 0.0))
 			upper = upper.slerp(_direction(push.x, push.y), _air)
 			lower = lower.slerp(_direction(bend.x, bend.y), _air)
+		if _hold > 0.0:
+			var bounce := sin(TAU * at * 2.0) * 2.0 * move
+			upper = upper.slerp(_direction(20.0, 14.0 + bounce), _hold)
+			lower = lower.slerp(_direction(4.0, 80.0 + bounce), _hold)
 		var mirror := Vector3(leg.side, 1.0, 1.0)
 		upper = lean * (upper * mirror)
 		lower = lean * (lower * mirror)

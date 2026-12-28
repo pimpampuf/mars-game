@@ -9,6 +9,8 @@ const SHADER := preload("res://shaders/patch.gdshader")
 
 const HALF := Vector2(0.305, 0.215)
 const CORNER := 0.03
+## So weit reicht das Gitter über den Flicken hinaus, dort quillt der Schaum.
+const FOAM_RIM := 0.024
 const THICKNESS := 0.006
 ## So schief klebt er auf dem Loch.
 const TURN := 0.14
@@ -20,6 +22,9 @@ const HAND_TILT := Vector3(-0.62, -0.04, 0.05)
 const MOVE_TIME := 0.4
 ## Danach zieht ihn der Unterdruck in das Loch.
 const SAG_TIME := 0.35
+## Danach quillt der Schaum, zuletzt springt die Leiste auf Grün. Passt zum Ton patch_seal.
+const FOAM_TIME := 0.8
+const TIGHT_TIME := 1.6
 
 var place := Place.CASE
 
@@ -45,6 +50,8 @@ func _ready() -> void:
 	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	mesh = _build()
 	_material.shader = SHADER
+	_material.set_shader_parameter("color_map", preload("res://models/patch_color.png"))
+	_material.set_shader_parameter("detail_map", preload("res://models/patch_normal.png"))
 	_material.set_shader_parameter("hole_map", CapsuleInterior.HOLE_MAP)
 	_material.set_shader_parameter("half_size", HALF)
 	_material.set_shader_parameter("turn", TURN)
@@ -59,13 +66,13 @@ func put(where: Place, at_once := false) -> void:
 	_old_transform = global_transform
 	_old_bend = _bend
 	_old_front = _front
-	_time = MOVE_TIME + SAG_TIME if at_once else 0.0
+	_time = 10.0 if at_once else 0.0
 	_update()
 	set_process(true)
 
 
 func is_moving() -> bool:
-	return _time < MOVE_TIME + SAG_TIME
+	return _time < TIGHT_TIME + 0.2
 
 
 func _process(delta: float) -> void:
@@ -84,6 +91,8 @@ func _update() -> void:
 	_material.set_shader_parameter("bend", _bend)
 	_material.set_shader_parameter("front", _front)
 	_material.set_shader_parameter("sag", smoothstep(MOVE_TIME, MOVE_TIME + SAG_TIME, _time) if place == Place.HOLE else 0.0)
+	_material.set_shader_parameter("foam", smoothstep(MOVE_TIME, MOVE_TIME + FOAM_TIME, _time) if place == Place.HOLE else 0.0)
+	_material.set_shader_parameter("tight", float(place == Place.HOLE and _time > TIGHT_TIME))
 
 
 func _goal() -> Transform3D:
@@ -104,17 +113,20 @@ func _goal() -> Transform3D:
 ## Platte mit runden Ecken, fein unterteilt, damit sie sich biegen kann. Dazu die Kante nach hinten.
 func _build() -> ArrayMesh:
 	var columns := 40
+	var reach := HALF + Vector2.ONE * FOAM_RIM
+	var corner_size := CORNER + FOAM_RIM
 	var rows := 28
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in columns + 1:
-		var x := -HALF.x * cos(PI * i / columns)  # an den Ecken enger
-		var over := maxf(absf(x) - HALF.x + CORNER, 0.0)
-		var half := HALF.y - CORNER + sqrt(maxf(CORNER * CORNER - over * over, 0.0))
+		var x := -reach.x * cos(PI * i / columns)  # an den Ecken enger
+		var over := maxf(absf(x) - reach.x + corner_size, 0.0)
+		var half := reach.y - corner_size + sqrt(maxf(corner_size * corner_size - over * over, 0.0))
 		for j in rows + 3:  # erste und letzte Reihe sind die Kante
 			var at_edge := j == 0 or j == rows + 2
 			var y := half * (2.0 * clampi(j - 1, 0, rows) / rows - 1.0)
 			tool.set_normal(Vector3.BACK)
+			tool.set_tangent(Plane(1.0, 0.0, 0.0, 1.0))
 			tool.add_vertex(Vector3(x, y, -THICKNESS if at_edge else 0.0))
 	var width := rows + 3
 	for i in columns:

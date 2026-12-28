@@ -22,6 +22,14 @@
 [ext_resource type="Script" path="res://scripts/start_screen.gd" id="19"]
 [ext_resource type="Script" path="res://scripts/test_button.gd" id="20"]
 
+[ext_resource type="Script" path="res://scripts/vision.gd" id="21"]
+[ext_resource type="Script" path="res://scripts/mission.gd" id="22"]
+[ext_resource type="Script" path="res://scripts/suit.gd" id="23"]
+[ext_resource type="Script" path="res://scripts/radio.gd" id="24"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="25"]
+[ext_resource type="Script" path="res://scripts/habitat.gd" id="26"]
+[ext_resource type="Script" path="res://scripts/end_screen.gd" id="27"]
+
 [sub_resource type="ShaderMaterial" id="beam_mat"]
 shader = ExtResource("13")
 
@@ -140,11 +148,34 @@ fov = 70.0
 near = 0.1
 far = 8000.0
 
-[node name="Leak" type="Node" parent="." node_paths=PackedStringArray("interior", "player", "door")]
+[node name="Leak" type="Node" parent="." node_paths=PackedStringArray("interior", "player", "door", "vision")]
 script = ExtResource("18")
 interior = NodePath("../Lander/Interior")
 player = NodePath("../Player")
 door = NodePath("../Lander/DoorInside")
+vision = NodePath("../Vision/Rect")
+
+[node name="Radio" type="Node" parent="."]
+script = ExtResource("24")
+
+[node name="Suit" type="Node" parent="." node_paths=PackedStringArray("player", "vision")]
+script = ExtResource("23")
+player = NodePath("../Player")
+vision = NodePath("../Vision/Rect")
+
+[node name="Habitat" type="Node3D" parent="." node_paths=PackedStringArray("terrain")]
+script = ExtResource("26")
+terrain = NodePath("../Terrain")
+
+[node name="Mission" type="Node3D" parent="." node_paths=PackedStringArray("terrain", "player", "suit", "radio", "hud", "habitat", "lander")]
+script = ExtResource("22")
+terrain = NodePath("../Terrain")
+player = NodePath("../Player")
+suit = NodePath("../Suit")
+radio = NodePath("../Radio")
+hud = NodePath("../UI/Hud")
+habitat = NodePath("../Habitat")
+lander = NodePath("../Lander")
 
 [node name="Footprints" type="MultiMeshInstance3D" parent="." node_paths=PackedStringArray("model", "terrain")]
 script = ExtResource("16")
@@ -159,13 +190,13 @@ terrain = NodePath("../Terrain")
 [node name="PlayerShadow" type="SubViewport" parent="." node_paths=PackedStringArray("target", "receivers")]
 script = ExtResource("8")
 target = NodePath("../Player")
-receivers = [NodePath("../Terrain"), NodePath("../Rocks"), NodePath("../Lander"), NodePath("../Footprints")]
+receivers = [NodePath("../Terrain"), NodePath("../Rocks"), NodePath("../Lander"), NodePath("../Footprints"), NodePath("../Mission"), NodePath("../Habitat")]
 
 [node name="LanderShadow" type="SubViewport" parent="." node_paths=PackedStringArray("target", "receivers")]
 script = ExtResource("8")
 parameter_prefix = "lander"
 target = NodePath("../Lander")
-receivers = [NodePath("../Terrain"), NodePath("../Rocks"), NodePath("../Player/Model"), NodePath("../Footprints")]
+receivers = [NodePath("../Terrain"), NodePath("../Rocks"), NodePath("../Player/Model"), NodePath("../Footprints"), NodePath("../Mission")]
 caster_layer = 4
 resolution = 1024
 center_height = 4.0
@@ -175,17 +206,27 @@ is_static = true
 [node name="QualityGuard" type="Node" parent="."]
 script = ExtResource("12")
 
+[node name="Vision" type="CanvasLayer" parent="."]
+layer = 0
+
+[node name="Rect" type="ColorRect" parent="Vision"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("21")
+
 [node name="UI" type="CanvasLayer" parent="."]
 
 [node name="Info" type="Label" parent="UI"]
-modulate = Color(1, 1, 1, 0.7)
+modulate = Color(1, 1, 1, 0.45)
 offset_left = 24.0
-offset_top = 18.0
+offset_top = 10.0
 offset_right = 900.0
 offset_bottom = 50.0
 theme_override_constants/outline_size = 6
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.5)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 13
 
 [node name="Touch" type="Control" parent="UI"]
 layout_mode = 3
@@ -193,6 +234,16 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("7")
+
+[node name="Hud" type="Control" parent="UI" node_paths=PackedStringArray("suit", "radio", "player")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("25")
+suit = NodePath("../../Suit")
+radio = NodePath("../../Radio")
+player = NodePath("../../Player")
 
 [node name="Hint" type="Label" parent="UI"]
 visible = false
@@ -217,15 +268,20 @@ anchor_bottom = 1.0
 mouse_filter = 2
 color = Color(0, 0, 0, 0)
 
-[node name="Start" type="Label" parent="UI"]
+[node name="End" type="Control" parent="UI"]
 visible = false
+layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-theme_override_colors/font_color = Color(0.92, 0.86, 0.8, 1)
-theme_override_font_sizes/font_size = 34
-horizontal_alignment = 1
-vertical_alignment = 1
+script = ExtResource("27")
+
+[node name="Start" type="Control" parent="UI"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 script = ExtResource("19")
 
 [node name="Skip" type="Label" parent="UI"]

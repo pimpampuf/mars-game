@@ -11,6 +11,7 @@ const GROUND_ACCELERATION := 16.0
 const AIR_ACCELERATION := 2.5  # in der Luft kann man kaum noch lenken
 const TURN_SPEED := 10.0
 const ROOM_SPEED := 2.2
+const CARRY_SPEED := 2.8
 ## So lange zählt ein Sprung noch, wenn man knapp zu früh oder zu spät drückt.
 const JUMP_GRACE := 0.13
 ## Weiter kommt man nicht, die Karte endet bei 512 m.
@@ -36,12 +37,27 @@ var first_person := false
 ## Dann reagiert die Figur auf nichts, auch nicht auf Umsehen.
 var frozen := false
 
-var _room: CapsuleInterior = null  # der Raum, in dem man gerade ist, sonst null
+## Anteil des normalen Tempos, zum Beispiel wenn die Luft knapp wird.
+var pace := 1.0
+## Wie stark der Blick schwankt, 0 bis 1.
+var sway := 0.0
+
+var _room: Room = null  # der Raum, in dem man gerade ist, sonst null
 var _yaw := deg_to_rad(-9.0)  # Blick auf Kapsel und Berg
 var _pitch := deg_to_rad(-8.0)
 var _arm := CAMERA_DISTANCE
 var _dip := 0.0
 var _dip_target := 0.0
+var _shake := 0.0
+var _sprinting := false
+var _fixed_view := false  # die Kamera liegt still, zum Beispiel im Bett
+var _load := MeshInstance3D.new()  # getragenes Teil in den Händen der Figur
+var _load_near := MeshInstance3D.new()  # dasselbe vor der Kamera in der Ego-Sicht
+var _push_center := Vector3.ZERO
+var _push_radius := 0.0
+var _push_time := 0.0
+var _time := 0.0
+var _room_step := 0.0
 var _skip_mouse_motion := false
 var _since_jump_pressed := INF
 var _since_floor := INF
@@ -54,6 +70,14 @@ func _ready() -> void:
 	position.y = terrain.get_height(position.x, position.z) + 0.1
 	_model.rotation.y = _yaw
 	reset_physics_interpolation()
+	_load.layers = AstronautModel.RENDER_LAYER
+	_model.add_child(_load)
+	_load_near.top_level = true
+	add_child(_load_near)
+	for item: MeshInstance3D in [_load, _load_near]:
+		item.visible = false
+		item.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_model.motion.stepped.connect(_on_stepped)
 	_update_camera(0.0)
 
 
@@ -89,10 +113,10 @@ func _physics_process(delta: float) -> void:
 	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	stick = Vector2.ZERO if frozen else (stick + touch.move).limit_length(1.0)
 	if _room:
-		_walk_in_room(Basis(Vector3.UP, _yaw) * Vector3(stick.x, 0.0, stick.y) * ROOM_SPEED, delta)
+		_walk_in_room(Basis(Vector3.UP, _yaw) * Vector3(stick.x, 0.0, stick.y) * ROOM_SPEED * pace, delta)
 		return
-	var sprinting := Input.is_action_pressed("sprint") or touch.sprint
-	var speed := SPRINT_SPEED if sprinting else WALK_SPEED
+	_sprinting = (Input.is_action_pressed("sprint") or touch.sprint) and not is_loaded() and not stick.is_zero_approx()
+	var speed := (CARRY_SPEED if is_loaded() else SPRINT_SPEED if _sprinting else WALK_SPEED) * pace
 	var target := Basis(Vector3.UP, _yaw) * Vector3(stick.x, 0.0, stick.y) * speed
 
 	var on_floor := is_on_floor()
@@ -106,7 +130,8 @@ func _physics_process(delta: float) -> void:
 	_since_floor = 0.0 if on_floor else _since_floor + delta
 	_since_jump_pressed += delta
 	if _since_jump_pressed < JUMP_GRACE and _since_floor < JUMP_GRACE:
-		velocity.y = JUMP_SPEED
+		velocity.y = JUMP_SPEED * (0.8 if is_loaded() else 1.0)
+		Sound.play("jump")
 		_since_jump_pressed = INF
 		_since_floor = INF
 	elif not on_floor:
@@ -116,7 +141,10 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if is_on_floor() and not on_floor and fall_speed > 1.5:
 		_dip_target = minf(fall_speed * LANDING_DIP, 0.25)
+		if fall_speed > 2.0:
+			Sound.play("land", minf((fall_speed - 6.0) * 1.2, 4.0))
 	_keep_on_map()
+	_step_back(delta)
 
 	if first_person:
 		_model.rotation.y = _yaw
@@ -131,10 +159,12 @@ func request_jump() -> void:
 
 
 ## Innen gilt immer die Ego-Sicht, die Wahl für draußen bleibt gemerkt. Ohne Drehung schaut man zur Luke.
-func enter_room(room: CapsuleInterior, spot := CapsuleInterior.START, turn := 0.0) -> void:
+func enter_room(room: Room, spot := Vector3.INF, turn := 0.0) -> void:
 	_room = room
+	_fixed_view = false
+	_sprinting = false
 	_model.visible = false
-	_place(room.to_global(spot), room.global_rotation.y + turn)
+	_place(room.to_global(room.start if spot == Vector3.INF else spot), room.global_rotation.y + (room.start_turn if spot == Vector3.INF else turn))
 
 
 func leave_room(to: Vector3, yaw: float) -> void:
@@ -144,12 +174,55 @@ func leave_room(to: Vector3, yaw: float) -> void:
 	_place(to, yaw)
 
 
+func in_room() -> bool:
+	return _room != null
+
+
+func is_sprinting() -> bool:
+	return _sprinting
+
+
+func is_loaded() -> bool:
+	return _load.visible
+
+
+## Nimmt ein Teil in die Hände, mit null legt sie es weg.
+func carry(mesh: Mesh, look: ShaderMaterial) -> void:
+	touch.loaded = mesh != null
+	_model.motion.carrying = mesh != null
+	for item: MeshInstance3D in [_load, _load_near]:
+		item.mesh = mesh
+		item.material_override = look
+		item.visible = mesh != null
+	if mesh:
+		var box := mesh.get_aabb()
+		_load.position = Vector3(0.0, 1.13 - box.size.y * 0.5 - box.position.y, -0.36 - box.size.z * 0.5)
+
+
+## Die Kamera bleibt an dieser Stelle, bis man den nächsten Raum betritt.
+func look_from(place: Transform3D) -> void:
+	_fixed_view = true
+	_camera.global_transform = place
+
+
+## Schiebt die Figur eine Zeit lang aus einem Kreis hinaus.
+func keep_away_from(center: Vector3, radius: float, time: float) -> void:
+	_push_center = center
+	_push_radius = radius
+	_push_time = time
+
+
 func toggle_camera() -> void:
 	if _room:
 		return
 	first_person = not first_person
 	if not first_person:
 		_arm = HIDE_DISTANCE  # fährt von der Figur aus nach hinten
+
+
+## Erschütterung, klingt von selbst ab.
+func shake(strength: float) -> void:
+	_shake = strength
 
 
 ## Lage der Augen, für Dinge in der Hand.
@@ -193,7 +266,29 @@ func _walk_in_room(target: Vector3, delta: float) -> void:
 	var center := _room.global_position
 	var offset := position + velocity * delta - center
 	offset.y = 0.0
-	position = center + offset.limit_length(CapsuleInterior.WALK_RADIUS)
+	position = center + offset.limit_length(_room.walk_radius)
+	_room_step += velocity.length() * delta
+	if _room_step > 0.85:
+		_room_step = 0.0
+		Sound.play("step_in1" if randf() < 0.5 else "step_in2", 0.0, randf_range(0.92, 1.08))
+
+
+func _step_back(delta: float) -> void:
+	if _push_time <= 0.0:
+		return
+	_push_time -= delta
+	var away := Vector2(position.x - _push_center.x, position.z - _push_center.z)
+	if away.length() < _push_radius:
+		var goal := away.normalized() if away.length() > 0.1 else Vector2(0.0, 1.0)
+		var moved := away + goal * delta * 4.0
+		position.x = _push_center.x + moved.x
+		position.z = _push_center.z + moved.y
+		position.y = maxf(position.y, terrain.get_height(position.x, position.z))
+
+
+func _on_stepped(_place: Vector3, _yaw_now: float, _side: float, strength: float) -> void:
+	if not _room:
+		Sound.play("step%d" % randi_range(1, 4), linear_to_db(clampf(0.45 + strength * 0.4, 0.3, 1.5)), randf_range(0.93, 1.07))
 
 
 func _look(angles: Vector2) -> void:
@@ -204,12 +299,18 @@ func _look(angles: Vector2) -> void:
 
 
 func _update_camera(delta: float) -> void:
+	if _fixed_view:
+		return
 	_dip = lerpf(_dip, _dip_target, 1.0 - exp(-22.0 * delta))
 	_dip_target = lerpf(_dip_target, 0.0, 1.0 - exp(-9.0 * delta))
 	var feet := get_global_transform_interpolated().origin
 	var eye := feet + Vector3.UP * (EYE_HEIGHT - _dip)
 	_model.set_ground_height(minf(terrain.get_height(feet.x, feet.z), feet.y))
-	var view := Basis.from_euler(Vector3(_pitch, _yaw, 0.0))
+	_time += delta
+	_shake = maxf(_shake - delta * maxf(_shake, 0.15) * 1.6, 0.0)
+	var wobble := Vector3(sin(_time * 1.1) * 0.035, sin(_time * 0.83) * 0.05, sin(_time * 0.97) * 0.09) * sway
+	wobble += Vector3(sin(_time * 41.0), sin(_time * 37.0 + 1.0), sin(_time * 33.0 + 2.0)) * _shake * _shake * 0.035
+	var view := Basis.from_euler(Vector3(_pitch, _yaw, 0.0) + wobble)
 	if first_person or _room:
 		_camera.global_transform = Transform3D(view, eye)
 	else:
@@ -223,6 +324,15 @@ func _update_camera(delta: float) -> void:
 
 	# Der Schatten bleibt auch dann, wenn der Körper ausgeblendet ist.
 	_camera.set_cull_mask_value(2, not first_person and _arm > HIDE_DISTANCE)
+
+	if is_loaded():
+		var ground := terrain.get_height(feet.x, feet.z)
+		(_load.material_override as ShaderMaterial).set_shader_parameter("ground_height", ground)
+		_load_near.visible = first_person
+		var box := _load.mesh.get_aabb()
+		var bob := Vector3(sin(_time * 5.2) * 0.012, absf(cos(_time * 5.2)) * 0.014, 0.0) * minf(velocity.length() * 0.4, 1.0)
+		_load_near.global_transform = _camera.global_transform * Transform3D(Basis(Vector3.RIGHT, 0.12),
+				Vector3(0.0, -0.40 - box.end.y, -0.72 - box.size.z * 0.5) + bob)
 
 	var fast := Vector2(velocity.x, velocity.z).length() > WALK_SPEED * 1.3
 	_camera.fov = lerpf(_camera.fov, SPRINT_FOV if fast else FOV, 1.0 - exp(-5.0 * delta))

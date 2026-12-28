@@ -1,11 +1,32 @@
 # Versionen
 
-So liest man eine Nummer wie **0.1.6**:
+So liest man eine Nummer wie **0.1.7**:
 
 - **0** heißt: noch nicht fertig. Die 1 kommt mit dem fertigen Spiel.
 - **1** ist der Meilenstein: 0 = Technik-Test, 1 = Epoche „Landung“, 2 = Epoche
   „Außenposten“ und so weiter.
-- **6** ist das sechste Update in diesem Meilenstein. Danach geht es wieder bei 1 los.
+- **7** ist das siebte Update in diesem Meilenstein. Danach geht es wieder bei 1 los.
+
+## 0.1.7 (28.12.2026)
+
+Die erste spielbare Demo von Anfang bis Ende, geschätzt rund 20 Minuten.
+
+- **Startszene:** Alarm mit Ton, kreisendes rotes Warnlicht, Funken, flackernde Bildschirme. Ein Bildschirm zeigt, wie
+  der Druck fällt. Durch das Loch zischt die Luft hinaus und die Sonne herein
+- Die Kapsel ist sichtbar kaputt: abgerissene Platte, lose Kabel, gesprungenes Fenster
+- Nach 20 Sekunden verschwimmt die Sicht, der Atem wird schwer, und man wird langsamer
+- **Neuer Flicken:** Am Rand quillt Schaum heraus, das Licht springt von Rot auf Grün, der Alarm verstummt, und die
+  Lampen gehen wieder an
+- **Danach geht es weiter:** Strom, Funk, Luft, Wasser und am Ende ein eigenes Zuhause. Eine Markierung zeigt den Weg
+- Man kann Teile tragen und aufstellen. Mit einem Teil in den Händen geht man langsamer und kann nicht sprinten
+- **Luft:** Draußen reicht der Tank 3 Minuten, später 6. Ist er leer, wacht man in der Kapsel wieder auf, und das Teil
+  bleibt draußen liegen
+- Mara vom Raumschiff Aurora meldet sich über Funk. Tippt man auf den Text, kommt die nächste Zeile
+- Das Wohnmodul bläst sich auf und lässt sich betreten. Mit der ersten Nacht darin endet die Demo
+- **Ton:** Schritte, Wind, Geräte, Atem und Musik
+- Das Spiel speichert von selbst. Beim nächsten Start gibt es „Weiterspielen“ und „Neues Spiel“
+- Bei manchen Knöpfen steht „halten“, dort muss der Finger kurz liegen bleiben
+- Nur zum Testen: Mit `?test` hinter der Adresse kann man die Startszene überspringen
 
 ## 0.1.6 (24.12.2026)
 

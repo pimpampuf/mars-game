@@ -5,7 +5,6 @@ extends Control
 
 signal jump_pressed
 signal camera_pressed
-signal action_pressed
 
 const STICK_RADIUS := 95.0
 const KNOB_RADIUS := 42.0
@@ -25,6 +24,8 @@ var action := "":
 	set(value):
 		action = value
 		queue_redraw()
+## Dieser Knopf wirkt erst, wenn man ihn hält.
+var action_needs_hold := false
 ## In Räumen gibt es kein Springen, Sprinten und keinen Kamerawechsel.
 var indoors := false:
 	set(value):
@@ -32,6 +33,18 @@ var indoors := false:
 		sprint = false
 		queue_redraw()
 
+## Der Finger liegt noch auf dem Knopf zum Benutzen.
+var action_held := false
+## Seit dem letzten Bild angetippt, auch wenn der Finger schon wieder weg ist.
+var _action_tapped := false
+## Mit einem Teil in den Händen kann man nicht sprinten.
+var loaded := false:
+	set(value):
+		loaded = value
+		sprint = false
+		queue_redraw()
+
+var _action_finger := NO_FINGER
 var _look := Vector2.ZERO
 var _stick_finger := NO_FINGER
 var _stick_center := Vector2.ZERO
@@ -89,16 +102,26 @@ func take_look() -> Vector2:
 	return result
 
 
+## Ob seit dem letzten Aufruf auf den Knopf getippt wurde.
+func take_tap() -> bool:
+	var result := _action_tapped
+	_action_tapped = false
+	return result
+
+
 func _press(finger: int, pos: Vector2) -> void:
 	if action != "" and _hits(pos, _action_center(), 66.0):
-		action_pressed.emit()
+		_action_finger = finger
+		action_held = true
+		_action_tapped = true
+		_look_fingers[finger] = pos
 	elif not indoors and _hits(pos, _camera_center(), 48.0):
 		camera_pressed.emit()
 	elif not indoors and _hits(pos, _jump_center(), 72.0):
 		_jump_finger = finger
 		_look_fingers[finger] = pos
 		jump_pressed.emit()
-	elif not indoors and _hits(pos, _sprint_center(), 56.0):
+	elif not indoors and not loaded and _hits(pos, _sprint_center(), 56.0):
 		sprint = not sprint
 		_look_fingers[finger] = pos
 	elif pos.x < size.x * STICK_AREA:
@@ -111,6 +134,9 @@ func _press(finger: int, pos: Vector2) -> void:
 
 func _release(finger: int) -> void:
 	_look_fingers.erase(finger)
+	if finger == _action_finger:
+		_action_finger = NO_FINGER
+		action_held = false
 	if finger == _jump_finger:
 		_jump_finger = NO_FINGER
 	if finger == _stick_finger:
@@ -124,6 +150,8 @@ func _release_all() -> void:
 	_look_fingers.clear()
 	_look = Vector2.ZERO
 	_jump_finger = NO_FINGER
+	_action_finger = NO_FINGER
+	action_held = false
 	_release(_stick_finger)
 	_stick_center = _stick_rest()
 	queue_redraw()
@@ -166,15 +194,21 @@ func _draw() -> void:
 			FILL_ACTIVE if _stick_finger != NO_FINGER else LINE, true, -1.0, true)
 	if action != "":
 		_draw_button(_action_center(), 66.0, action, true)
+		if action_needs_hold:
+			draw_string(get_theme_default_font(), _action_center() + Vector2(-66.0, 30.0), "halten",
+					HORIZONTAL_ALIGNMENT_CENTER, 132.0, 16, Color(1, 1, 1, 0.8))
 	if indoors:
 		return
 	_draw_button(_jump_center(), 72.0, "Springen", _jump_finger != NO_FINGER)
-	_draw_button(_sprint_center(), 56.0, "Sprint", sprint)
+	if not loaded:
+		_draw_button(_sprint_center(), 56.0, "Sprint", sprint)
 	_draw_button(_camera_center(), 48.0, "Kamera", false)
 
 
 func _draw_button(center: Vector2, radius: float, text: String, active: bool) -> void:
 	draw_circle(center, radius, FILL_ACTIVE if active else FILL, true, -1.0, true)
 	draw_circle(center, radius, LINE, false, 2.5, true)
-	draw_string(get_theme_default_font(), center + Vector2(-radius, 7.0), text,
-			HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 20)
+	var font := get_theme_default_font()
+	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+	var font_size := mini(20, int(20.0 * (radius * 2.0 - 14.0) / wide))
+	draw_string(font, center + Vector2(-radius, 7.0), text, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, font_size)
