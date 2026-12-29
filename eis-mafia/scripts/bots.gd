@@ -368,7 +368,7 @@ func _decide(c: Chr, b: B) -> void:
 			return
 		b.skip.erase("wehr")
 		# Platz verteilen: Fahrer, dann Schütze, dann Verkäufer. Beim Verkaufen muss hinten jemand stehen
-		if cv.seats[0] < 0 and c.seat != 0 and cv.sell.is_empty() and (humans(t).all(func(h): return not h.alive or h.veh != cv.id) or q.order == "go" or cv.seats.all(func(x): return x < 0 or s.chrs[x].peer == 0)): s.swap_seat(c, 0); return
+		if cv.seats[0] < 0 and c.seat != 0 and cv.sell.is_empty() and (humans(t).all(func(h): return not h.alive or (h.veh != cv.id and h.roof != cv.id)) or q.order == "go" or (cv.seats.all(func(x): return x < 0 or s.chrs[x].peer == 0) and not humans(t).any(func(h): return h.alive and h.roof == cv.id))): s.swap_seat(c, 0); return
 		if not cv.sell.is_empty():
 			if cv.seats[1] < 0 and c.seat == 2: s.swap_seat(c, 1); return
 			if cv.seats[1] < 0 and c.seat == 0 and cv.speed() < 0.5: s.swap_seat(c, 1); return

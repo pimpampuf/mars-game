@@ -18,7 +18,7 @@ func _ready() -> void:
 	snd = Snd.new(); add_child(snd); apply_cfg(); to_menu()
 	var a := OS.get_cmdline_user_args()
 	for q in a: if q.begins_with("--"): var kv := q.substr(2).split("="); autotest[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "find": "findtest", "verkauf": "verkauftest", "perf": "perftest", "karte": "kartentest", "kamera": "kameratest"}.get(autotest.test, "playtest")).new())
+	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "item": "itemtest", "find": "findtest", "verkauf": "verkauftest", "perf": "perftest", "karte": "kartentest", "kamera": "kameratest"}.get(autotest.test, "playtest")).new())
 func _exit_tree() -> void: rig.w.finish()
 func load_cfg() -> void:
 	var c := ConfigFile.new(); if c.load("user://einstellungen.cfg") != OK: return
@@ -247,7 +247,8 @@ func _camera(dt: float, a: float) -> void:
 	else:
 		var c := me
 		if not me.alive:
-			var ms := s.chrs.filter(func(q): return q.team == me.team and q.alive); if ms.size(): c = ms[posmod(watch, ms.size())]
+			var ms := s.chrs.filter(func(q): return q.team == me.team and q.alive); if ms.is_empty() and s.out[me.team]: ms = s.chrs.filter(func(q): return q.team < D.N and q.alive)
+			if ms.size(): c = ms[posmod(watch, ms.size())]
 			hud.watching = c if c != me else null
 		else: hud.watching = null
 		var ci: int = c.veh if c.veh >= 0 else s.box_of(c) if s.box_of(c) >= 0 else c.in_veh   # auch wer hinten im Wagen läuft oder liegt

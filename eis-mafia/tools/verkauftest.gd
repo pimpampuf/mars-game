@@ -32,7 +32,10 @@ func run() -> void:
 	await key(KEY_Q); ok(await until(func(): return m.me.seat == 0, 2), "Q vom Fenster: am Steuer")
 	await key(KEY_Q); ok(await until(func(): return m.me.inside(), 2), "Q am Steuer: aufgestanden, hinten bei z %.1f" % m.me.lp.z); await w(0.3); await pic("aufgestanden")
 	await key(KEY_Q); await until(func(): return m.me.seat == 1, 2); await key(KEY_Q); await until(func(): return m.me.seat == 0, 2)
-	await key(KEY_F); ok(await until(func(): return not v.sell.is_empty(), 2), "Musik an (%s)" % s.sell_block(v)); await w(0.5)
+	await until(func(): return v.speed() < 1.0, 6)
+	print("Steuer? Platz ", m.me.seat, " Plätze ", v.seats, " Verkauf ", v.sell, " Tempo ", v.speed(), " ", s.options(m.me).map(func(o): return o.k), " ", m.me.act)
+	if v.sell.is_empty(): await key(KEY_F)
+	ok(await until(func(): return not v.sell.is_empty(), 2), "Musik an (%s)" % s.sell_block(v)); await w(0.5)
 	if m.me.seat == 0: await key(KEY_Q); await w(0.4); await pic("musik_hinten"); await key(KEY_Q)
 	ok(await until(func(): return m.me.seat == 1, 2), "am Fenster"); await w(0.3); var sold := 0; var g0: int = s.money[m.me.team]
 	for i in int(m.autotest.get("kunden", "5")):

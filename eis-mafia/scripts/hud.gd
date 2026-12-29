@@ -37,9 +37,8 @@ func event(e: Array) -> void:
 		"safe": if e[1] == me.id: toast("In den ersten 3 Minuten sind Startviertel geschützt.")
 		"got": if e[1] == me.id: toast(e[2], Ui.MINT)
 		"out": toast("%s ist raus!" % D.TEAM[e[1]] if e[1] == 1 else "%s sind raus!" % D.TEAM[e[1]], D.COL[e[1]].lightened(0.3)); snd.ui("lost" if e[1] == T else "take", 0)
-		"finale": toast("FINALE! Wer jetzt komplett umkippt, ist raus.", Ui.PINK); snd.ui("take", 2)
 		"duel": toast("DUELL! Nur noch zwei Familien. Alle sind auf der Karte zu sehen.", Ui.PINK); snd.ui("take", 2)
-		"wipe": toast("%s: alle umgekippt! %s" % [D.TEAM[e[1]], D.DIST[e[2]] + " geht verloren." if e[2] >= 0 else "In der Schonzeit kostet das nichts."], D.COL[e[1]].lightened(0.3))
+		"wipe": toast("%s: alle umgekippt! %s" % [D.TEAM[e[1]], D.DIST[e[2]] + " geht verloren." if e[2] >= 0 else "Extraleben verbraucht."], D.COL[e[1]].lightened(0.3)); if e[1] == T: toast("Euer Extraleben ist weg. Beim nächsten Mal seid ihr raus!", Color("ff5a4a")); snd.ui("lost", 0)
 		"take": toast("%s gehört jetzt euch!" % D.DIST[e[1]] if e[2] == T else "%s: %s übernimmt." % [D.DIST[e[1]], D.TEAM[e[2]]], Ui.MINT if e[2] == T else D.COL[e[2]].lightened(0.35)); snd.ui("take" if e[2] == T else "lost" if e[3] == T else "pick", 0)
 		"lost": if e[2] == T: toast("Ihr habt %s verloren!" % D.DIST[e[1]], Color("ff7a5a")); snd.ui("lost", 0)
 		"attack": if e[1] == T: toast("%s verkaufen Eis in eurem Viertel %s!" % [D.TEAM[e[3]], D.DIST[e[2]]], Color("ff9a5a")); snd.ui("warn", -2)
@@ -156,7 +155,7 @@ func _draw() -> void:
 	if me.alive: _cross(W, H)
 	else:
 		txt(Vector2(W / 2, H * 0.17), "Du bist umgekippt", 52, CR, 1, true, 14); var left := s.wipe[T] as float
-		txt(Vector2(W / 2, H * 0.17 + 36), "Zurück am Lager in %d s" % int(ceil(left)) if s.alive_n(T) == 0 and left > 0 else "Dein Team kann dich wiederbeleben." + ("  Du schaust %s zu, Klick wechselt." % watching.name if watching else ""), 23, CR, 1)
+		txt(Vector2(W / 2, H * 0.17 + 36), "Zurück am Lager in %d s" % int(ceil(left)) if s.alive_n(T) == 0 and left > 0 else ("Deine Familie ist raus." + ("  Du schaust %s zu, Klick wechselt." % watching.name if watching else "")) if s.out[T] else "Dein Team kann dich wiederbeleben." + ("  Du schaust %s zu, Klick wechselt." % watching.name if watching else ""), 23, CR, 1)
 	_top(W, T, dt); _team(H, T); _gear(W, H); _toasts(W, dt); _feed(W, dt)
 	if me.alive: _prompts(W, H); _vehicle(W, H); _tut(W, H)
 func _cross(W: float, H: float) -> void:
@@ -185,11 +184,17 @@ func _top(W: float, T: int, _dt: float) -> void:
 		txt(Vector2(x, 41), "raus" if o else "%d" % s.districts(q), 28 if not o else 19, CR, 1, true, 8)
 		var tn: int = s.chrs.filter(func(z): return z.team == q).size()
 		if not o: for j in tn: var jx := x + (j - (tn - 1) / 2.0) * 18; draw_circle(Vector2(jx, 60), 6, INK); draw_circle(Vector2(jx, 60), 4, CR if j < s.alive_n(q) else Color("7a4a55"))
+		if not o: _heart(Vector2(x + 36, 14), 0.8, s.extra[q])
 	if s.time < D.SAFE: txt(Vector2(W / 2, 92), "Startviertel geschützt: noch %d s" % int(D.SAFE - s.time), 19, Ui.MINT, 1)
-	elif s.time > D.FINALE - 60 and s.time < D.FINALE: txt(Vector2(W / 2, 92), "Finale in %d s" % int(D.FINALE - s.time), 19, Ui.PINK, 1)
 	elif s.time > D.POLICE_VOTE and not s.police: txt(Vector2(W / 2, 92), "P: für die Polizei stimmen" if not s.votes.has(T) else "Ihr seid für die Polizei", 19, Color("9ac0ff"), 1)
 	# Geld
 	txt(Vector2(W - 28, 66), "%d $" % int(round(moneyv)), int(46 + moneyb * 10), Ui.GOLD, 2, true, 12)
+# Extraleben des Teams: rot = noch da, grau und durchgestrichen = verbraucht
+func _heart(p: Vector2, z: float, on: bool) -> void:
+	for q in [[INK, 1.45], [Color("ff4a6a") if on else Color("6a5a5a"), 1.0]]:
+		var r: float = 6.0 * z * (q[1] if q[1] == 1.0 else 1.3); var k: float = z * q[1]
+		draw_circle(p + Vector2(-5, -3) * z, r, q[0]); draw_circle(p + Vector2(5, -3) * z, r, q[0]); draw_colored_polygon(PackedVector2Array([p + Vector2(-10.4, -0.5) * k, p + Vector2(10.4, -0.5) * k, p + Vector2(0, 11) * k]), q[0])
+	if not on: draw_line(p + Vector2(-10, 9) * z, p + Vector2(10, -9) * z, INK, 6 * z); draw_line(p + Vector2(-9, 8) * z, p + Vector2(9, -8) * z, CR, 2.5 * z)
 func _team(H: float, T: int) -> void:
 	var y := H - 40.0; var w := 330.0; bar(Rect2(24, y - 12, w, 34), hpv / 100, Color("ff5a5a") if me.hp < 30 else Ui.MINT if me.hp > 60 else Ui.GOLD); draw_line(Vector2(24 + w / 2, y - 8), Vector2(24 + w / 2, y + 18), Color(INK, 0.5), 2); txt(Vector2(24 + w / 2, y + 14), "%d" % int(ceil(me.hp)), 24, CR, 1, true, 7); txt(Vector2(30, y - 22), me.name, 24, D.COL[T].lightened(0.4), 0, true)
 	var bx := 24.0
@@ -200,6 +205,7 @@ func _team(H: float, T: int) -> void:
 		txt(Vector2(30, y), c.name + ("" if c.peer else "  (Bot)"), 18, CR if c.alive else Color("ff8a8a")); if c.alive: bar(Rect2(28, y + 6, 170, 13), c.hp / 100, Ui.MINT)
 		else: txt(Vector2(30, y + 20), "umgekippt!" if c.held_by < 0 or s.chrs[c.held_by].team == T else "von %s geklaut" % D.TEAM[s.chrs[c.held_by].team], 15, Color("ff8a8a"), 0, false, 5)
 		y -= 50
+	if not s.out[T]: _heart(Vector2(43, y + 6), 1.3, s.extra[T]); txt(Vector2(66, y + 13), "Extraleben noch da" if s.extra[T] else "Kein Extraleben mehr", 19, CR if s.extra[T] else Color("ff8a8a"))
 func _gear(W: float, H: float) -> void:
 	if not me.alive: return
 	var x := W - 28; var y := H - 34
@@ -291,7 +297,7 @@ func _order(q: Vector2, w: Array, z: float) -> void:
 	else: draw_circle(q + Vector2(0, -7) * z, 15 * z, INK); draw_circle(q + Vector2(0, -7) * z, 12 * z, c); draw_colored_polygon(PackedVector2Array([q + Vector2(-18, -4) * z, q + Vector2(18, -4) * z, q + Vector2(12, 20) * z, q + Vector2(-12, 20) * z]), INK); draw_colored_polygon(PackedVector2Array([q + Vector2(-14, -1) * z, q + Vector2(14, -1) * z, q + Vector2(9, 16) * z, q + Vector2(-9, 16) * z]), Color("ff8ab8"))
 	if w[2]: for i in 6: draw_line(q + Vector2(-9 + i * 3.6, -16 + (i % 3) * 5) * z, q + Vector2(-6 + i * 3.6, -13 + (i % 3) * 5) * z, [Color("ff3a6a"), Color("3a9aff"), Color("ffd23c")][i % 3], 3.5 * z)
 func _toasts(W: float, dt: float) -> void:
-	var y := 186.0
+	var y := 186.0 if me.alive else 250.0   # Platz für den Text beim Umkippen
 	for q in toasts.duplicate():
 		q[2] += dt; if q[2] > 4.2: toasts.erase(q); continue
 		var k := minf(1, q[2] * 7); var a := 1 - smoothstep(3.6, 4.2, q[2]); var c: Color = q[1]; c.a = a; var w := tw(F, q[0], 27); rr(Rect2(W / 2 - w / 2 - 20, y - 30 - (1 - k) * 20, w + 40, 42), Color(INK, 0.78 * a), 16); txt(Vector2(W / 2, y - (1 - k) * 20), q[0], 27, c, 1, true, 0); y += 49 * a
