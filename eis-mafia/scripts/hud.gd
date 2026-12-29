@@ -16,7 +16,7 @@ func feed(e: Array) -> void:
 	if s == null: return
 	var m := ""; var c := CR
 	match e[0]:
-		"die": var a: Chr = s.chrs[e[1]]; var b: Chr = s.chrs[e[2]] if e[2] >= 0 else null; m = "%s  %s  %s" % [b.name, {"scoop": "löffelt weg:", "car": "überfährt", "boom": "sprengt"}.get(e[3], "erwischt"), a.name] if b else "%s ist umgekippt" % a.name; c = D.COL[b.team].lightened(0.35) if b else CR
+		"die": var a: Chr = s.chrs[e[1]]; var b: Chr = s.chrs[e[2]] if e[2] >= 0 else null; m = "%s  %s  %s" % [b.name, {"scoop": "löffelt weg:", "car": "überfährt", "boom": "sprengt"}.get(e[3], "erwischt"), a.name] if b else "%s ist umgekippt" % a.name; c = D.col(b.team).lightened(0.35) if b else CR
 		"boom":
 			var v: Veh = s.vehs[e[1]]
 			if v.kind != "truck" or v.team < 0 or v.team >= D.N: return
@@ -60,7 +60,20 @@ func event(e: Array) -> void:
 		"spy":
 			if e[1] == T: toast("Das war ein Spion! Euer Wagen ist verraten an: %s." % D.TEAM[e[2]], Color("ff5a4a")); snd.ui("warn", 1)
 			elif e[2] == T: toast("Ein Spion verrät euch den Wagen: %s. Schaut auf die Karte!" % D.TEAM[e[1]], Ui.GOLD); snd.ui("take", -2)
-		"inspect": if e[1] == T: toast("Das war der Lebensmittelkontrolleur. Alles sauber, das spricht sich rum!" if e[3] else "Das war der Lebensmittelkontrolleur! Fehler gefunden, eure Beliebtheit stürzt ab.", Ui.MINT if e[3] else Color("ff5a4a")); snd.ui("take" if e[3] else "lost", 0)
+		"inspect":
+			if e[1] == T and e[4] == "influ": toast("Das Video geht viral! Alle wollen euer Eis." if e[3] else "Shitstorm! Der Influencer macht euer Eis im Netz fertig.", Ui.MINT if e[3] else Color("ff5a4a")); snd.ui("take" if e[3] else "lost", 0)
+			elif e[1] == T: toast("Das war der Lebensmittelkontrolleur. Alles sauber, das spricht sich rum!" if e[3] else "Das war der Lebensmittelkontrolleur! Fehler gefunden, eure Beliebtheit stürzt ab.", Ui.MINT if e[3] else Color("ff5a4a")); snd.ui("take" if e[3] else "lost", 0)
+		"oma": if e[1] == T: toast("Oma erzählt: „%s? Die waren gerade hier: %s!“" % [D.TEAM[e[2]], D.DIST[e[3]]], Ui.GOLD)
+		"fake": if e[1] == T: toast("Das Geld war falsch! %d $ sind wieder weg." % e[2], Color("ff5a4a")); snd.ui("lost", -2)
+		"killer": if e[1] == T: toast("ACHTUNG! Der Kunde zieht eine Waffe!", Color("ff5a4a")); snd.ui("warn", 2)
+		"spyrun": if e[1] == T: toast("Er hat was gemerkt und haut ab! Spion von: %s. Schaltet ihn aus!" % D.TEAM[e[2]], Color("ff5a4a")); snd.ui("warn", 2)
+		"spyaway": if e[1] == T: toast("Ein Spion ist entkommen: %s." % D.TEAM[e[2]], Color("ff5a4a"))
+		"strike":
+			if e[1] == T: toast("Zwei Handlanger greifen euch an! Haltet 45 Sekunden durch.", Color("ff5a4a")); snd.ui("warn", 2)
+			elif e[2] == T: toast("Euer Spion hat einen Wagen gefunden: %s. Zwei Handlanger greifen an, kommt mit!" % D.TEAM[e[1]], Ui.GOLD); snd.ui("take", -2)
+		"guestdead": if e[1] == T: toast(("Spion ausgeschaltet! +%d $" if e[2] == "spion" else "Killer ausgeschaltet! +%d $") % e[4], Ui.MINT); snd.ui("take", 0)
+		"guilty": if e[1] == T: toast({"spion": "Gut erkannt, das war ein Spion!", "falsch": "Der hatte nur Falschgeld dabei!", "killer": "Glück gehabt, das war ein Killer!"}[e[2]], Ui.MINT)
+		"murder": if e[1] == T: toast("Das war ein harmloser Kunde! Eure Beliebtheit sinkt deutlich.", Color("ff5a4a")); snd.ui("lost", 0)
 		"police": toast("DIE POLIZEI KOMMT! Sie jagt alle.", Color("7aa8ff")); snd.ui("warn", 3)
 		"coolrob": toast("Kühllaster geknackt! Kübel liegen auf der Straße.", Color("9ae8ff"))
 		"open": if e[1] == me.id: open_panel(e[2], e[3])
@@ -290,11 +303,13 @@ func _markers(W: float, H: float, T: int) -> void:
 			var p: Vector3 = main.view.pup[c.id].global_position + Vector3(0, 2.45 if c.alive else 1.2, 0); var edge = not c.alive; if not front(p) or (c.alive and d > 90): if not edge: continue
 			var q := _edge(p, W, H) if edge else scr(p); txt(q, c.name if c.alive else "%s  %d m" % [c.name, int(d)], 17, Ui.MINT if c.alive else Color("ff7a7a"), 1)
 			if not c.alive: draw_circle(q + Vector2(0, -34), 15, Color("ff5a5a")); draw_rect(Rect2(q + Vector2(-3, -43), Vector2(6, 18)), CR); draw_rect(Rect2(q + Vector2(-9, -37), Vector2(18, 6)), CR)
-		elif c.alive and d < 32 and c.hp < 100 and c.hit_t < 5 and main.view.pup[c.id].visible and front(c.pos): var q := scr(main.view.pup[c.id].global_position + Vector3(0, 2.4, 0)); bar(Rect2(q.x - 34, q.y, 68, 11), c.hp / 100, Color("ff6a5a"))
+		elif c.alive and d < 32 and c.hp < (100 if c.guest == "" else 69) and c.hit_t < 5 and main.view.pup[c.id].visible and front(c.pos): var q := scr(main.view.pup[c.id].global_position + Vector3(0, 2.4, 0)); bar(Rect2(q.x - 34, q.y, 68, 11), c.hp / 100, Color("ff6a5a"))
 	var tr := s.truck_of(T)
 	if tr and me.veh != tr.id and me.roof != tr.id and me.alive:
 		var d := me.pos.distance_to(tr.pos)
 		if d > 14: var q := _edge(tr.pos + Vector3(0, 4.6, 0), W, H); _cone(q, D.FCOL[D.FAMS[T]], 1.0); txt(q + Vector2(0, 36), "%d m" % int(d), 16, CR, 1)
+	for c in s.chrs:
+		if c.guest.begins_with("spion") and c.mark == T and c.alive and me.alive: var q6 := _edge(main.view.pup[c.id].global_position + Vector3(0, 2.7, 0), W, H); txt(q6, "SPION!", 26, Color("ff5a4a"), 1, true); txt(q6 + Vector2(0, 24), "%d m" % int(me.pos.distance_to(c.pos)), 16, CR, 1)
 	for k in s.cust:
 		if k.st == 5 and s.vehs[k.veh].team == T and me.alive:
 			var c5 = main.view.cu.get(k.id); if c5: var q5 := _edge(c5.pos + Vector3(0, 2.6, 0), W, H); txt(q5, "DIEB!", 26, Color("ff5a4a"), 1, true); txt(q5 + Vector2(0, 24), "%d m" % int(me.pos.distance_to(c5.pos)), 16, CR, 1)
@@ -305,8 +320,19 @@ func _markers(W: float, H: float, T: int) -> void:
 		var q := scr(p); var z := clampf(9.0 / d, 0.6, 1.25)
 		if main.ego >= 0 and me.at_window(): z = 1.35; q = scr(p + Vector3(0, -1.0, 0)) + Vector2(240 if s.sellers(v) < 2 or v.to_local(k.p).z > 0.6 else -240, -60); q = q.clamp(Vector2(330, 316), Vector2(W - 200, H - 360))
 		var kk: float = clampf(1.0 - k.t / Sim.patience(k), 0, 1); var r := 40 * z; draw_colored_polygon(PackedVector2Array([q + Vector2(-10, r * 0.8), q + Vector2(10, r * 0.8), q + Vector2(0, r + 22 * z)]), INK); draw_circle(q, r + 5, INK); draw_circle(q, r, CR); draw_arc(q, r - 3, -PI / 2, -PI / 2 + TAU * kk, 40, Ui.MINT if kk > 0.5 else Ui.GOLD if kk > 0.25 else Color("ff5a4a"), 6)
-		_order(q, k.want, z); txt(q + Vector2(0, -r - 12), "%s, %s%s" % [D.FLAV[k.want[0]], "Becher" if k.want[1] else "Waffel", ", Streusel" if k.want[2] else ""], int(20 * minf(z, 1.0)), CR, 1)
+		if k.odd == "oma2": txt(q + Vector2(0, 8), "$ $ $", int(22 * z), INK, 1); txt(q + Vector2(0, -r - 12), "zählt Kleingeld", int(20 * minf(z, 1.0)), CR, 1); continue
+		if k.odd == "suff":
+			# lallt: Buchstaben durcheinander, kein Bild
+			var wk := sin(Time.get_ticks_msec() / 260.0); txt(q + Vector2(wk * 6, 12), "hicks", int(22 * z), INK, 1); txt(q + Vector2(wk * 9, -r - 12), "%s, %s%s" % [_lall(D.FLAV[k.want[0]], k.id), _lall("Becher" if k.want[1] else "Waffel", k.id + 1), ", " + _lall("Streusel", k.id + 2) if k.want[2] else ""], int(20 * minf(z, 1.0)), CR, 1)
+		else: _order(q, k.want, z); txt(q + Vector2(0, -r - 12), "%s, %s%s" % [D.FLAV[k.want[0]], "Becher" if k.want[1] else "Waffel", ", Streusel" if k.want[2] else ""], int(20 * minf(z, 1.0)), CR, 1)
 		var od: Dictionary = D.ODDS.get(k.odd, {}); if od.has("vis"): txt(q + Vector2(0, -r - 38), od.name, int(24 * minf(z, 1.0)), Ui.GOLD, 1, true)
+# Buchstaben fest durcheinanderwürfeln, der erste bleibt meistens nicht stehen
+static func _lall(w: String, sd: int) -> String:
+	var a := Array(w.to_lower().split("")); var r := RandomNumberGenerator.new(); r.seed = sd * 7919; var o := w.to_lower()
+	for n in 6:
+		for i in range(a.size() - 1, 0, -1): var j := r.randi_range(maxi(0, i - 3), i); var x = a[i]; a[i] = a[j]; a[j] = x
+		o = "".join(a); if o != w.to_lower(): break
+	return o
 func _edge(p: Vector3, W: float, H: float) -> Vector2:
 	var q := scr(p); if not front(p): q = Vector2(W, H) - q; q.y = H if absf(q.x - W / 2) < W * 0.45 else q.y
 	return q.clamp(Vector2(270, 150), Vector2(W - 270, H - 210))

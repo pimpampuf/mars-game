@@ -13,6 +13,7 @@ var owner: Array = []
 var pop: Array = []            # pop[viertel][team]
 var attack: Array = []         # wann zuletzt ein Fremder dort verkauft hat [zeit, team]
 var stops: Array = []          # [{p, until}] leere Plätze
+var gaeste: Gaeste = null
 var cust: Array = []           # Kunden
 var ground: Array = []         # Sachen am Boden [{id, k, n, pos}]
 var shots: Array = []          # fliegende Kugeln
@@ -62,7 +63,7 @@ func start(seed_: int, players: Array, skill_: int, fill_ := true) -> void:
 	for i in city.loot.size(): loot.append(_roll_loot(city.loot[i].rich) if rng.randf() < 0.55 else "")
 	for i in city.shops.size(): dealer.append([])
 	_restock()
-	bots = Bots.new(); bots.s = self
+	bots = Bots.new(); bots.s = self; gaeste = Gaeste.new(); gaeste.s = self
 func add_chr(t: int, i: int) -> Chr: var c := Chr.new(); c.id = chrs.size(); c.team = t; c.slot = i; c.name = D.NAMES[t][i]; chrs.append(c); return c
 func _veh(k: String, t: int, p: Vector3, y: float) -> Veh:
 	var v := Veh.new(); v.setup(k); v.id = vehs.size(); v.team = t; v.pos = p; v.yaw = y; v.home = p; v.home_yaw = y; vehs.append(v); return v
@@ -86,7 +87,7 @@ func is_safe(c: Chr) -> bool: return time < D.SAFE and c.team < D.N and D.DSTART
 # ================================================================ Takt
 func tick(dt: float) -> void:
 	time += dt
-	if host: bots.tick(dt)
+	if host: bots.tick(dt); gaeste.tick(dt)
 	for c in chrs:
 		if owns_chr(c): c.step(dt, self)
 		elif host: c.cool = maxf(0, c.cool - dt); c.melee_t = maxf(0, c.melee_t - dt)   # Mitspieler laufen bei sich, ihre Abklingzeit zählt trotzdem hier
@@ -319,16 +320,20 @@ func fire(c: Chr, dir: Vector3, spreadk := 1.0) -> void:
 	var w: Dictionary = D.WEAPONS[c.weapon]; c.cool = w.rate; c.mag -= 1
 	var o := muzzle(c)
 	if w.has("speed"): var dd := (dir + Vector3(0, 0.05, 0)).normalized(); _shot("ball", o, dd * w.speed + (vehs[c.veh].vel3() * 0.6 if c.veh >= 0 else Vector3.ZERO), c); ev(["shot", c.id, c.weapon, [o + dd]]); return
-	var ends: Array = []; var hits := {}
+	var ends: Array = []; var hits := {}; var ck := {}
 	var sp: float = deg_to_rad(w.spread) * spreadk * (0.55 if c.aim else 1.0) * (0.7 if c.duck else 1.0) * (1.6 if not c.grounded else 1.0)
 	for i in w.get("pellets", 1):
 		var dd := (dir + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * sp * 0.6).normalized(); var h := trace(o - c.aimdir() * 0.6, dd, w.range, c)
+		if c.peer != 0:
+			var kc := _ray_cust(o, dd, h.d - (0.6 if h.d > 0.6 else 0.0))
+			if not kc.is_empty(): ends.append(o + dd * kc.d); ck[kc.k.id] = ck.get(kc.k.id, 0.0) + w.dmg; continue
 		ends.append(h.p)
 		var fall := clampf(1.0 - (h.d - w.fall) / maxf(1.0, w.range - w.fall) * 0.6, 0.4, 1.0) if h.d > w.fall else 1.0
 		if h.has("c"): var kk := [h.c, h.get("head", false)]; hits[kk] = hits.get(kk, 0.0) + w.dmg * fall * (w.get("head", 1.35) if kk[1] else 1.0)
 		elif h.has("v"): hurt_veh(vehs[h.v], w.dmg * w.truck, c, h.l)
 	ev(["shot", c.id, c.weapon, ends])
 	for kk in hits: hurt(chrs[kk[0]], hits[kk], c, c.weapon, kk[1])
+	for i in ck: hurt_cust(i, ck[i], c)
 	scare(o, 14.0, c.team)
 func _shot(k: String, p: Vector3, v: Vector3, c: Chr, fuse := 4.0) -> void:
 	if box_of(c) >= 0:
@@ -366,14 +371,14 @@ func trace(o: Vector3, d: Vector3, maxd: float, by: Chr) -> Dictionary:
 		if cb >= 0:
 			if not into.has(cb): continue
 		elif c.veh >= 0 and (c.seat != 2 or vehs[c.veh].kind != "truck") and vehs[c.veh].kind != "moped": continue
-		if c.team == by.team: continue
+		if D.mates(c.team, by.team): continue
 		var rel: Vector3 = c.pos + Vector3(0, 0.95, 0) - o; var along := rel.dot(d)
 		if along < 0 or along > best + 0.5: continue
 		var q: Vector3 = o + d * along - c.pos; var hd := Vector2(q.x, q.z).length()
 		if c.duck: q.y *= 1.42; if hd < 0.5 and q.y > 1.5: hd *= 0.9
 		if q.y > 1.5 and q.y < 2.12 and hd < 0.36: best = along; r = {"c": c.id, "head": true}
 		elif q.y > 0 and q.y <= 1.5 and hd < 0.5: best = along; r = {"c": c.id}
-	if r.has("c") and chrs[r.c].team == by.team: r = {}
+	if r.has("c") and D.mates(chrs[r.c].team, by.team): r = {}
 	r.d = best; r.p = o + d * best; return r
 # In welchem Eiswagen steckt die Figur drin? (-1 = draußen oder auf dem Dach)
 func box_of(c: Chr) -> int:
@@ -397,10 +402,11 @@ func melee(c: Chr) -> void:
 	if not c.act.is_empty(): return
 	c.melee_t = D.MELEE.rate; ev(["melee", c.id]); var f := D.fwd(c.yaw)
 	for o in chrs:
-		if o.team == c.team or not o.alive or box_of(o) != box_of(c) or (o.veh >= 0 and box_of(o) < 0 and not (o.seat == 2 and vehs[o.veh].kind == "truck")): continue
+		if D.mates(o.team, c.team) or not o.alive or box_of(o) != box_of(c) or (o.veh >= 0 and box_of(o) < 0 and not (o.seat == 2 and vehs[o.veh].kind == "truck")): continue
 		var d: Vector3 = o.pos - c.pos; var dy := absf(d.y); d.y = 0
 		if d.length() < D.MELEE.reach and dy < 1.6 and d.normalized().dot(f) > 0.25:
 			hurt(o, D.MELEE.dmg, c, "scoop"); knock(o, f * D.MELEE.push + Vector3(0, 4.5, 0)); return
+	if c.peer != 0: for k in cust: if k.st != 6 and k.p.distance_to(c.pos) < D.MELEE.reach and (k.p - c.pos).normalized().dot(f) > 0.4: hurt_cust(k.id, D.MELEE.dmg, c); return
 	for v in vehs:
 		if v.dead or v.id == c.roof: continue
 		var l: Vector3 = v.to_local(c.pos + f * 1.2)
@@ -423,7 +429,7 @@ func bomb(c: Chr, dir: Vector3) -> void:
 
 func hurt(c: Chr, dmg: float, by: Chr, how: String, head := false) -> void:
 	if not c.alive or winner >= 0: return
-	if by and (by.team == c.team): return
+	if by and D.mates(by.team, c.team): return
 	if is_safe(c):
 		if by: ev(["safe", by.id])
 		return
@@ -437,7 +443,8 @@ func hurt(c: Chr, dmg: float, by: Chr, how: String, head := false) -> void:
 func die(c: Chr, by: Chr, how: String) -> void:
 	if c.veh >= 0: leave(c)
 	c.alive = false; c.hp = 0; c.deaths += 1; c.act = {}; stats.kills += 1
-	if by: by.kills += 1; money[by.team] += 25
+	if by: by.kills += 1; if by.team <= D.POL: money[by.team] += 25
+	if c.guest != "": gaeste.tot(c)
 	var at := c.pos
 	if c.inside():
 		# im Wagen: bleibt dort liegen
@@ -447,7 +454,7 @@ func die(c: Chr, by: Chr, how: String) -> void:
 		var v: Veh = vehs[c.roof]; c.roof = -1; var p := v.to_world(Vector3((v.hw + 0.9) * (1.0 if c.lp.x >= 0 else -1.0), 0, clampf(c.lp.z, -v.hl, v.hl))); p.y = 0; c.pos = free_spot(p, 0.4, c)
 	if c.in_veh < 0: c.pos.y = city.floor_y(c.pos); at = c.pos
 	c.vel = Vector3.ZERO
-	if c.weapon != "pistol": drop(c.weapon, at, c.mag + c.res[c.weapon])
+	if c.guest == "" and c.weapon != "pistol": drop(c.weapon, at, c.mag + c.res[c.weapon])
 	for q in c.pockets(): drop(q[0], at, q[1])
 	if c.bombs > 0: drop("bomb", at, c.bombs)
 	_drop_carry(c); c.items = []; c.bombs = 0; c.weapon = "pistol"; c.mag = 10; c.reload_t = 0; c.res = {"shotgun": 0, "smg": 0, "rifle": 0, "launcher": 0}
@@ -467,7 +474,7 @@ func _drop_carry(c: Chr) -> void:
 # ================================================================ Fahrzeuge
 func hurt_veh(v: Veh, dmg: float, by: Chr, l := Vector3.ZERO) -> void:
 	if v.dead or winner >= 0: return
-	if by and v.team == by.team: return
+	if by and D.mates(v.team, by.team): return
 	if time < D.SAFE and v.team >= 0 and v.team < D.N and D.DSTART[City.dist_at(v.pos)] == v.team:
 		if by: ev(["safe", by.id])
 		return
@@ -672,12 +679,12 @@ func _spawn_cust(v: Veh) -> void:
 	if v.sig != "": have.append(v.sig)
 	if not have.has(f) and rng.randf() < 0.75 and have.size(): f = have[rng.randi() % have.size()]
 	# höchstens ein verrückter Kunde je Halt
-	var odd := ""; if rng.randf() < D.ODD and not v.sell.get("odd", false): odd = ["promi", "fress", "eilig", "wankel", "spion", "dieb", "kontrolle"][rng.randi() % 7]; v.sell.odd = true
+	var odd := ""; if rng.randf() < D.ODD and not v.sell.get("odd", false): odd = _pick_odd(v); v.sell.odd = true
 	if odd == "eilig" and have.size() and not have.has(f): f = have[rng.randi() % have.size()]
-	cust.append({"id": nid(), "p": city.push(p, 0.4, 0, 1.5), "st": 0, "want": [f, rng.randi() % 2, v.spr > 0 if odd == "eilig" else rng.randf() < 0.3], "look": rng.randi(), "t": 0.0, "veh": v.id, "y": 0.0, "q": -1, "odd": odd, "more": D.ODDS[odd].get("more", 1) - 1 if odd != "" else 0})
+	cust.append({"id": nid(), "p": city.push(p, 0.4, 0, 1.5), "st": 0, "want": [f, rng.randi() % 2, v.spr > 0 if odd == "eilig" else rng.randf() < 0.3], "look": rng.randi(), "t": 0.0, "veh": v.id, "y": 0.0, "q": -1, "odd": odd, "more": D.ODDS.get(odd, {}).get("more", 1) - 1})
 # Wie viele gerade am Fenster stehen, mindestens einer
 func sellers(v: Veh) -> int: return 2 if v.seats.size() > 3 and v.seats[1] >= 0 and v.seats[3] >= 0 else 1
-static func patience(k: Dictionary) -> float: return D.ODDS[k.odd].get("wait", D.PATIENCE) if k.get("odd", "") != "" else D.PATIENCE
+static func patience(k: Dictionary) -> float: return D.ODDS.get(k.get("odd", ""), {}).get("wait", D.PATIENCE)
 func queue_pos(v: Veh, i: int) -> Vector3: return v.to_world(Vector3(2.5 + i * 0.15, 0, 0.6 + i * 1.25))
 # Plätze der Schlange vor dem Fenster. Steht dort eine Laterne oder ein Auto, rückt der Platz daneben
 var _queues := {}
@@ -739,6 +746,10 @@ func _customers(dt: float) -> void:
 		if k.st == 1 and k.q >= 0 and k.q < sellers(vehs[k.veh]) and not idx[k.veh].has(k.q): idx[k.veh][k.q] = k.id
 	for k in cust.duplicate():
 		k.t += dt; var sp := 3.2; var goal: Vector3 = k.p
+		if k.st == 6:
+			if k.t > 7.0: cust.erase(k)
+			continue
+		if k.odd.begins_with("team") and _alarm(k, dt): gaeste.flieht(k); continue
 		if k.st < 2:
 			var v: Veh = vehs[k.veh]
 			if v.dead or v.sell.is_empty(): k.st = 3; k.t = 0.0; continue
@@ -754,11 +765,12 @@ func _customers(dt: float) -> void:
 				if l.size(): k.want = [l[rng.randi() % l.size()], k.want[1], k.want[2]]; ev(["change", k.id])
 			if k.st == 1 and k.t > patience(k):
 				k.st = 4; k.t = 0.0; ev(["impatient", k.id])
-				if k.odd == "kontrolle": _inspect(k, v, false)
+				if k.odd in ["kontrolle", "influ"]: _inspect(k, v, false)
 				continue
+			if k.st == 1 and k.odd == "oma2" and k.t > D.ODDS.oma.count: _oma(k, v); continue
 			k.q = i; goal = _queue(v, i); var reach := k.p.distance_to(goal) as float
 			if reach < 0.35 or (reach < 1.1 and k.get("slow", 0.0) > 0.7):
-				if k.st == 0 and i < n: k.st = 1; k.t = 0.0; ev(["order", k.id])
+				if k.st == 0 and i < n: k.st = 1; k.t = 0.0; k.war = true; ev(["order", k.id])
 				k.y = lerp_angle(k.y, v.yaw + PI / 2, 1 - exp(-10 * dt)); k.wait = 0.0; _cust_push(k, k.p)
 				if reach < 0.35: continue
 			elif k.st == 1 and i >= n: k.st = 0
@@ -769,8 +781,12 @@ func _customers(dt: float) -> void:
 			sp = 2.4 if k.st == 2 else 2.9 if k.st == 4 else D.ODDS.dieb.speed if k.st == 5 else 5.5
 			if k.odd == "spion" and k.st != 3 and k.t > D.ODDS.spion.after and not k.has("told"): k.told = true; _betray(vehs[k.veh])
 			if k.st == 5 and _catch(k): continue
+			if k.odd == "falsch" and k.st == 2 and k.t > D.ODDS.falsch.after and k.has("fake"): var ft: int = vehs[k.veh].team; if ft >= 0 and ft < D.N: var n := mini(k.fake, money[ft]); money[ft] -= n; ev(["fake", ft, n]); k.erase("fake")
+			if k.odd == "killer" and k.st == 2 and k.t > 1.3: gaeste.spawn("killer", D.KILLER, k.p, k.y, vehs[k.veh].team, "killer|%d" % k.look, 90.0); cust.erase(k); ev(["killer", vehs[k.veh].team]); continue
 			if k.t < (1.0 if k.st == 2 else 0.8 if k.st == 4 else 0.0): k.y = lerp_angle(k.y, vehs[k.veh].yaw + PI / 2, 1 - exp(-10 * dt)); _cust_push(k, k.p); continue   # kurz stehen: nehmen und kosten, oder schimpfen
-			if k.t > (D.ODDS.dieb.dur if k.st == 5 else 8.0):
+			if k.t > (D.ODDS.dieb.dur if k.st == 5 else D.SPY.leave if k.odd.begins_with("team") else 8.0):
+				# Der Spion eines Teams ist unerkannt weg. War er noch gar nicht am Fenster, weiß er auch nichts
+				if k.odd.begins_with("team") and k.has("war"): var m: int = vehs[k.veh].team; ev(["spyaway", m, int(k.odd.substr(4))]); gaeste.angriff(int(k.odd.substr(4)), m)
 				if k.st == 5: ev(["escaped", vehs[k.veh].team])
 				cust.erase(k); continue
 			if k.st == 5 and k.has("away") and k.p.distance_to(k.away) < 2.0: k.erase("away")
@@ -783,19 +799,14 @@ func _customers(dt: float) -> void:
 			goal = k.away
 		_cust_walk(k, goal, sp, dt)
 func front_cust(v: Veh) -> Dictionary:
-	for k in cust: if k.veh == v.id and k.st == 1: return k
+	for k in cust: if k.veh == v.id and k.st == 1 and k.odd != "oma2": return k
 	return {}
-func at_front(v: Veh) -> Array: return cust.filter(func(k): return k.veh == v.id and k.st == 1)
+func at_front(v: Veh) -> Array: return cust.filter(func(k): return k.veh == v.id and k.st == 1 and k.odd != "oma2")
 # Spion: Das nächste Gegnerteam sieht den Wagen eine Weile auf der Karte
 var tips := {}                 # Team -> {v, until}
 func _betray(v: Veh) -> void:
-	var best := -1; var bd := 1e9
-	for o in vehs:
-		if o.kind != "truck" or o.dead or o.team < 0 or o.team >= D.N or o.team == v.team or out[o.team]: continue
-		var l: float = o.pos.distance_to(v.pos)
-		if l < bd: bd = l; best = o.team
-	if best < 0 or v.dead or v.team < 0: return
-	tips[best] = {"v": v.id, "until": time + D.ODDS.spion.dur}; ev(["spy", v.team, best, v.id])
+	var o := _nearest(v); if o == null or v.dead or v.team < 0: return
+	var best := o.team; tips[best] = {"v": v.id, "until": time + D.ODDS.spion.dur}; ev(["spy", v.team, best, v.id])
 # Dieb: Wer vom bestohlenen Team nah genug herankommt, hat ihn
 func _catch(k: Dictionary) -> bool:
 	if k.t < 1.5: return false      # kleiner Vorsprung
@@ -805,8 +816,61 @@ func _catch(k: Dictionary) -> bool:
 		k.st = 4; k.t = 0.0; money[tm] += D.ODDS.dieb.reward; popular(City.dist_at(k.p), tm, D.POP_OK); ev(["caught", c.id, k.id, D.ODDS.dieb.reward]); return true
 	return false
 func _inspect(k: Dictionary, v: Veh, good: bool) -> void:
-	ev(["inspect", v.team, k.id, good])
-	if not good: popular(City.dist_at(v.pos), v.team, D.ODDS.kontrolle.bad)
+	ev(["inspect", v.team, k.id, good, k.odd])
+	if not good: popular(City.dist_at(v.pos), v.team, D.ODDS[k.odd].bad)
+func _pick_odd(v: Veh) -> String:
+	var leute: bool = time > D.SAFE and chrs.any(func(c): return c.team == v.team and c.peer != 0); var fams := range(D.N).filter(func(t): return t != v.team and not out[t])
+	var l := D.ODD_PICK.filter(func(o): return (leute and fams.size()) or not D.ODDS[o].get("leute", false)); var sum := 0.0
+	for o in l: sum += D.ODDS[o].get("w", 1.0)
+	var x := rng.randf() * sum
+	for o in l:
+		x -= D.ODDS[o].get("w", 1.0)
+		if x <= 0: return "team%d" % fams[rng.randi() % fams.size()] if o == "team" else o
+	return "promi"
+# Oma hat fertig gezählt: Sie zahlt und erzählt, wen sie gesehen hat
+func _oma(k: Dictionary, v: Veh) -> void:
+	money[v.team] += k.pay[0]; popular(City.dist_at(v.pos), v.team, k.pay[2]); k.st = 2; k.t = 0.9; ev(["omapay", v.team, k.id, k.pay[0], k.pay[1]]); var o := _nearest(v)
+	if o: tips[v.team] = {"v": o.id, "until": time + 20.0, "m": true}; ev(["oma", v.team, o.team, City.dist_at(o.pos)])
+func _nearest(v: Veh) -> Veh:
+	var best: Veh = null; var bd := 1e9
+	for o in vehs:
+		if o.kind != "truck" or o.dead or o.team < 0 or o.team >= D.N or o.team == v.team or out[o.team]: continue
+		var l: float = o.pos.distance_to(v.pos)
+		if l < bd: bd = l; best = o
+	return best
+# Merkt der Spion, dass jemand auf ihn zielt?
+func _alarm(k: Dictionary, dt: float) -> bool:
+	var tm: int = vehs[k.veh].team; var hit := false; var m: Vector3 = k.p + Vector3(0, 1.1, 0)
+	if k.get("sus", 0.0) < 5.0:
+		for c in chrs:
+			if c.peer == 0 or c.team != tm or not c.alive or not (c.aim or c.fire) or not c.carry.is_empty() or (c.veh >= 0 and c.seat != 2) or c.inside(): continue
+			var d: Vector3 = m - c.eye(); var l := d.length()
+			if l < 45 and c.aimdir().angle_to(d) < atan(0.7 / maxf(l, 0.5)) + 0.05 and city.sees(c.eye(), m): hit = true; break
+	k.sus = k.get("sus", 0.0) + dt if hit or k.get("sus", 0.0) >= 5.0 else maxf(0.0, k.get("sus", 0.0) - dt)
+	return k.sus > 0.3
+func _ray_cust(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
+	var r := {}
+	for k in cust:
+		if k.st == 6: continue
+		var along: float = (k.p + Vector3(0, 0.95, 0) - o).dot(d); if along < 0 or along > maxd: continue
+		var q: Vector3 = o + d * along - k.p
+		if q.y > 0 and q.y < 2.1 and Vector2(q.x, q.z).length() < (0.75 if k.odd == "fress" else 0.48): maxd = along; r = {"k": k, "d": along}
+	return r
+# Kunden kann man verletzen. Trifft es einen harmlosen, kostet das Beliebtheit
+func hurt_cust(id: int, dmg: float, by: Chr) -> void:
+	for k in cust:
+		if k.id != id or k.st == 6: continue
+		k.hp = k.get("hp", D.CUST_HP) - dmg; ev(["chit", k.id, by.id, dmg]); var tm: int = by.team
+		if k.hp > 0:
+			if k.odd.begins_with("team"): k.sus = 9.0
+			elif k.st < 5: k.st = 3; k.t = 0.0
+			return
+		var war: int = k.st; k.st = 6; k.t = 0.0; ev(["cdie", k.id, by.id]); var d := City.dist_at(k.p)
+		if k.odd == "dieb" and war == 5: money[tm] += D.ODDS.dieb.reward; popular(d, tm, D.POP_OK); ev(["caught", by.id, k.id, D.ODDS.dieb.reward])
+		elif k.odd.begins_with("team"): money[tm] += D.SPY.reward; popular(d, tm, D.POP_OK); ev(["guestdead", tm, "spion", int(k.odd.substr(4)), D.SPY.reward])
+		elif k.odd in ["spion", "falsch", "killer"]: ev(["guilty", tm, k.odd])
+		else: popular(d, tm, D.POP_KILL); ev(["murder", tm]); scare(k.p, 14.0, -1)
+		return
 # Kunden wegschicken: kein Geld, etwas weniger beliebt, zählt als bedient. Der Nächste kommt erst im normalen Abstand
 func send_away(c: Chr, kid := -1) -> void:
 	if not c.at_window() or vehs[c.veh].kind != "truck" or c.cool > 0: return
@@ -842,7 +906,11 @@ func serve(c: Chr, f: String, cupp: int, spr: bool, kid := -1) -> void:
 		var pay := roundi((D.PRICE_ICE + (8 if spr and k.want[2] else 0) + (4 if f in D.FAMS else 0)) * o.get("pay", 1.0)) + tip; money[tm] += pay
 		var p := D.POP_SPR if spr and k.want[2] else (0.0 if k.want[2] else D.POP_OK)
 		if owner[d] >= 0 and owner[d] != tm and f == D.FAMS[owner[d]]: p *= 2.0
-		if k.odd == "kontrolle": p *= D.ODDS.kontrolle.good; _inspect(k, v, true)
+		if k.odd in ["kontrolle", "influ"]: p *= o.good; _inspect(k, v, true)
+		if k.odd == "oma":
+			# zählt erst ewig ihr Kleingeld
+			money[tm] -= pay; k.odd = "oma2"; k.t = 0.0; k.pay = [pay, tip, p]; c.served += 1; stats.served += 1; ev(["serve", c.id, k.id, f, cupp, spr, 0, true, 0, false]); return
+		if k.odd == "falsch": k.fake = pay
 		if k.more > 0:
 			# Vielfraß: schlingt es runter und bestellt gleich noch eins
 			k.more -= 1; k.t = -1.2; var l: Array = v.tubs.map(func(t): return t.f); if v.sig != "": l.append(v.sig)
@@ -851,7 +919,7 @@ func serve(c: Chr, f: String, cupp: int, spr: bool, kid := -1) -> void:
 		k.st = 2; k.t = 0.0; c.served += 1; stats.served += 1; ev(["serve", c.id, k.id, f, cupp, spr, pay, true, tip, false]); popular(d, tm, p)
 	else:
 		money[tm] += 2; k.st = 4; k.t = 0.0; ev(["serve", c.id, k.id, f, cupp, spr, 2, false, 0, false])
-		if k.odd == "kontrolle": _inspect(k, v, false)
+		if k.odd in ["kontrolle", "influ"]: _inspect(k, v, false)
 		else: popular(d, tm, D.POP_BAD)
 func popular(d: int, t: int, p: float) -> void:
 	var o: int = owner[d]
@@ -868,6 +936,7 @@ func popular(d: int, t: int, p: float) -> void:
 func scare(p: Vector3, r: float, by_team: int) -> void:
 	for k in cust:
 		if k.st < 2 and k.p.distance_to(p) < r and vehs[k.veh].team != by_team: k.st = 3; k.t = 0.0
+		if k.st < 5 and k.odd.begins_with("team") and k.p.distance_to(p) < r and vehs[k.veh].team == by_team: k.sus = 9.0
 
 # ================================================================ Geschosse
 func _shots(dt: float) -> void:
@@ -900,11 +969,12 @@ func _explode(p: Vector3, r: float, dmg: float, tdmg: float, by: Chr, skip := -1
 		if not c.alive or (box_of(c) >= 0 and not vehs[box_of(c)].in_box(vehs[box_of(c)].to_local(p))): continue
 		var d: float = (c.pos + Vector3(0, 0.9, 0)).distance_to(p)
 		if d < r + 0.4 and city.sees(p + Vector3(0, 0.3, 0), c.pos + Vector3(0, 1, 0)):
-			if by and c.team == by.team: continue
+			if by and D.mates(c.team, by.team): continue
 			hurt(c, dmg * clampf(1.25 - d / r * 0.8, 0.3, 1.0), by, "boom")
 			if r > 2: knock(c, (c.pos - p).normalized() * 6 + Vector3(0, 5, 0))
 	if tdmg > 0:
 		for v in vehs: if v.id != skip and not v.dead and v.pos.distance_to(p) < r + 2.5: hurt_veh(v, tdmg * clampf(1.4 - v.pos.distance_to(p) / (r + 2.5), 0.3, 1), by)
+	if by and by.peer != 0: for k in cust.duplicate(): if k.st != 6 and k.p.distance_to(p) < r and city.sees(p + Vector3(0, 0.3, 0), k.p + Vector3(0, 1, 0)): hurt_cust(k.id, dmg, by)
 	if by: scare(p, r + 8, by.team)
 
 # ================================================================ Benutzen
@@ -944,7 +1014,7 @@ func options(c: Chr) -> Array:
 	if held == "":
 		# eigene Leute zuerst
 		for q in chrs.filter(func(x): return x.team == c.team) + chrs.filter(func(x): return x.team != c.team):
-			if q.alive or q.held_by >= 0 or q.team == D.POL: continue
+			if q.alive or q.held_by >= 0 or q.team >= D.POL: continue
 			var near: bool = q.pos.distance_to(c.pos) < 2.4 or (q.in_veh >= 0 and near_veh(c) == vehs[q.in_veh])
 			if not near: continue
 			if q.team == c.team: o.append({"k": "revive", "a": q.id, "label": "%s wiederbeleben" % q.name, "d": D.REVIVE_DEFI if c.items.has("defi") else D.REVIVE})

@@ -41,7 +41,22 @@ const ODDS := {
 	"wankel": {"change": 3.0}, "wankel2": {},
 	"spion": {"after": 3.0, "dur": 45.0},              # verrät dem nächsten Gegnerteam so lange den Wagen
 	"dieb": {"speed": 6.6, "dur": 18.0, "reward": 30}, # Sprinten schafft 9 m/s
-	"kontrolle": {"good": 1.5, "bad": -25.0}}          # Beliebtheit: Faktor, wenn alles stimmt, und Strafe
+	"kontrolle": {"good": 1.5, "bad": -25.0},          # Beliebtheit: Faktor, wenn alles stimmt, und Strafe
+	"oma": {"name": "Oma", "vis": true, "wait": 45.0, "count": 6.0}, "oma2": {"wait": 1e9, "vis": true, "name": "Oma"},
+	"influ": {"name": "Influencer", "vis": true, "good": 2.5, "bad": -20.0},
+	"suff": {"name": "Betrunken", "vis": true, "tip": 2.0},
+	"falsch": {"after": 4.0},                          # so lange nach dem Bezahlen fällt das Falschgeld auf
+	"killer": {"w": 0.25, "leute": true}, "team": {"w": 1.6, "leute": true}}
+# w: wie oft im Vergleich zu den anderen (1). leute: nur bei Wagen mit echten Spielern und erst nach der Schonzeit
+const ODD_PICK := ["promi", "fress", "eilig", "wankel", "spion", "dieb", "kontrolle", "oma", "influ", "suff", "falsch", "killer", "team"]
+const GAST := 20            # Teamnummer der Gäste: GAST + Familie
+const KILLER := 99
+const CUST_HP := 40.0
+const POP_KILL := -20.0     # einen harmlosen Kunden getötet
+const SPY := {"hp": 70.0, "leave": 12.0, "away": 65.0, "max": 60.0, "stay": 45.0, "reward": 40}   # leave: so lange läuft er mit dem Eis noch in Sichtweite, away: ab hier ist er entkommen
+const KILLTIME := 25.0
+static func mates(a: int, b: int) -> bool: return a == b or (absi(a - b) == GAST and a != KILLER and b != KILLER)
+static func col(t: int) -> Color: return COL[t - GAST] if t >= GAST and t < GAST + N else COL[t] if t >= 0 and t <= POL else Color("2a2030")
 const POP_FLOOR := 50.0
 const SIG_BACK := 120.0
 const REGEN_WAIT := 20.0

@@ -205,6 +205,41 @@ def odd_head(kind):
             ball(h,.09,mat('#6a1a22',.6),(0,-.27,-.13),(1.4,.5,.75)); ball(h,.06,mat('#ff6a7a',.35),(.03,-.325,-.17),(1,.7,1.1)); ball(h,.045,mat('#ff9ac8',.4),(-.16,-.29,-.12),(1.2,.4,1)); ball(h,.03,mat('#7a4326',.4),(.17,-.29,-.17),(1.2,.4,1))
             ball(h,.31,hr,(0,.05,.1),(1,.95,.86)); sweep(h,[(0,-.08,.34),(.03,-.2,.43),(.1,-.26,.36)],[.05,.05,.005],hr,seg=10)
     return b
+def odd2_torso(kind):
+    def b(r):
+        g=grp(r,(0,0,-HZ)); t=kit.tint(0); p=kit.tint(1)
+        if kind=='o':   # Kleid, Strickjacke, Schal, Perlenkette
+            lathe(g,[(0,.08),(.44,.08),(.42,.25),(.35,.55),(.33,.7),(.32,.9),(.26,1.05),(.14,1.15),(0,1.17)],mat('#8a5aa8',.8),sm=3,ang=80); [ball(g,.03,mat('#f4e6ff',.6),(cos(a)*.415,sin(a)*.415,.22+.13*(i%2)),(1,1,1)) for i in range(14) for a in(2*pi*i/14,)]
+            lathe(g,[(.36,.5),(.39,.62),(.37,.85),(.29,1.03),(.2,1.12)],mat('#d8c2a0',.95),sm=3,ang=80); torus(g,.23,.085,mat('#c85a6a',.95),(0,-.01,1.08)); [ball(g,.032,mat('#fffaf0',.15),(cos(a)*.24,sin(a)*.3-.02,.98-.1*math.sin(a-pi)),(1,1,1)) for i in range(9) for a in(pi+.4+i*(pi-.8)/8,)]
+        elif kind=='i': # bauchfreies Neon-Oberteil, weite Hose
+            lathe(g,[(0,.22),(.24,.23),(.35,.32),(.36,.5),(.32,.56),(0,.56)],mat('#3a3f8a',.6),sm=2,ang=80); lathe(g,[(0,.54),(.31,.55),(.3,.68),(0,.7)],kit.tint(2,.5),sm=2,ang=80); lathe(g,[(0,.66),(.35,.67),(.35,.86),(.29,1.02),(.2,1.13),(.12,1.17),(0,1.17)],stripes('#2affc8','#ff4ad0',5,.4),sm=3,ang=80); torus(g,.355,.03,mat('#fff04a',.3),(0,0,.68)); torus(g,.335,.035,mat('#ffcb3a',.2,.9),(0,0,.545))
+        else:           # Unterhemd voller Flecken, Hosenträger
+            lathe(g,[(0,.24),(.22,.25),(.34,.33),(.4,.5),(.4,.55),(0,.55)],mat('#6a5a44',.9),sm=2,ang=80); lathe(g,[(0,.48),(.41,.5),(.44,.64),(.37,.86),(.29,1.02),(.2,1.13),(.12,1.17),(0,1.17)],mat('#e8e2d0',.9),sm=3,ang=80)
+            for x,z,q in((.1,.75,.06),(-.14,.62,.05),(.03,.9,.035)): ball(g,q,mat('#b08a3a',.8),(x,-(.42 if z<.7 else .39 if z<.8 else .33),z),(1,.3,1))
+            for sx in(-1,1): sweep(g,[(sx*.17,-.37,.52),(sx*.18,-.41,.66),(sx*.17,-.35,.88),(sx*.13,-.2,1.08),(sx*.12,.1,1.1)],.028,mat('#a83a2a',.6),flat=.5,seg=8)
+    return b
+def odd2_head(kind):
+    def b(r):
+        h=grp(r,(0,0,.2)); sk=kit.tint(2,.5); hr=kit.tint(3); ball(h,.3,sk,(0,0,.02),(1,.94,1)); ball(h,.22,sk,(0,-.05,-.13),(1.12,1,.72))
+        for sx in(-1,1): ball(h,.07,sk,(sx*.3,.02,0),(.5,.8,1.1))
+        if kind=='o':
+            gr=mat('#e4e6ee',.8); ball(h,.06,sk,(0,-.32,0)); ball(h,.325,gr,(0,.06,.09),(1.02,.95,.95)); ball(h,.17,gr,(0,.16,.4)); [ball(h,.085,gr,(cos(a)*.27,sin(a)*.2-.04,.24),(1,1,1)) for i in range(7) for a in(pi+.1+i*(pi-.2)/6,)]
+            for sx in(-1,1): ball(h,.07,mat(S,.12,0,0,0,1),(sx*.11,-.25,.07),(1,.55,1)); ball(h,.045,mat(INK,.05,0,0,0,1),(sx*.105,-.285,.06),(1,.5,1)); torus(h,.105,.016,mat('#c84a8a',.2),(sx*.115,-.31,.07),(pi/2,0,0)); ball(h,.05,mat('#ff9a9a',.7),(sx*.2,-.23,-.08),(1,.4,.8)); box(h,(.12,.04,.022),gr,(sx*.11,-.28,.2),(0,sx*.2,0),bev=.008)
+            box(h,(.05,.02,.016),mat('#c84a8a',.2),(0,-.33,.08),bev=.005); sweep(h,[(-.08,-.29,-.13),(0,-.31,-.16),(.08,-.29,-.13)],.016,mat('#b0404a',.5))
+        elif kind=='i':
+            pk=mat('#ff5ac8',.4); bl=mat('#5ad8ff',.4); ball(h,.05,sk,(0,-.315,-.01)); ball(h,.33,pk,(0,.07,.08),(1.02,.93,.98))
+            for sx,m in((-1,pk),(1,bl)): ball(h,.14,m,(sx*.3,.1,.28)); sweep(h,[(sx*.34,.1,.26),(sx*.48,.12,.1),(sx*.47,.1,-.18),(sx*.4,.08,-.34)],[.1,.12,.1,.02],m); sweep(h,[(0,-.2,.3),(sx*.12,-.25,.27),(sx*.24,-.2,.16)],[.07,.075,.02],m)
+            for sx in(-1,1): ball(h,.1,mat(S,.12,0,0,0,1),(sx*.115,-.24,.07),(1,.6,1.1)); ball(h,.062,mat('#1a6ad8',.05,0,0,0,1),(sx*.11,-.285,.065),(1,.5,1.1)); ball(h,.02,mat(S,.05,0,1,0,1),(sx*.09,-.318,.095)); [sweep(h,[(sx*(.17+.02*i),-.27,.15),(sx*(.22+.03*i),-.31,.2-.03*i)],[.012,.004],mat(INK,.4),seg=6) for i in range(3)]
+            sweep(h,[(-.07,-.3,-.13),(0,-.33,-.12),(.07,-.3,-.13)],[.025,.045,.025],mat('#ff2a7a',.2))
+        else:
+            ball(h,.085,mat('#ff4a3a',.4),(0,-.33,0)); ball(h,.31,hr,(0,.07,.07),(1.03,.93,.92)); [sweep(h,[(x,-.05,.3),(x*1.5,-.12+.1*(i%2),.42)],[.06,.005],hr,seg=8) for i,x in enumerate((-.2,-.1,.02,.13,.22))]
+            ball(h,.235,mat('#8a7a6a',.95),(0,-.062,-.15),(1.1,1,.66))
+            for sx in(-1,1): ball(h,.09,mat('#fff0e8',.12,0,0,0,1),(sx*.11,-.235,.09),(1,.6,1)); ball(h,.045,mat(INK,.05,0,0,0,1),(sx*.11-.03,-.288,.06+.04*sx),(1,.5,1)); ball(h,.1,sk,(sx*.11,-.236,.135),(1.02,.68,.62)); ball(h,.075,mat('#ff7a6a',.6),(sx*.21,-.235,-.03),(1,.45,.8))
+            sweep(h,[(-.09,-.3,-.12),(-.02,-.325,-.15),(.05,-.32,-.12),(.1,-.3,-.16)],.022,mat('#8a2f2a',.5))
+    return b
+def tasche(r): box(r,(.13,.34,.26),mat('#7a2a3a',.35),(0,0,-.27),bev=.05); torus(r,.12,.018,mat('#7a2a3a',.35),(0,0,-.1),(0,pi/2,0)); ball(r,.035,brass(),(.07,0,-.16)); ball(r,.035,brass(),(-.07,0,-.16))
+def handy(r): cyl(r,.018,.3,steel(),(0,-.02,.1)); box(r,(.17,.03,.32),mat('#ff4ad0',.25),(0,-.04,.38),bev=.025); box(r,(.14,.012,.27),mat('#bff0ff',.1,0,.9),(0,-.058,.38),bev=.01); box(r,(.14,.012,.27),mat('#1a1a24',.1),(0,-.022,.38),bev=.01); torus(r,.1,.02,mat('#ffffff',.2,0,2.0),(0,-.0,.62),(pi/2,0,0))
+def flasche(r): lathe(r,[(0,-.2),(.07,-.2),(.075,-.17),(.075,.05),(.03,.14),(.028,.24),(.036,.25),(0,.25)],mat('#2f7a3a',.1,0,0,0,1),(0,-.04,-.02),sm=2); cyl(r,.077,.12,mat('#f4e6c0',.7),(0,-.04,-.1))
 def koffer(r): box(r,(.13,.46,.34),mat('#6a3a1e',.4),(0,0,-.3),bev=.04); box(r,(.14,.47,.03),mat('#4a2612',.4),(0,0,-.24),bev=.005); torus(r,.07,.018,mat('#4a2612',.4),(0,0,-.1),(0,pi/2,0)); [box(r,(.15,.05,.05),brass(),(0,y,-.22),bev=.006) for y in(-.13,.13)]
 def fat_limbs():
     t=lambda:kit.tint(0); p=lambda:kit.tint(1); sk=lambda:kit.tint(2,.5)
@@ -366,6 +401,8 @@ if __name__=='__main__':
     for k in 'mfk': bake('p_civ%s_torso'%k,civ_torso(k)); bake('p_civ%s_head'%k,civ_head(k))
     for k in 'ped': bake('p_civ%s_torso'%k,odd_torso(k)); bake('p_civ%s_head'%k,odd_head(k))
     fat_limbs(); bake('i_koffer',koffer,q=.6)
+    for k in 'oib': bake('p_civ%s_torso'%k,odd2_torso(k)); bake('p_civ%s_head'%k,odd2_head(k))
+    bake('i_tasche',tasche,q=.6); bake('i_handy',handy,q=.6); bake('i_flasche',flasche,q=.6)
     for w,fn in WEAP.items(): bake('w_'+w,lambda r,fn=fn:fn(r),rz=-pi/2 if w!='bomb' else 0,scale=1.35,q=.6)
     H=-pi/2; T=1.2
     bake('t_body',truck_body,H,T,q=.62); bake('t_inside',truck_inside,H,T,q=.6); bake('t_door_l',truck_door(1),H,T,q=.6); bake('t_door_r',truck_door(-1),H,T,q=.6); bake('t_steer',steer,H,T,q=1.4); bake('t_horns',horns,H,T); bake('t_wheel',wheel_b(.42),H,T)

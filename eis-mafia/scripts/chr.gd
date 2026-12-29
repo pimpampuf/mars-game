@@ -44,6 +44,7 @@ var jbuf := 0.0              # Sprung kurz vor dem Aufkommen gedrückt
 var climb_d := 0.45; var climb_a := Vector3.ZERO; var climb_v := Vector3.ZERO   # Hochziehen an Zaun, Mauer oder Kiste
 var kills := 0; var deaths := 0; var revives := 0; var served := 0
 var bot: RefCounted = null
+var guest := ""; var gk := ""; var mark := -1; var gt := 0.0   # Gäste, siehe gaeste.gd
 var net_t := 0.0
 # Eingaben
 var mv := Vector3.ZERO
@@ -79,6 +80,7 @@ func speed() -> float:
 	elif aim: s = 4.0
 	elif sprint and act.is_empty(): s = 9.0
 	if act.get("k", "") == "pills": s = 7.6 if sprint and carry.is_empty() and not duck else minf(s, 4.0)
+	if gk == "spion": s *= 0.86
 	return s * (1.25 if boost.has("speed") else 1.0)
 
 func step(dt: float, s) -> void:

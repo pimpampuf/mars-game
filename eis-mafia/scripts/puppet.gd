@@ -18,18 +18,21 @@ var wasg := true; var vy := 0.0; var cur := ["", ""]; var bs := 0.0; var hatv :=
 var stepcb: Callable
 var all: Array = []
 
-func setup(k: String, cols := []) -> void:
-	kind = k; seed_ = randf() * 100; fat = {"cheese": 1.16, "ink": 0.92, "chili": 1.0, "atom": 1.0, "gold": 1.1, "uni": 0.94, "mint": 1.05, "soap": 0.98, "civd": 1.75}.get(k, 0.95)
+var hatf := ""
+func setup(k: String, cols := [], hut := "") -> void:
+	hatf = hut; kind = k; seed_ = randf() * 100; fat = {"cheese": 1.16, "ink": 0.92, "chili": 1.0, "atom": 1.0, "gold": 1.1, "uni": 0.94, "mint": 1.05, "soap": 0.98, "civd": 1.75}.get(k, 0.95)
 	body = Node3D.new(); add_child(body); var civ := k.begins_with("civ"); var p := "p_civd_" if k == "civd" else "p_civ_" if civ else "p_%s_" % k
 	torso = D.mi("p_%s_torso" % k, body); head = Node3D.new(); body.add_child(head); all = [torso, D.mi("p_%s_head" % k, head)]
 	hat = Node3D.new(); head.add_child(hat)
 	if not civ: all.append(D.mi("p_%s_hat" % k, hat))
+	elif hut != "": var hm := D.mi("p_%s_hat" % hut, hat); hm.scale = Vector3.ONE * 1.06; all.append(hm)
 	for i in 2:
 		var s: String = "r" if i == 0 else "l"   # Index 0 = rechte Hand der Figur (+x)
 		ua.append(D.mi(p + "uarm", body)); fa.append(D.mi(p + "farm", body)); th.append(D.mi(p + "thigh", self)); sh.append(D.mi(p + "shin", self)); ft.append(D.mi("p_foot", self))
 		hd.append(D.mi(("p_civ_hand_" if civ else "p_hand_") + ("l" if i == 0 else "r"), body)); op.append(D.mi(("p_civ_hand_" if civ else "p_open_") + ("l" if i == 0 else "r"), body))
 	for a in [ua, fa, th, sh, ft, hd, op]: all.append_array(a)
-	if k == "cive": D.mi("i_koffer", hd[1])
+	var ding: String = {"cive": "i_koffer", "civo": "i_tasche", "civi": "i_handy", "civb": "i_flasche"}.get(k, "")
+	if ding != "": D.mi(ding, hd[1]); D.mi(ding, op[1])
 	gun = Node3D.new(); body.add_child(gun); prop = Node3D.new(); body.add_child(prop)
 	if cols.size():
 		for m in all: D.tint(m, cols)
@@ -197,6 +200,8 @@ func update(dt: float) -> void:
 	else: clt = 0.0
 	if s.scared: H = [Vector3(0.4, 0.98 + 0.12 * sin(t * 19), -0.05), Vector3(-0.4, 0.98 + 0.12 * cos(t * 21), -0.05)]; open = [true, true]; showgun = false
 	if mood != "" and not s.scared and not s.dead: var mo := _mood(H, open, feet, dt); bp.y += mo[0]; brot += mo[1]; hx += mo[2]; showgun = false
+	if kind == "civb" and not s.dead: brot.z += 0.2 * sin(t * 2.1); brot.x += 0.1 * sin(t * 1.3)
+	if kind == "civo" and not s.dead: brot.x -= 0.22; hx.x += 0.2
 	brot.x += pain * 0.22 * sin(pain * 9); brot.z += pain * 0.1
 	# ---- Rolle, Umfallen, Aufspringen
 	var whole := Transform3D.IDENTITY; var sqr := -cos(ph * 2 - 0.9) * 0.08 * run if s.grounded and s.sit == "" and not s.dead and not s.duck else 0.0
@@ -241,6 +246,9 @@ func _mood(H: Array, open: Array, feet: Array, dt: float) -> Array:
 			var im := clampf((hurryk - 0.45) / 0.4, 0, 1); feet[0].y += maxf(0, sin(t * 13)) * 0.09 * im; hd_ = Vector3(0.12, sin(t * 1.3) * 0.25 + sin(t * 5) * 0.12 * im, 0)
 			if im > 0.3: H[0] = Vector3(0.3, 0.72 + 0.07 * sin(t * 11), -0.36); open[0] = true
 		"eilig": up_ = absf(sin(t * 11)) * 0.07; for i in 2: feet[i].y += maxf(0, sin(t * 11 + i * PI)) * 0.16
+		"filmt": H[1] = Vector3(-0.2, 1.0 + 0.03 * sin(t * 3), -0.52); hd_ = Vector3(0.05, 0.25 * sin(t * 1.7), 0.15 * sin(t * 2.3)); H[0] = Vector3(0.42, 0.98, -0.25 + 0.03 * sin(t * 9)); open[0] = true
+		"lallt": H[0] = Vector3(0.34 + 0.12 * sin(t * 1.9), 0.75 + 0.14 * sin(t * 2.7), -0.42); open[0] = true; hd_ = Vector3(0.15 * sin(t * 1.4), 0.3 * sin(t * 1.1), 0.25 * sin(t * 1.7))
+		"zaehlt": H[0] = Vector3(0.08 + 0.03 * sin(t * 9), 0.5 + 0.04 * absf(sin(t * 9)), -0.46); H[1] = Vector3(-0.1, 0.42, -0.46); hd_ = Vector3(-0.35, 0.08 * sin(t * 4), 0); open[1] = true
 		"nimmt":
 			# erst greifen, dann schlecken und wippen
 			var g := e(0, 0.16, m) * (1 - e(0.34, 0.6, m)); var l := maxf(0, m - 0.5); H[0] = Vector3(0.12, 0.56 + 0.05 * sin(l * 8), -0.42).lerp(Vector3(0.02, 0.8, -0.62), g); hd_ = Vector3(0.12 * g - (0.16 + 0.12 * sin(l * 8)) * (1 - g), 0, 0.08 * sin(l * 4)); up_ = absf(sin(l * 8)) * 0.045

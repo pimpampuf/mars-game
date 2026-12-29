@@ -107,7 +107,7 @@ func _heist_ok(o: int) -> bool:
 	return (L.taken < 2 and s.time - L.since < 20) if L.open else s.time > L.rest
 func _danger(t: int, p: Vector3, r: float) -> int:
 	var n := 0
-	for e in s.chrs: if e.alive and e.team != t and e.pos.distance_to(p) < r: n += 1
+	for e in s.chrs: if e.alive and not D.mates(e.team, t) and e.pos.distance_to(p) < r: n += 1
 	return n
 func _retreat(t: int, q: T, v: Veh, dur: float) -> void:
 	var best := s.city.lager[t].park as Vector3; var bs := -1e9
@@ -123,7 +123,7 @@ func _hunt_target(t: int, v: Veh, q: T) -> int:
 			var e := s.truck_of(s.attack[d][1])
 			if e and City.dist_at(e.pos) == d and e.pos.distance_to(v.pos) < 230: return e.id
 	# Ein Spion hat geplaudert
-	if s.tips.has(t):
+	if s.tips.has(t) and not s.tips[t].has("m"):
 		var e: Veh = s.vehs[s.tips[t].v]
 		if not e.dead and e.team >= 0 and e.team != t and e.pos.distance_to(v.pos) < 260: return e.id
 	if s.time < q.hunt_cd: return -1
@@ -324,11 +324,11 @@ func _bot(c: Chr, b: B, dt: float) -> void:
 			b.entt += dt
 			if b.entt > 2.0: b.entt = 0.0; var ev_: Veh = s.vehs[b.a[1]]; if not ev_.dead and ev_.team in [-1, c.team] and ev_.seats.has(-1): s.enter(c, ev_, ev_.seats.find(-1))
 		else: b.entt = 0.0
-	if b.tgt >= 0 and b.seen > 0.4 and c.carry.is_empty(): _shoot(c, b, dt)
+	if (b.tgt >= 0 or (b.tv >= 0 and c.guest != "")) and b.seen > 0.4 and c.carry.is_empty(): _shoot(c, b, dt)
 func _look(c: Chr, b: B) -> void:
 	var bx := s.box_of(c); var best := -1; var bd := 48.0 if c.weapon in ["rifle", "launcher"] or (c.veh >= 0 and c.seat == 2) else 36.0
 	for e in s.chrs:
-		if e.team == c.team or not e.alive or s.is_safe(e) or s.box_of(e) != bx or b.skip.get("f%d" % e.id, 0.0) > s.time: continue
+		if D.mates(e.team, c.team) or not e.alive or (c.mark >= 0 and e.team != c.mark) or s.is_safe(e) or s.box_of(e) != bx or b.skip.get("f%d" % e.id, 0.0) > s.time: continue
 		var d: float = e.pos.distance_to(c.pos) * (0.7 if e.id == b.tgt else 1.0)
 		if d < bd and s.city.sees(c.eye(), e.body()): bd = d; best = e.id
 	if best != b.tgt: b.react = REACT[s.skill]; b.seen = 0.0; b.fight = s.time
@@ -337,7 +337,7 @@ func _look(c: Chr, b: B) -> void:
 	if bx < 0 and (best < 0 or (s.gunner(c) and bd > 12) or c.weapon == "launcher"):
 		var vd := 52.0 if s.gunner(c) else 34.0
 		for e in s.vehs:
-			if e.dead or e.kind != "truck" or e.team < 0 or e.team == c.team or e.seats.all(func(x): return x < 0) or (s.time < D.SAFE and D.DSTART[City.dist_at(e.pos)] == e.team): continue
+			if e.dead or e.kind != "truck" or e.team < 0 or D.mates(e.team, c.team) or (c.mark >= 0 and e.team != c.mark) or e.seats.all(func(x): return x < 0) or (s.time < D.SAFE and D.DSTART[City.dist_at(e.pos)] == e.team): continue
 			var d: float = e.pos.distance_to(c.pos)
 			if d < vd and s.city.sees(c.eye(), e.pos + Vector3(0, 2.0, 0)): vd = d; b.tv = e.id
 	if b.tgt >= 0 or b.tv >= 0: b.seen += 0.4
@@ -352,6 +352,7 @@ func _side(v: Veh, p: Vector3, z := 0.5) -> Vector3:
 	if not s.is_free(c, 0.3): return a
 	return a if a.distance_to(p) < c.distance_to(p) else c
 func _decide(c: Chr, b: B) -> void:
+	if c.guest != "": s.gaeste.brain(c, b); return
 	var t := c.team; var v: Veh = s.truck_of(t) if t < D.N else null
 	if c.hp < 48 and c.hit_t > 1.2 and c.act.is_empty() and c.carry.is_empty() and not (c.veh >= 0 and c.seat == 0):
 		var pk := c.pockets().map(func(x): return x[0]); var i := pk.find("medkit") if c.hit_t > 5 and c.veh < 0 else -1

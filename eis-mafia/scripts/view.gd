@@ -19,9 +19,19 @@ var vm: Ego = null
 func setup(sim: Sim) -> void: s = sim; add_child(fx); add_child(city); city.setup(s); _sync()
 func _sync() -> void:
 	while pup.size() < s.chrs.size():
-		var c: Chr = s.chrs[pup.size()]; var p := Puppet.new(); add_child(p); p.setup(D.FAMS[c.team] if c.team < D.N else "police"); p.stepcb = _step; pup.append(p); prev_c.append([c.pos, c.yaw])
+		var c: Chr = s.chrs[pup.size()]; pup.append(_chrpup(c)); pg.append(c.guest); prev_c.append([c.pos, c.yaw])
+	for i in pg.size(): if pg[i] != s.chrs[i].guest: pg[i] = s.chrs[i].guest; if pg[i] != "-": pup[i].queue_free(); pup[i] = _chrpup(s.chrs[i])
 	while vv.size() < s.vehs.size():
 		var w := VehView.new(); add_child(w); w.setup(s.vehs[vv.size()]); vv.append(w); prev_v.append([w.v.pos, w.v.yaw])
+var pg: Array = []            # wie die Figur gerade aussieht (Gäste wechseln)
+func _chrpup(c: Chr) -> Puppet:
+	var g := c.guest.split("|"); var p := Puppet.new(); add_child(p); p.stepcb = _step
+	if g[0] in ["spion", "killer"]: var l := int(g[1]); p.setup(["civm", "civf", "civk"][l % 3], [], D.FAMS[int(g[2])] if g[0] == "spion" else ""); _dress(p, l)
+	else: p.setup(D.FAMS[int(g[1])] if g[0] == "helfer" else D.FAMS[c.team] if c.team < D.N else "police")
+	return p
+func _dress(p: Puppet, look: int) -> void:
+	var sk := ["f0c8a0", "d89a6a", "8a5a3a", "f8d8b8"]; var hr := ["3a2418", "7a4a20", "e0b050", "1a1414", "b04a20"]; var cl := ["4aa3d8", "e8605a", "f0c040", "6ab86a", "b070d0", "f08a3a", "50c0b0"]
+	for m in p.all: D.tint(m, [Color(cl[(look >> 3) % 7]), Color(cl[(look >> 6) % 7]).darkened(0.45), Color(sk[(look >> 9) % 4]), Color(hr[(look >> 11) % 5])])
 func before_tick() -> void:
 	for i in prev_c.size(): prev_c[i][0] = s.chrs[i].pos; prev_c[i][1] = s.chrs[i].yaw
 	for i in prev_v.size(): prev_v[i][0] = s.vehs[i].pos; prev_v[i][1] = s.vehs[i].yaw
@@ -48,7 +58,8 @@ func update(dt: float, a: float) -> void:
 		var v: Veh = s.vehs[c.veh] if c.veh >= 0 else null; var hid: bool = (v != null and v.kind != "moped" and v.kind != "truck") or (s.box_of(c) >= 0 and d > 1400) or (c == me and (ego >= 0 or fp)) or (ego >= 0 and me and c.team == me.team and c.alive and s.box_of(c) == ego and Vector2(pos.x - cp.x, pos.z - cp.z).length() < 0.62) or c.in_veh >= 0 or d > 22500 or (c.team < D.N and s.out[c.team] and not c.alive and false)
 		p.visible = not hid
 		if hid: q.pos = pos; continue
-		q.pos = pos; q.yaw = c.yaw; q.pitch = c.pitch; q.vel = c.vel; q.grounded = c.grounded or c.climb > 0; q.aim = c.aim; q.weapon = c.weapon; q.two = D.WEAPONS[c.weapon].two; q.roll = c.roll; q.climb = c.climb > 0; q.duck = c.duck; q.ch = c.climb_to.y - c.climb_a.y if c == me and c.roof < 0 else 1.2 if c.roof < 0 else 3.0; q.fire = c.cool > 0 and c.weapon != "launcher" and c.act.is_empty() and D.WEAPONS[c.weapon].auto; q.held = c.held_by >= 0; q.sit = ""; q.steer = 0
+		if c.guest == "-": p.visible = false; continue
+		q.pos = pos; q.yaw = c.yaw; q.pitch = c.pitch; q.vel = c.vel; q.grounded = c.grounded or c.climb > 0; q.aim = c.aim; q.weapon = c.weapon if not c.guest.begins_with("spion") else ""; q.two = D.WEAPONS[c.weapon].two; q.roll = c.roll; q.climb = c.climb > 0; q.duck = c.duck; q.ch = c.climb_to.y - c.climb_a.y if c == me and c.roof < 0 else 1.2 if c.roof < 0 else 3.0; q.fire = c.cool > 0 and c.weapon != "launcher" and c.act.is_empty() and D.WEAPONS[c.weapon].auto; q.held = c.held_by >= 0; q.sit = ""; q.steer = 0
 		q.act = c.act.get("k", ""); q.actp = c.act.t / maxf(0.01, c.act.d) if q.act != "" else 0.0
 		if q.act == "revive" and c.items.has("defi"): q.act = "defi"
 		q.carry = "" if c.carry.is_empty() else "corpse" if c.carry.k == "corpse" else c.carry.a; q.dead = not c.alive
@@ -108,15 +119,14 @@ func _cust(dt: float) -> void:
 	for k in s.cust:
 		on[k.id] = true
 		if not cu.has(k.id):
-			var kd: String = {"promi": "civp", "fress": "civd", "eilig": "cive"}.get(k.odd, ["civm", "civf", "civk"][k.look % 3]); var p: Puppet = null
-			for q in pool: if q.kind == kd: p = q; pool.erase(q); break
-			if p == null: p = Puppet.new(); add_child(p); p.setup(kd)
-			p.visible = true; p.first = true; var sk := ["f0c8a0", "d89a6a", "8a5a3a", "f8d8b8"]; var hr := ["3a2418", "7a4a20", "e0b050", "1a1414", "b04a20"]; var cl := ["4aa3d8", "e8605a", "f0c040", "6ab86a", "b070d0", "f08a3a", "50c0b0"]
-			for m in p.all: D.tint(m, [Color(cl[(k.look >> 3) % 7]), Color(cl[(k.look >> 6) % 7]).darkened(0.45), Color(sk[(k.look >> 9) % 4]), Color(hr[(k.look >> 11) % 5])])
+			var kd: String = {"promi": "civp", "fress": "civd", "eilig": "cive", "oma": "civo", "influ": "civi", "suff": "civb"}.get(k.odd, ["civm", "civf", "civk"][k.look % 3]); var hf: String = D.FAMS[int(k.odd.substr(4))] if k.odd.begins_with("team") else ""; var p: Puppet = null
+			for q in pool: if q.kind == kd and q.hatf == hf: p = q; pool.erase(q); break
+			if p == null: p = Puppet.new(); add_child(p); p.setup(kd, [], hf)
+			p.visible = true; p.first = true; p.st.dead = false; p.on_revive(); p.up = 1.0; _dress(p, k.look)
 			cu[k.id] = {"p": p, "pos": k.p, "ice": [], "icet": 0.0, "bad": false, "again": false, "sad": false}; p.st.pos = k.p; p.hold_ice(-1); p.set_mood("")
 			if k.odd == "promi": for m in p.all: D.tint(m, [Color("ffc62e"), Color("f4f0ff")])
 			elif k.odd == "eilig": for m in p.all: D.tint(m, [Color("5c6b80"), Color("3a4658")])
-		var c: Dictionary = cu[k.id]; var p: Puppet = c.p; var np: Vector3 = c.pos.lerp(k.p, 1 - exp(-14 * dt)); p.st.vel = (np - c.pos) / maxf(dt, 0.001); c.pos = np; p.st.pos = np; p.st.yaw = k.y; p.st.scared = k.st == 3; _ice(c, k, p, dt)
+		var c: Dictionary = cu[k.id]; var p: Puppet = c.p; var np: Vector3 = c.pos.lerp(k.p, 1 - exp(-14 * dt)); p.st.vel = (np - c.pos) / maxf(dt, 0.001); c.pos = np; p.st.pos = np; p.st.yaw = k.y; p.st.scared = k.st == 3; p.st.dead = k.st == 6; _ice(c, k, p, dt)
 		var vis: bool = np.distance_squared_to(cam.global_position) < 6400; p.visible = vis
 		if vis: p.update(dt)
 	for id in cu.keys():
@@ -136,9 +146,10 @@ func _ice(c: Dictionary, k: Dictionary, p: Puppet, dt: float) -> void:
 		else: p.hold_ice(c.ice[0], c.ice[1], 1.0 - 0.75 * clampf((t_ - 0.6) / (end - 0.6), 0, 1) if not c.bad else 1.0, c.ice[2] and t_ < end * 0.6)
 	if k.st == 2: p.set_mood("nimmt")
 	elif k.st == 4: p.set_mood("traurig" if c.sad else "sauer")
-	elif k.st == 3 or k.st == 5: p.set_mood("")
+	elif k.st == 3 or k.st >= 5: p.set_mood("")
+	elif k.odd == "oma2": p.set_mood("zaehlt")
 	elif not c.ice.is_empty(): pass
-	elif k.st == 1: p.set_mood("eilig" if k.odd == "eilig" else "warten")
+	elif k.st == 1: p.set_mood({"eilig": "eilig", "influ": "filmt", "suff": "lallt"}.get(k.odd, "warten"))
 	else: p.set_mood("")
 func _mz(c: Chr) -> Vector3:
 	var p: Puppet = pup[c.id]
@@ -200,8 +211,8 @@ func event(e: Array) -> void:
 			if me and e[2] == me.id: fx.text(hp + Vector3(0, 0.9, 0), str(maxi(1, int(round(e[3])))), Color("ffd23c") if e[4] else Color.WHITE, 1.5 if e[4] else 1.0); hud.hitmark(e[4]); snd.ui("hitmark", -1 if not e[4] else 3, 1.0 if not e[4] else 1.4)
 			if c == me: hud.hurt(s.chrs[e[2]].pos if e[2] >= 0 else c.pos, e[3]); shake = minf(1, shake + 0.12 + e[3] * 0.006)
 		"die":
-			var c: Chr = s.chrs[e[1]]; var kb: Chr = s.chrs[e[2]] if e[2] >= 0 else null; var kd := (c.pos - kb.pos).normalized() if kb else Vector3.ZERO; pup[c.id].on_die(c.vel + kd * 9); fx.cream(c.pos + Vector3(0, 1, 0), D.COL[c.team], 22, 1.3); fx.splat(c.pos, Vector3.UP, D.COL[c.team], 0.5); snd.at("die", c.pos, 2, randf_range(0.9, 1.1), 60); if me and e[2] == me.id: snd.ui("kill", 3); snd.ui("wumms", 0); hud.killmark(c.name); shake = minf(1, shake + 0.35); hud.main.punch(4.0); fx.text(c.pos + Vector3(0, 2.2, 0), ["ZACK!", "BÄM!", "SCHMELZ!", "PLATSCH!"][randi() % 4], D.COL[c.team].lightened(0.35), 1.9)
-			for i in 14: fx.p(c.pos + Vector3(0, 1, 0), kd * randf_range(2, 8) + fx.rv(2.2) + Vector3(0, 3.5, 0), randf_range(0.5, 1.0), 0.13, 0.03, [D.COL[c.team], Color("fff2d8"), D.FCOL.get(D.FAMS[c.team] if c.team < D.N else "vanille", Color.WHITE)][i % 3], 14)
+			var c: Chr = s.chrs[e[1]]; var kb: Chr = s.chrs[e[2]] if e[2] >= 0 else null; var kd := (c.pos - kb.pos).normalized() if kb else Vector3.ZERO; pup[c.id].on_die(c.vel + kd * 9); fx.cream(c.pos + Vector3(0, 1, 0), D.col(c.team), 22, 1.3); fx.splat(c.pos, Vector3.UP, D.col(c.team), 0.5); snd.at("die", c.pos, 2, randf_range(0.9, 1.1), 60); if me and e[2] == me.id: snd.ui("kill", 3); snd.ui("wumms", 0); hud.killmark(c.name); shake = minf(1, shake + 0.35); hud.main.punch(4.0); fx.text(c.pos + Vector3(0, 2.2, 0), ["ZACK!", "BÄM!", "SCHMELZ!", "PLATSCH!"][randi() % 4], D.col(c.team).lightened(0.35), 1.9)
+			for i in 14: fx.p(c.pos + Vector3(0, 1, 0), kd * randf_range(2, 8) + fx.rv(2.2) + Vector3(0, 3.5, 0), randf_range(0.5, 1.0), 0.13, 0.03, [D.col(c.team), Color("fff2d8"), D.FCOL.get(D.FAMS[c.team] if c.team < D.N else "vanille", Color.WHITE)][i % 3], 14)
 			if c.team < D.N and me and c.team == me.team and c != me: snd.ui("matedown", -2)
 			hud.feed(e)
 		"revive":
@@ -232,13 +243,23 @@ func event(e: Array) -> void:
 			if k:
 				k.ice = [e[4], e[3], e[5]]; k.icet = 0.0; k.bad = not e[7]; k.again = e[9]; k.p.hold_ice(e[4], e[3], 1.0, e[5]); k.p.set_mood("schlingt" if e[9] else "nimmt")
 				if e[9]: for q in s.cust: if q.id == e[2]: q.t = -1.2
-			if e[7] and e[6] == 0: snd.at("whoosh", at, 0, 0.9, 30)
+			if e[7] and e[6] == 0: snd.at("schleck", at, -2, randf_range(0.9, 1.15), 18)
 			elif e[7]: fx.hearts(at); snd.at("coin", at, 0, 1, 30); snd.at("schleck", at, -2, randf_range(0.9, 1.15), 18)
 			else: fx.smoke(at, 5, 0.6, Color("5a4a4a")); snd.at("wrong", at, 0, 1, 30)
 			if mine and ego >= 0 and s.box_of(me) == c.veh: at.y -= 0.75   # sonst steht es am Fenster hinter den Anzeigen
 			if mine and e[6] > 0:
 				fx.text(at, "+%d $" % e[6], Color("8aff6a") if e[7] else Color("ff7a5a"), 1.3)
 				if e[8] > 0: fx.text(at + Vector3(0, 0.45, 0), "%d $ Trinkgeld" % e[8], Ui.GOLD, 0.95)
+		"omapay":
+			var k = cu.get(e[2]); if k and me and me.team == e[1]: var at: Vector3 = k.pos + Vector3(0, 1.3 if ego >= 0 else 2.0, 0); snd.at("coin", at, 0, 0.9, 30); fx.hearts(at); fx.text(at, "+%d $" % e[3], Color("8aff6a"), 1.3)
+		"chit":
+			var k = cu.get(e[1]); var by: Chr = s.chrs[e[2]]
+			if k:
+				var hp: Vector3 = k.pos + Vector3(0, 1.1, 0); var dir: Vector3 = (k.pos - by.pos).normalized(); k.p.on_hit(dir * 1.5); create_tween().tween_method(k.p.flash, 1.0, 0.0, 0.16); snd.at("hit", hp, -3, 1, 35)
+				for i in 7: fx.p(hp, dir * randf_range(1.5, 5) + fx.rv(1.3) + Vector3(0, 1.6, 0), 0.5, 0.15, 0.02, Color("ff5a7a"), 13)
+				if by == me: fx.text(hp + Vector3(0, 0.9, 0), str(int(e[3])), Color.WHITE, 1.0); hud.hitmark(false); snd.ui("hitmark", -1)
+		"cdie": var k = cu.get(e[1]); if k: k.ice = []; k.p.hold_ice(-1); k.p.on_die((k.pos - s.chrs[e[2]].pos).normalized() * 9); fx.cream(k.pos + Vector3(0, 1, 0), Color("ff9ac0"), 18, 1.2); snd.at("die", k.pos, 2, 1, 60)
+		"poof": fx.smoke(e[1] + Vector3(0, 1, 0), 10, 1.2); snd.at("whoosh", e[1], 0, 0.7, 40)
 		"thief": var k = cu.get(e[2]); if k: snd.at("warn", k.pos, 0, 1.3, 30)
 		"caught": var k = cu.get(e[2]); if k: k.bad = true; k.icet = 0.0; fx.hearts(k.pos + Vector3(0, 2, 0)); snd.at("coin", k.pos, 0, 1, 30); fx.text(k.pos + Vector3(0, 2.2, 0), "+%d $" % e[3], Color("8aff6a"), 1.3)
 		"away": var k = cu.get(e[2]); if k: k.sad = true; snd.at("wrong", k.pos, -8, 1.3, 20)
