@@ -35,7 +35,7 @@ func _step(p: Puppet, run: float) -> void:
 func update(dt: float, a: float) -> void:
 	_sync(); var cp := cam.global_position; shake = maxf(0, shake - dt * 2.2)
 	for v in s.vehs:
-		var w: VehView = vv[v.id]; var p := vpos(v, a); var near := p.distance_squared_to(cp) < 14400; var gu: Chr = s.chrs[v.seats[2]] if v.kind == "truck" and v.seats[2] >= 0 else null
+		var w: VehView = vv[v.id]; var p := vpos(v, a); var near := p.distance_squared_to(cp) < 14400; w.low = me != null and me.veh == v.id and me.seat == 2; var gu: Chr = s.chrs[v.seats[2]] if v.kind == "truck" and v.seats[2] >= 0 else null
 		w.update(dt, p, lerp_angle(prev_v[v.id][1], v.yaw, a), fx, near, gu.aimdir() if gu else Vector3.ZERO, gu != null)
 	for c in s.chrs:
 		var p: Puppet = pup[c.id]; var q := p.st; var pos := cpos(c, a); var d := pos.distance_squared_to(cp)
@@ -131,7 +131,7 @@ func event(e: Array) -> void:
 		"throw": pup[e[1]].on_throw(); snd.at("whoosh", s.chrs[e[1]].pos, -2, 0.8, 25)
 		"reload": pup[e[1]].on_reload(D.WEAPONS[s.chrs[e[1]].weapon].reload); snd.at("reload", s.chrs[e[1]].pos, -6, 1, 20)
 		"hit":
-			var c: Chr = s.chrs[e[1]]; var p: Puppet = pup[c.id]; p.on_hit(); p.flash(1.0); create_tween().tween_method(p.flash, 1.0, 0.0, 0.16); var hp := cpos(c, 1) + Vector3(0, 1.1, 0)
+			var c: Chr = s.chrs[e[1]]; var p: Puppet = pup[c.id]; p.on_hit(); create_tween().tween_method(p.flash, 0.3 if c == me else 1.0, 0.0, 0.16); var hp := cpos(c, 1) + Vector3(0, 1.1, 0)
 			fx.cream(hp, Color("ff5a7a"), 5, 0.7); snd.at("hit", hp, -3, randf_range(0.9, 1.15), 35)
 			if me and e[2] == me.id: fx.text(hp + Vector3(0, 0.9, 0), str(maxi(1, int(round(e[3])))), Color("ffd23c") if e[4] else Color.WHITE, 1.5 if e[4] else 1.0); hud.hitmark(e[4]); snd.ui("hitmark", -4 if not e[4] else 0, 1.0 if not e[4] else 1.4)
 			if c == me: hud.hurt(s.chrs[e[2]].pos if e[2] >= 0 else c.pos, e[3]); shake = minf(1, shake + 0.12 + e[3] * 0.006)
@@ -152,7 +152,7 @@ func event(e: Array) -> void:
 			snd.at("crash", e[3], clampf(e[2] * 0.6 - 10, -8, 4), randf_range(0.85, 1.15), 80)
 			for i in 8: fx.p(e[3] + Vector3(0, 0.8, 0), fx.rv(3.5) + Vector3(0, 3, 0), 0.5, 0.1, 0.02, Color("ffd060"), 14)
 		"boom":
-			var v: Veh = s.vehs[e[1]]; fx.boom(v.pos + Vector3(0, 1.2, 0), 7.0, D.COL[v.team] if v.team >= 0 and v.team < 4 else Color("fff0d0")); add_shake(v.pos, 1.0, 60); snd.at("explode", v.pos, 6, 1, 260)
+			var v: Veh = s.vehs[e[1]]; fx.boom(v.pos + Vector3(0, 1.2, 0), 7.0, D.COL[v.team] if v.team >= 0 and v.team < 4 else Color("fff0d0")); fx.boom(v.pos + Vector3(0, 3.4, 0), 6.0, D.COL[v.team] if v.team >= 0 and v.team < 4 else Color("fff0d0")); add_shake(v.pos, 1.0, 60); snd.at("explode", v.pos, 6, 1, 260)
 			for i in 26: fx.p(v.pos + Vector3(0, 1.5, 0), fx.rv(6) + Vector3(0, 8, 0), 1.4, 0.35, 0.05, [Color("fff0d0"), Color("ff9ac0"), Color("7a4326")][i % 3], 14)
 			hud.feed(e)
 		"partoff": var v: Veh = s.vehs[e[1]]; fx.smoke(v.to_world(D.SLOTS[e[2]][e[3]][0]), 8); snd.at("clank", v.pos, 4, 0.6, 70); if me and v.team == me.team: hud.toast("%s abgefallen!" % D.nice(e[2]), Color("ff9a5a"))

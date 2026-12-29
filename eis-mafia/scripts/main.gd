@@ -204,7 +204,7 @@ func _camera(dt: float, a: float) -> void:
 		else:
 			view.set_meta("seat", -1); foc = view.cpos(c, a) + Vector3(0, 1.62, 0); side = 0.62; d = 4.0
 			if c.held_by >= 0 or not c.alive: foc.y = maxf(foc.y, 1.8); d = 6
-			if me.aim and c == me: d = 2.5; side = 0.8; want = 52 if me.weapon != "rifle" else 26
+			if me.aim and c == me: d = 3.1; side = 0.95; want = 54 if me.weapon != "rifle" else 26
 			elif c.speed() > 7 and c.vel.length() > 7: want = 76
 	if fixed: camfoc = camfoc.lerp(foc, 1 if snapcam else 1 - exp(-12 * dt)); campos = campos.lerp(pos, 1 if snapcam else 1 - exp(-9 * dt)); cam.global_position = campos; cam.look_at(camfoc); dist = 5
 	else:

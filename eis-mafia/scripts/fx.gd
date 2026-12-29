@@ -45,6 +45,8 @@ func boom(pos: Vector3, r: float, col: Color) -> void:
 	light(pos + Vector3(0, 1, 0), Color("ffb060"), 7.0 if r > 2.5 else 2.5, 0.35, r * 3.5)
 	if r > 2.5:
 		for i in 14: p(pos + rv(0.3), rv(4.5) + Vector3(0, 2, 0), randf_range(0.18, 0.4), r * 0.32, 0.05, [Color("ffe9a0"), Color("ffb03a"), Color("ff6a2a")][i % 3], 0, 4)
+		for i in 10: p(pos + rv(r * 0.12), rv(1.6) + Vector3(0, 1.5, 0), randf_range(0.35, 0.75), r * 0.2, r * 0.42, [Color("fff2b0"), Color("ffc04a"), Color("ff7a2a")][i % 3], -1, 2)
+		for i in 26: p(pos, Vector3(randfn(0, 1), absf(randfn(0.4, 0.8)), randfn(0, 1)).normalized() * randf_range(6, 15), randf_range(0.6, 1.3), 0.2, 0.03, Color("ffcf50"), 14, 0.6)
 		smoke(pos, 16, r * 0.42, Color("6a5a5a"), 2.2); smoke(pos, 8, r * 0.3, Color("f3e6d6"), 1.0)
 	cream(pos, col, int(8 + r * 5), 0.7 + r * 0.32)
 	if pos.y < 1.5: splat(Vector3(pos.x, 0, pos.z), Vector3.UP, col, 0.3 + r * 0.24)
@@ -53,7 +55,7 @@ func text(pos: Vector3, s: String, col: Color, size := 1.0) -> void:
 func hearts(pos: Vector3) -> void:
 	for i in 7: p(pos + rv(0.25), Vector3(randfn(0, 0.5), 1.6 + randf(), randfn(0, 0.5)), 0.9, 0.16, 0.03, Color("ff5a8a"), -0.5, 1)
 func update(dt: float) -> void:
-	var i := 0
+	var i := 0; var vc := get_viewport().get_camera_3d(); var cp := vc.global_position if vc else Vector3.ZERO
 	while i < P.size():
 		var q: Array = P[i]; q[2] += dt
 		if q[2] >= q[3]: P[i] = P[-1]; P.pop_back(); continue
@@ -62,6 +64,8 @@ func update(dt: float) -> void:
 		q[0] += q[1] * dt
 		if q[0].y < 0.04 and q[7] > 0: q[0].y = 0.04; q[1] = Vector3.ZERO
 		var k: float = q[2] / q[3]; var z: float = lerpf(q[4], q[5], k) if q[5] < q[4] else lerpf(q[4], q[5], 1 - (1 - k) * (1 - k)) * (1.0 - smoothstep(0.65, 1.0, k))
+		var cd: float = q[0].distance_squared_to(cp)
+		if cd < 9: z *= maxf(0, cd / 9 - 0.25)
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, q[8]).scaled(Vector3(z, z, z)), q[0])); mm.set_instance_color(i, q[6]); i += 1
 	mm.visible_instance_count = P.size()
 	for q in lights: q[1] = maxf(0, q[1] - dt * q[1] / q[2] * 3.0 - dt); q[0].light_energy = q[1]; q[0].visible = q[1] > 0.02

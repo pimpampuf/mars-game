@@ -126,7 +126,7 @@ func update(dt: float) -> void:
 	# ---- Tragen
 	if s.carry != "":
 		showgun = false; brot.x += 0.12
-		if s.carry == "corpse": H = [Vector3(0.36, 0.78, -0.28), Vector3(-0.3, 0.62, -0.42)]; pole = [Vector3(1, -0.4, 0), Vector3(-1, -0.6, 0)]; brot.x -= 0.22
+		if s.carry == "corpse": H = [Vector3(0.3, 0.55, -0.42), Vector3(-0.42, 0.72, -0.42)]; pole = [Vector3(1, -0.6, 0), Vector3(-1, -0.4, 0)]; brot.x -= 0.22
 		else: H = [Vector3(0.3, 0.16, -0.5), Vector3(-0.3, 0.16, -0.5)]; pr = "i_tub_" + s.carry; ps = Vector3(0, 0.1 + bob * 0.5, -0.62); prb = Basis(Vector3.FORWARD, sin(ph) * 0.07 * moving); hrot = [Basis(Vector3.UP, 0.6), Basis(Vector3.UP, -0.6)]
 	# ---- Handlungen
 	var kneel := 0.0; var a_ := s.act
@@ -162,7 +162,7 @@ func update(dt: float) -> void:
 	if s.dead:
 		showgun = false; var k := e(0, 0.75, fall); var b := sin(clampf((fall - 0.7) / 0.3, 0, 1) * PI) * 0.07; whole = Transform3D(Basis(Vector3.RIGHT, k * PI / 2), Vector3(0, 0.36 * k + b + sin(k * PI) * 0.25, 0.3 * k)); bp.y = HIP; brot = Vector3.ZERO; hx = Vector3(0.2, sin(seed_) * 0.5, 0)
 		feet = [Vector3(0.28, 0.12 + 0.1 * sin(k * PI), 0.0), Vector3(-0.24, 0.14, -0.1 * k)]; H = [Vector3(0.62, 0.55, 0.05), Vector3(-0.6, 0.62, 0.05)]; open = [true, true]; frot = [-0.6, -0.4]
-		if s.held: whole = Transform3D(Basis(Vector3.UP, PI / 2) * Basis(Vector3.RIGHT, -PI / 2), Vector3(-0.65, 1.52, -0.1)); H = [Vector3(0.35, 1.0, -0.2), Vector3(-0.35, 1.0, -0.2)]
+		if s.held: whole = Transform3D(Basis(Vector3.UP, PI + 0.12) * Basis(Vector3.RIGHT, -PI / 2 - 0.22), Vector3(-0.52, 1.42, -0.72)); H = [Vector3(0.35, 1.0, -0.2), Vector3(-0.35, 1.0, -0.2)]
 	elif up < 1:
 		var k := 1.0 - e(0, 0.45, up); var j := sin(clampf(up / 0.8, 0, 1) * PI); whole = Transform3D(Basis(Vector3.RIGHT, k * PI / 2), Vector3(0, 0.36 * k + j * 0.75, 0)); H = [Vector3(0.45, 0.6 + 0.5 * j, -0.1), Vector3(-0.45, 0.6 + 0.5 * j, -0.1)]; open = [true, true]; showgun = up > 0.8
 	# ---- Zusammensetzen

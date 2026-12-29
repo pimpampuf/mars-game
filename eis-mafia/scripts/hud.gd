@@ -100,7 +100,7 @@ func finish() -> void:
 	pk = "end"; var win: bool = s.winner == me.team; var c := _frame(("IHR HABT GEWONNEN!" if win else "%s gewinnt" % D.TEAM[s.winner]), 760); c.add_child(Ui.label("Runde: %d Minuten" % int(s.time / 60), 21)); var g := GridContainer.new(); g.columns = 5; g.add_theme_constant_override("h_separation", 30); c.add_child(g)
 	for h in ["Spieler", "Erwischt", "Umgekippt", "Gerettet", "Eis verkauft"]: g.add_child(Ui.label(h, 18, Color("7a5a5a")))
 	var l := s.chrs.filter(func(q): return q.team < 4); l.sort_custom(func(a, b): return a.kills * 3 + a.served + a.revives * 3 > b.kills * 3 + b.served + b.revives * 3)
-	for q in l.slice(0, 8): g.add_child(Ui.label(q.name, 21, D.COL[q.team].darkened(0.25))); for x in [q.kills, q.deaths, q.revives, q.served]: g.add_child(Ui.label(str(x), 21))
+	for q in l: g.add_child(Ui.label(q.name, 21, D.COL[q.team].darkened(0.25))); for x in [q.kills, q.deaths, q.revives, q.served]: g.add_child(Ui.label(str(x), 21))
 	var b := Ui.button("Zurück ins Menü", Ui.PINK, 28); b.pressed.connect(func(): main.to_menu()); c.add_child(b)
 
 # ---- Zeichnen
@@ -125,7 +125,9 @@ func _draw() -> void:
 		for i in 14: var k := i / 14.0; draw_rect(Rect2(i * 9, i * 9, W - i * 18, H - i * 18), Color(0.9, 0.1, 0.2, ra * (1 - k) * (1 - k)), false, 9)
 	_markers(W, H, T)
 	if s.winner >= 0:
-		fin += dt; var k := minf(1, fin * 2); txt(Vector2(W / 2, H * 0.3), "GEWONNEN!" if s.winner == T else "VORBEI", int(130 * (1.4 - 0.4 * k)), Ui.GOLD if s.winner == T else CR, 1, true, 26); return
+		fin += dt; var k := minf(1, fin * 2)
+		if pk != "end": txt(Vector2(W / 2, H * 0.3), "GEWONNEN!" if s.winner == T else "VORBEI", int(130 * (1.4 - 0.4 * k)), Ui.GOLD if s.winner == T else CR, 1, true, 26)
+		return
 	if panel: _toasts(W, dt); return
 	if me.alive: _cross(W, H)
 	else:
@@ -210,13 +212,14 @@ func _team(H: float, T: int) -> void:
 func _gear(W: float, H: float) -> void:
 	if not me.alive: return
 	var x := W - 28; var y := H - 34
-	if me.veh >= 0 and me.seat < 2 and s.vehs[me.veh].kind == "truck": pass
+	if me.veh >= 0 and (me.seat == 0 or (me.seat < 2 and s.vehs[me.veh].kind == "truck")): return
 	elif s.gunner(me): txt(Vector2(x, y), "Sahnekanone", 34, CR, 2, true, 10)
 	else:
 		var w: Dictionary = D.WEAPONS[me.weapon]; txt(Vector2(x, y), "%d" % me.mag, 58, CR if me.mag > w.mag * 0.25 else Color("ff7a5a"), 2, true, 12); txt(Vector2(x - 74, y), "∞ /" if me.weapon == "pistol" else "%d /" % me.res[me.weapon], 26, Color(CR, 0.85), 2, true); txt(Vector2(x, y - 58), w.name, 24, CR, 2, true)
 	if me.bombs > 0: txt(Vector2(x, y - 90), "G  Brausebombe x%d" % me.bombs, 18, Color("8fe8ff"), 2)
 	if not me.carry.is_empty(): txt(Vector2(W / 2, H - 165), "Du trägst: " + (D.FLAV[me.carry.a] if me.carry.k == "tub" else s.chrs[me.carry.a].name) + "   (X legt ab)", 21, Ui.GOLD, 1)
 	if me.veh >= 0 and me.seat < 2 and s.vehs[me.veh].kind == "truck": return
+	if me.veh >= 0: return
 	for i in 4:
 		var r := Rect2(W / 2 - 238 + i * 121, H - 58, 113, 42); var has := i < me.items.size(); rr(r, Color(CR, 0.95) if has else Color(INK, 0.35), 12, 3 if has else 2, INK); if has: txt(r.position + Vector2(9, 27), str(i + 1), 18, Ui.PINK, 0, true, 0); txt(r.position + Vector2(65, 27), {"pills": "Pillen", "medkit": "Medkit", "defi": "Defi", "repair": "Werkzeug", "pick": "Dietrich"}[me.items[i]], 17, INK, 1, false, 0)
 func _prompts(W: float, H: float) -> void:
@@ -230,7 +233,7 @@ func _prompts(W: float, H: float) -> void:
 func _vehicle(W: float, H: float) -> void:
 	if me.veh < 0: return
 	var v: Veh = s.vehs[me.veh]; var c := W / 2
-	if not (me.seat == 1 and v.kind == "truck"):
+	if me.seat == 0:
 		txt(Vector2(W - 28, H - 34), "%d" % int(v.speed() * 3.6), 58, CR, 2, true, 12); txt(Vector2(W - 28, H - 88), "km/h", 18, CR, 2)
 		if v.count("turbo"): bar(Rect2(W - 228, H - 132, 200, 18), v.nitro / (2.0 * v.count("turbo")), Color("ff9a3a")); txt(Vector2(W - 28, H - 138), "Turbo  Umschalt", 16, CR, 2)
 	bar(Rect2(c - 170, H - 58, 340, 26), v.hp / v.maxhp, Color("ff6a5a") if v.hp < v.maxhp * 0.3 else Color("8ac8ff")); txt(Vector2(c, H - 38), "Wagen %d" % int(v.hp), 18, CR, 1, true, 6)

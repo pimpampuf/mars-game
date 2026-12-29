@@ -52,6 +52,9 @@ func update(dt: float, pos: Vector3, yaw: float, fx: Fx, near: bool, aim := Vect
 	t += dt; position = pos; rotation.y = yaw; visible = true
 	if v.dead != isdead:
 		isdead = v.dead
+		main_.set_instance_shader_parameter("flash", -1.0 if isdead else 0.0)
+		for k in parts: parts[k].set_instance_shader_parameter("flash", -1.0 if isdead else 0.0)
+		if cone: cone.set_instance_shader_parameter("flash", -1.0 if isdead else 0.0)
 		if isdead: D.tint(main_, [Color("2a2222"), Color("1a1616")]); fam = -9
 		elif v.kind in ["car", "moped"]: D.tint(main_, [Color(CARS[v.look % 7]), Color("3a3030")])
 	if isdead:
@@ -61,7 +64,8 @@ func update(dt: float, pos: Vector3, yaw: float, fx: Fx, near: bool, aim := Vect
 		if visible and time_dead > 25: visible = false
 		time_dead += dt; return
 	time_dead = 0.0
-	if cone: cone.visible = true
+	if cone: cone.visible = not low
+	for k in parts: if k[0] == "waffle": parts[k].visible = not low
 	_look(); if not near: return
 	var acc := (v.vel - lastv) / maxf(dt, 0.001); lastv = lastv.lerp(v.vel, 1 - exp(-12 * dt)); var f := Vector2(-sin(yaw), -cos(yaw)); var r := Vector2(-f.y, f.x); var hz := 1.0 if v.kind in ["truck", "cool"] else 0.6
 	var sp := v.vel.dot(f); var ta := clampf(-acc.dot(f) * 0.0022, -0.07, 0.07) * hz; var tr := clampf(-v.st * sp * 0.008 - v.vel.dot(r) * 0.012, -0.16, 0.16) * hz * (-1.0 if v.kind != "moped" else 1.6)
@@ -88,3 +92,4 @@ func update(dt: float, pos: Vector3, yaw: float, fx: Fx, near: bool, aim := Vect
 	if v.hp < v.maxhp * 0.5 and randf() < dt * (3 + 12 * (1 - v.hp / v.maxhp * 2)): fx.p(pos + Vector3(f.x, 0, f.y) * (v.hl * 0.8) + Vector3(0, 1.6, 0), Vector3(0, 2.4, 0), 1.2, 0.25, 0.9, Color("55494a") if v.hp < v.maxhp * 0.25 else Color("c8bdb4"), -0.6)
 	if v.freeze > 0 and randf() < dt * 14: fx.p(pos + fx.rv(1.3) + Vector3(0, 1.4, 0), fx.rv(2) + Vector3(0, 2, 0), 0.35, 0.09, 0.02, Color("ffe070"), 9)
 var time_dead := 0.0
+var low := false             # man selbst steht am Geschütz: hohe Deko ausblenden

@@ -41,8 +41,8 @@ void fragment() {
 		col = mix(col, T(4).rgb, smoothstep(min(v, 0.026) + e, min(v, 0.026), d) * step(0.0, v));
 	} else if (cls == 6) { int i = int(b.a + 0.5); col = i == 0 ? c0.rgb : i == 1 ? c1.rgb : i == 2 ? c2.rgb : c3.rgb; }
 	else if (cls == 8) { col = mix(a.rgb, b.rgb, smoothstep(0.42, 0.58, noise(mp * k.y))); }
-	ALBEDO = mix(col, vec3(1.0), flash * 0.6);
+	ALBEDO = flash < 0.0 ? mix(col * 0.12, vec3(0.05, 0.04, 0.04), 0.5) : mix(col, vec3(1.0), flash * 0.6);
 	ROUGHNESS = rough; METALLIC = metal; SPECULAR = 0.45;
 	RIM = 0.25; RIM_TINT = 0.6;
-	EMISSION = em + vec3(flash * 0.4);
+	EMISSION = flash < 0.0 ? vec3(0.0) : em + vec3(flash * 0.4);
 }

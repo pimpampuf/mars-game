@@ -4,7 +4,7 @@ var m; var t := 0.0; var n := 0; var out := "/tmp/shots"; var step := 0
 func _ready() -> void: m = get_parent(); out = m.autotest.get("out", out); DirAccess.make_dir_recursive_absolute(out); run()
 # Zwischen den Bildern wird kein 3D gezeichnet, das spart in der Cloud viel Zeit (braucht --fixed-fps 60)
 func shot(nm: String) -> void:
-	get_viewport().disable_3d = false; for i in 4: await get_tree().process_frame
+	get_viewport().disable_3d = false; for i in 2: await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	_save(nm); get_viewport().disable_3d = true
 func _save(nm: String) -> void: print(nm, " ", Time.get_ticks_msec()); get_viewport().get_texture().get_image().save_jpg("%s/%02d_%s.jpg" % [out, n, nm], 0.88); n += 1
@@ -22,4 +22,40 @@ func run() -> void:
 		if m.me.veh < 0: print("FEHLER nicht eingestiegen ", m.s.options(m.me))
 		inp({"f": 1.0}); await w(1.6); await shot("fahren"); inp({"f": 1.0, "r": 1.0}); await w(1.0); await shot("kurve"); inp({}); m.hud.bigmap = true; await w(0.4); await shot("karte"); m.hud.bigmap = false
 		v.pos = Vector3(-2.7, 0, -140); v.yaw = 0; v.vel = Vector2.ZERO; m.s.swap_seat(m.me, 0); await w(0.5); m.press(KEY_F); m.s.swap_seat(m.me, 1); await w(9.0); await shot("verkauf"); m.serve(0); await w(0.25); await shot("verkauf2")
+	var S; var v; var me
+	if k in ["kampf", "wagen", "laden", "rest", "kampf2", "wagen2", "laden2", "rest2"]: m.play(); S = m.s; S.time = 200.0; v = S.truck_of(m.my_team); me = m.me; await w(0.5)
+	if k == "kampf":
+		var foes: Array = S.chrs.filter(func(c): return c.team == 1); me.pos = Vector3(-10, 0, -118); m.yaw = -PI / 2; var i := 0
+		for f in foes: f.pos = Vector3(-1 + i * 2.0, 0, -119.5 + i * 1.5); f.veh = -1; i += 1
+		for vv in S.vehs: vv.seats = vv.seats.map(func(x): return -1 if x >= 0 and S.chrs[x].veh < 0 else x)
+		S._give(me, "smg", 90, me.pos); inp({"aim": true, "fire": true}); await w(0.7); await shot("mp"); S._give(me, "shotgun", 9, me.pos); await w(0.8); await shot("schrot"); inp({}); me.hp = 100; S.die(foes[0], me, "smg"); await w(0.25); await shot("tot1"); await w(0.7); await shot("tot2")
+	if k == "kampf2":
+		var foes: Array = S.chrs.filter(func(c): return c.team == 1); foes[0].veh = -1; foes[0].pos = Vector3(-8, 0, -119); me.pos = Vector3(-10, 0, -118); m.yaw = -PI / 2; S.die(foes[0], me, "smg"); await w(0.6)
+		me.pos = foes[0].pos + Vector3(-1.2, 0, 0); await w(0.2); S.act(me, "grab", foes[0].id); await w(0.9); inp({"f": 1.0}); await w(0.5); await shot("tragen"); inp({}); S.drop_held(me)
+		var mate: Chr = S.chrs.filter(func(c): return c.team == 0 and c != me)[0]; S.leave(mate); mate.pos = me.pos + Vector3(1.3, 0, 0.4); S.die(mate, foes[1], "x")
+		for f in foes: f.alive = false; f.pos = Vector3(-100, 0, 100)
+		await w(0.8); S.act(me, "revive", mate.id); await w(0.7); await shot("spritze"); S._explode(me.pos + Vector3(7, 0.5, -2), 5.0, 1, 0, me); await w(0.08); await shot("bombe"); await w(6.6); await shot("aufspringen")
+	if k == "wagen":
+		for p in ["cannon", "ram", "plate", "plate", "plate", "plate", "motor", "motor", "turbo", "waffle", "freezer", "cannon"]: S._mount(v, p)
+		var ts: Array = []; for t in 4: ts.append(S.truck_of(t))
+		var i := 0
+		for q in ts: q.pos = Vector3(-120 + i * 7.5, 0, -117.3); q.yaw = PI / 2 + 0.5; q.seats = [-1, -1, -1]; i += 1
+		for c in S.chrs: c.veh = -1; c.pos = Vector3(100, 0, 100 + c.id)
+		me.pos = Vector3(-108, 0, -124.5); m.yaw = PI; m.pitch = -0.12; await w(0.7); await shot("alle"); me.pos = v.pos + Vector3(-3, 0, 4); m.yaw = 0.6; await w(0.4); await shot("teile"); S.enter(me, v, 2); await w(0.3); m.yaw = -1.4; m.pitch = -0.1; inp({"fire": true}); await w(0.5); await shot("kanone"); inp({}); S.leave(me); await w(0.4); await shot("dach"); me.jump = true; inp({"f": 1.0}); await w(0.35); await shot("sprung"); inp({})
+	if k == "wagen2":
+		v.pos = Vector3(-120, 0, -117.3); v.vel = Vector2.ZERO; v.seats = [-1, -1, -1]; for c in S.chrs: c.veh = -1; c.pos = Vector3(100, 0, 100 + c.id)
+		me.pos = v.pos + Vector3(-9, 0, 1.5); me.roof = -1; m.yaw = -1.75; v.team = 1; v.hp = 10; await w(0.3); S.hurt_veh(v, 50, me); await w(0.06); await shot("boom1"); await w(0.15); await shot("boom2"); await w(2.0); await shot("wrack")
+	if k == "laden":
+		S.money[0] = 700; var mk = S.city.shops.filter(func(q): return q.kind == "markt")[0]; me.pos = mk.pos; m.yaw = PI; await w(0.4); await shot("markt"); m.yaw = 0; m.press(KEY_E); await w(0.3); await shot("marktmenue"); m.hud.close_panel(); var de = S.city.shops.filter(func(q): return q.kind == "dealer")[0]; me.pos = de.pos + Vector3(0, 0, -0.5); m.yaw = PI; await w(0.4); await shot("haendler"); m.press(KEY_E); await w(0.3); await shot("haendlermenue"); m.hud.close_panel()
+	if k == "laden2":
+		S.money[0] = 700
+		var wk: Dictionary = {}; var wi := 0
+		for i in S.city.shops.size(): if S.city.shops[i].kind == "werkstatt": wk = S.city.shops[i]; wi = i; break
+		v.pos = wk.pos; v.yaw = 0; v.vel = Vector2.ZERO; v.seats = [-1, -1, -1]
+		for c in S.chrs: if c.team == 0: c.veh = -1; c.pos = wk.pos + Vector3(6, 0, 8 + c.id)
+		await w(0.2); S.enter(me, v, 0); m.yaw = 0.5; m.look_t = -5; await w(0.4); await shot("werkstatt"); m.press(KEY_F); await w(0.3); await shot("werkstattmenue"); m.hud.close_panel(); S.leave(me); var l: Dictionary = S.city.lager[0]; S._gate(0, true); me.pos = l.door + Vector3(0, 0, 1); m.yaw = 0; await w(0.6); await shot("tor"); me.pos = l.in; await w(0.4); await shot("lager")
+	if k == "rest":
+		me.pos = Vector3(182, 0, -10); m.yaw = -1.2; m.pitch = -0.05; await w(0.4); await shot("strand"); me.pos = Vector3(-120, 0, 0); m.yaw = 0.3; await w(0.4); await shot("park"); me.pos = Vector3(10, 0, 12); m.yaw = 2.6; await w(0.4); await shot("marktplatz"); me.pos = Vector3(120, 0, 100); m.yaw = 2.2; await w(0.4); await shot("industrie"); me.pos = Vector3(-122, 0, 100); m.yaw = -2.2; await w(0.4); await shot("villen")
+	if k == "rest2":
+		me.pos = Vector3(-122, 0, 100); m.yaw = -2.2; S._police(0); S.chrs[-1].pos = me.pos; var pv: Veh = S.vehs[-1]; pv.pos = me.pos + Vector3(4, 0, 9); await w(0.5); await shot("polizei"); me.hp = 20; S.hurt(me, 15, S.chrs[4], "x"); await w(0.15); await shot("treffer"); S.die(me, S.chrs[4], "x"); await w(1.2); await shot("zuschauen"); S.winner = 0; await w(1.0); await shot("sieg"); await w(3.5); await shot("ende")
 	print("FERTIG ", Time.get_ticks_msec()); get_tree().quit()
