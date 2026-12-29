@@ -9,7 +9,7 @@ def m_ink(p):
 def m_cheese(p):
     k=kunde(p,skin=E_,w=1.06,top=mat('#7a9ab0',.8),hose=mat('#6a5a48',.7),lh=(-.58,-.2,.58),rh=(.58,-.2,.58)); haar(k,'weg','#c8924a'); nett(k,'#a87434'); c=mat('#ffd21e',.55); g=kappe(k,'#ffd21e','#ffd21e'); [ball(g,r,mat('#b8780e',.7),(sin(a)*R,-cos(a)*R,z),(1,1,1)) for a,z,R,r in((.45,.11,.297,.06),(-.3,.14,.288,.05),(-.95,.09,.3,.055),(.08,.215,.23,.045),(1.05,.17,.27,.05))]
 def m_atom(p):
-    k=kunde(p,skin=B_,top=stripes('#f4efe2','#8a9aa8',8,.35,1),arm=stripes('#f4efe2','#8a9aa8',7,.35,1),hose=mat('#5a4a40',.7),**H); haar(k,'zopf','#7a3a1c'); nett(k,'#7a3a1c'); brille(k,.108,mat('#2a2a30',.3),mat('#a8ff5a',.03,0,0,.92),True,.018)
+    k=kunde(p,skin=B_,top=stripes('#f4efe2','#8a9aa8',8,.35,1),arm=stripes('#f4efe2','#8a9aa8',7,.35,1),hose=mat('#5a4a40',.7),**H); haar(k,'zopf','#7a3a1c'); nett(k,'#7a3a1c'); brille(k,.108,mat('#2a2a30',.3),mat('#7dff2a',.15,0,0,0,.6),True,.018)
 def m_uni(p):
     k=kunde(p,skin=C_,form='kleid',top=mat('#6a9a8a',.75),hose=mat('#3a4450',.7),**H); haar(k,'lang','#3a1c14'); nett(k,'#3a1c14'); torus(k.g,.285,.025,mat('#4a7a6a',.6),(0,0,.71),s=(1,.93,1))
     for i,c in enumerate(('#ff5a7a','#ffd23a','#6ae0ff','#b88aff')): d=i*.042; sweep(k.h,[(.1+d*.7,-.235+d*.2,.33-d*.35),(.24+d*.6,-.235+d*.3,.22-d*.1),(.33+d*.5,-.13,.0),(.32+d*.6,-.12,-.25),(.35+d*.7,-.13,-.45)],[.02,.034,.034,.034,.006],mat(c,.45),seg=12)
