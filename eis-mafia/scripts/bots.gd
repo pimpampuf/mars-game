@@ -1,0 +1,448 @@
+class_name Bots
+extends RefCounted
+# Computergegner und Mitspieler. Jedes Team hat einen Plan (T), jede Figur einen eigenen Kopf (B).
+class T:
+	var goal := "start"; var pos := Vector3.ZERO; var path := PackedVector3Array(); var pi := 0; var t := 0.0; var until := 0.0; var tgt := -1; var d := -1
+	var stuck := 0.0; var rev := 0.0; var rs := 1.0; var wait := 0.0; var order := ""; var heist_cd := 0.0; var hunt_cd := 0.0; var last := Vector3.ZERO; var think := 0.0; var trapped := false; var shop_cd := 0.0; var wish := ""
+class B:
+	var mode := "ride"; var path := PackedVector3Array(); var pi := 0; var goal := Vector3.INF; var think := 0.0; var tgt := -1; var tv := -1; var seen := 0.0; var err := Vector2.ZERO; var errt := 0.0
+	var strafe := 1.0; var st := 0.0; var a = null; var stuck := 0.0; var last := Vector3.ZERO; var react := 0.0; var until := 0.0; var repath := 0.0; var skip := {}; var since := 0.0
+var s: Sim
+var teams: Array = [T.new(), T.new(), T.new(), T.new()]
+var cool := T.new()
+var cars := {}       # Streifenwagen -> T
+const ERR := [5.8, 4.0, 2.3]
+const REACT := [1.1, 0.75, 0.4]
+
+func order(c: Chr, what: String) -> void:
+	teams[c.team].order = what; teams[c.team].until = 0
+	s.ev(["msgt", c.team, "%s: %s" % [c.name, "Folgt mir!" if what == "follow" else "Fahrt allein los!"]])
+func tick(dt: float) -> void:
+	for t in 4: if not s.out[t]: _team(t, teams[t], dt)
+	_coolcar(dt)
+	for c in s.chrs:
+		if c.peer != 0: continue
+		if c.bot == null: c.bot = B.new(); c.bot.think = s.rng.randf()
+		c.mv = Vector3.ZERO; c.jump = false; c.fire = false; c.aim = false; c.sprint = false
+		if c.alive: _bot(c, c.bot, dt)
+		else: c.bot.mode = "ride"; c.bot.goal = Vector3.INF
+	for id in cars: _patrol(s.vehs[id], cars[id], dt)
+
+# ================================================================ Team
+func humans(t: int) -> Array: return s.chrs.filter(func(c): return c.team == t and c.peer != 0)
+func dead_mates(t: int) -> Array: return s.chrs.filter(func(c): return c.team == t and not c.alive)
+func _team(t: int, q: T, dt: float) -> void:
+	q.think -= dt
+	var v := s.truck_of(t)
+	if q.think <= 0: q.think = 0.5; _plan(t, q, v)
+	if v == null or v.dead: return
+	# Fallen im eigenen Lager
+	var L: Dictionary = s.lager[t]
+	if L.open and L.by >= 0 and s.time - L.since > 15 and s.time > L.cd and not q.trapped:
+		q.trapped = true
+		if humans(t).is_empty() and s.rng.randf() < 0.25 + 0.2 * s.skill:
+			for c in s.chrs: if c.team == t: s.trap(c); break
+	if not L.open: q.trapped = false
+	var di: int = v.seats[0]
+	if di < 0 or s.chrs[di].peer != 0: return
+	_drive(s.chrs[di], v, q, dt)
+func _ready_to_go(t: int, v: Veh, q: T) -> bool:
+	var all_ := true
+	for c in s.chrs:
+		if c.team != t or not c.alive or c.veh == v.id or c.roof == v.id: continue
+		if c.peer != 0:
+			if q.order != "go" and c.pos.distance_to(v.pos) < 70: return false
+		elif c.pos.distance_to(v.pos) < 45: all_ = false
+	return all_ or q.wait > 12
+func _goal(q: T, g: String, p: Vector3, dur := 60.0) -> void: q.goal = g; q.pos = p; q.path = PackedVector3Array(); q.until = s.time + dur; q.stuck = 0; q.wait = 0
+func _plan(t: int, q: T, v: Veh) -> void:
+	if v == null or v.dead: q.goal = "none"; return
+	var alarm: Dictionary = s.lager[t]
+	if q.goal != "flee" and (v.hp < v.maxhp * 0.35 or s.alive_n(t) < 2) and _danger(t, v.pos, 40) > 0 and s.time - v.hurt < 5 and v.seats[0] >= 0: s.stop_sell(v); _retreat(t, q, v, 16); return
+	q.wait += 0.5
+	if q.goal == "sell" and not v.sell.is_empty() and s.time < q.until: return
+	if q.goal == "shop" and s.time < q.until: _shopping(t, q, v); return
+	if s.time < q.until and q.goal != "none" and q.goal != "start":
+		if q.goal == "hunt":
+			var e: Veh = s.vehs[q.tgt]
+			if e.dead or e.team == t or e.team < 0 or v.hp < v.maxhp * 0.3: q.until = 0
+			else: q.pos = e.pos
+		elif q.goal == "revive":
+			if s.chrs[q.tgt].alive: q.until = 0
+			else: q.pos = s.chrs[q.tgt].pos
+		if s.time < q.until: return
+	# Tote zuerst
+	for m in dead_mates(t):
+		if m.in_veh == v.id: continue
+		if _danger(t, m.pos, 34) > s.alive_n(t) - (1 if v.count("cannon") else 0) and fmod(s.time + t * 17, 60.0) < 38.0: _retreat(t, q, v, 14); return
+		q.tgt = m.id; _goal(q, "revive", m.pos, 45); return
+	var stockn := v.tubs.size() + (1 if v.sig != "" else 0)
+	if v.tubs.size() < 2 or v.waffles < 5 or v.cups < 5 or (v.hp < v.maxhp * 0.45 and s.money[t] > 70):
+		if s.money[t] >= 30: var m := _shop(t, "markt", v.pos); _goal(q, "shop", s.city.shops[m].pos, 60); q.tgt = m; return
+	if (alarm.open and alarm.by >= 0) or alarm.alarm > s.time:
+		if v.pos.distance_to(s.city.lager[t].pos) < 200: _goal(q, "defend", s.city.lager[t].door, 30); return
+	var nparts := v.parts.size()
+	q.wish = _wish(t, v)
+	if q.wish != "" and s.time > q.shop_cd and s.money[t] > D.PARTS[q.wish].cost + 60 + nparts * 15: var m := _shop(t, "werkstatt", v.pos); _goal(q, "shop", s.city.shops[m].pos + Vector3(0, 0, 1.0), 70); q.tgt = m; return
+	if s.money[t] > 260 and s.time > q.shop_cd and s.rng.randf() < 0.35 and s.chrs.any(func(c): return c.team == t and c.alive and c.weapon == "pistol" and c.peer == 0): q.shop_cd = s.time + 60; var m := _shop(t, "dealer", v.pos); _goal(q, "shop", s.city.shops[m].pos, 60); q.tgt = m; return
+	# Verteidigen und jagen
+	var e := _hunt_target(t, v, q)
+	if e >= 0: q.tgt = e; q.hunt_cd = s.time + s.rng.randf_range(50, 110); _goal(q, "hunt", s.vehs[e].pos, 45); return
+	if s.time > 330 and s.time > q.heist_cd and humans(t).is_empty() and s.rng.randf() < 0.16:
+		var o: int = (t + 1 + s.rng.randi() % 3) % 4; q.heist_cd = s.time + 240
+		if not s.out[o] and s.lager[o].tubs.size() and s.time > s.lager[o].rest and v.tubs.size() < v.cap(): q.tgt = o; _goal(q, "heist", s.city.lager[o].door, 85); return
+	_plan_sell(t, q, v)
+func _danger(t: int, p: Vector3, r: float) -> int:
+	var n := 0
+	for e in s.chrs: if e.alive and e.team != t and e.pos.distance_to(p) < r: n += 1
+	return n
+func _retreat(t: int, q: T, v: Veh, dur: float) -> void:
+	var best := s.city.lager[t].park as Vector3; var bs := -1e9
+	for i in 10:
+		var p := s.city.road_near(Vector3(s.rng.randf_range(-170, 170), 0, s.rng.randf_range(-170, 170))); var o: int = s.owner[City.dist_at(p)]
+		var sc := -p.distance_to(v.pos) / 60.0 - _danger(t, p, 60) * 1.5 + (1.5 if o == t else 0.0)
+		if p.distance_to(v.pos) > 60 and sc > bs: bs = sc; best = p
+	_goal(q, "flee", best, dur)
+func _hunt_target(t: int, v: Veh, q: T) -> int:
+	if s.time < D.SAFE * 0.9 or v.hp < v.maxhp * 0.55: return -1
+	for d in 9:
+		if s.owner[d] == t and s.time - s.attack[d][0] < 25 and s.attack[d][1] != t:
+			var e := s.truck_of(s.attack[d][1])
+			if e and City.dist_at(e.pos) == d and e.pos.distance_to(v.pos) < 230: return e.id
+	if s.time < q.hunt_cd: return -1
+	var best := -1; var bs := 0.0; var end := clampf((s.time - 900) / 900.0, 0, 1)
+	for e in s.vehs:
+		if e.kind != "truck" or e.dead or e.team < 0 or e.team == t or e.team > 3 or s.out[e.team]: continue
+		var sc: float = 1.0 - e.pos.distance_to(v.pos) / 220.0 + (0.4 if e.hp < e.maxhp * 0.5 else 0.0) + 0.15 * (v.parts.size() - e.parts.size()) + 0.12 * s.districts(e.team) + end * 0.6 + (0.3 if s.alive_n(e.team) < 3 else 0.0)
+		if sc > bs: bs = sc; best = e.id
+	return best if s.rng.randf() < clampf(bs * 0.45, 0, 0.8) else -1
+func _shop(t: int, k: String, p: Vector3) -> int:
+	var best := 0; var bd := 1e9
+	for i in s.city.shops.size():
+		if s.city.shops[i].kind != k: continue
+		var o: int = s.owner[s.city.shops[i].d]; var d: float = s.city.shops[i].pos.distance_to(p) * (1.0 if o in [t, -1] else 1.7)
+		if s.time < D.SAFE and D.DSTART[s.city.shops[i].d] not in [t, -1]: d *= 4
+		if d < bd: bd = d; best = i
+	return best
+func _plan_sell(t: int, q: T, v: Veh) -> void:
+	var best := -1; var bs := -1e9
+	for d in 9:
+		var o: int = s.owner[d]
+		if s.time < D.SAFE and D.DSTART[d] >= 0 and D.DSTART[d] != t: continue
+		var sc: float = -City.center(d).distance_to(v.pos) / 90.0 + s.rng.randf() * 1.2
+		if o == t: sc += 2.4 if s.pop[d][t] < 62 else -1.5
+		elif o < 0: sc += 3.0 + s.pop[d][t] * 0.025
+		else: sc += 1.4 + (100 - s.pop[d][o]) * 0.022 + s.pop[d][t] * 0.02 + (2.0 if v.sig == D.FAMS[o] else 0.0) - s.districts(t) * 0.05 + s.districts(o) * 0.2
+		if d == q.d: sc += 0.8
+		if s.time < D.SAFE and o == t: sc += 4.0
+		for e in s.vehs: if e.kind == "truck" and e.team != t and e.team >= 0 and not e.dead and City.dist_at(e.pos) == d: sc -= 1.3
+		if sc > bs: bs = sc; best = d
+	q.d = best
+	var c := City.center(best); var pick := v.pos; var bd := 1e9
+	for i in 26:
+		var a := s.rng.randf_range(-50, 50); var line := (s.rng.randi() % 3 - 1) * 60.0; var p := Vector3(a, 0, line) if s.rng.randf() < 0.5 else Vector3(line, 0, a)
+		var off := 1.0 if s.rng.randf() < 0.5 else -1.0; p = c + p + (Vector3(0, 0, 2.7 * off) if absf(p.z - line) < 0.01 and p.x == a else Vector3(2.7 * off, 0, 0))
+		if absf(fposmod(p.x + 180 + 30, 60) - 30) < 13 and absf(fposmod(p.z + 180 + 30, 60) - 30) < 13: continue
+		if s.stops.any(func(z): return z.p.distance_to(p) < D.STOP_RADIUS + 4): continue
+		if absf(p.x) > 184 or absf(p.z) > 184: continue
+		var dd := p.distance_to(v.pos) + s.rng.randf() * 40
+		if dd < bd: bd = dd; pick = p
+	_goal(q, "sell", pick, 50)
+const WISH := [["cannon", "motor", "plate", "waffle", "plate", "turbo", "cannon", "plate", "motor", "ram"], ["motor", "cannon", "turbo", "plate", "plate", "waffle", "motor", "cannon", "plate"], ["plate", "cannon", "waffle", "plate", "motor", "plate", "ram", "plate", "motor", "cannon"], ["ram", "motor", "cannon", "plate", "motor", "turbo", "plate", "waffle", "cannon"]]
+func _wish(t: int, v: Veh) -> String:
+	var have := {}
+	for k in WISH[t]:
+		have[k] = have.get(k, 0) + 1
+		if v.count(k) < have[k]: return k
+	return ""
+func _shopping(t: int, q: T, v: Veh) -> void:
+	if v.pos.distance_to(s.city.shops[q.tgt].pos) > 11 or v.speed() > 1: return
+	var c: Chr = null
+	for m in s.chrs: if m.team == t and m.alive and m.peer == 0 and m.veh == v.id: c = m; break
+	if c == null: return
+	var sh: Dictionary = s.city.shops[q.tgt]; q.until = s.time + 3
+	var can := func(k): return s.money[t] >= s.cost(t, q.tgt, k)
+	if sh.kind == "markt":
+		if v.hp < v.maxhp * 0.6 and can.call("repair") and not c.items.has("repair"): s.buy(c, q.tgt, "repair"); return
+		if c.items.has("repair") and v.hp < v.maxhp * 0.6: s.money[t] += 0; c.items.erase("repair"); v.freeze = 6.0; v.hp = minf(v.maxhp, v.hp + v.maxhp * 0.5); q.until = s.time + 6; s.ev(["repaired", v.id]); return
+		for k in ["waffles", "cups"]: if v.get(k) < 12 and can.call(k): s.buy(c, q.tgt, k); return
+		if v.tubs.size() < v.cap() and can.call("tub:vanille"):
+			for f in D.NORMAL:
+				if not v.tubs.any(func(x): return x.f == f): s.buy(c, q.tgt, "tub:" + f); return
+		for m in s.chrs: if m.team == t and m.alive and m.peer == 0 and m.veh == v.id and not m.items.has("pills") and s.money[t] > 90: s.buy(m, q.tgt, "pills"); return
+	elif sh.kind == "werkstatt":
+		if v.freeze > 0: q.until = s.time + 2; return
+		var k := _wish(t, v)
+		if k != "" and can.call(k): s.buy(c, q.tgt, k); q.until = s.time + 11; return
+		q.shop_cd = s.time + 45
+	elif sh.kind == "dealer":
+		for m in s.chrs:
+			if m.team != t or m.peer != 0 or m.veh != v.id: continue
+			for k in s.dealer[q.tgt]: if D.WEAPONS.has(k) and m.weapon == "pistol" and can.call(k): s.buy(m, q.tgt, k); return
+	q.until = 0
+# ---- Fahren
+func _drive(c: Chr, v: Veh, q: T, dt: float) -> void:
+	c.thr = 0; c.steer = 0; c.hb = false; c.nitro = false
+	if not v.sell.is_empty() or v.freeze > 0: q.wait = 0; return
+	if q.goal in ["none", "start"]: return
+	if not _ready_to_go(c.team, v, q) and v.speed() < 3: return
+	var d := v.pos.distance_to(q.pos); var near := {"sell": 5.0, "shop": 9.5, "revive": 9.0, "hunt": 13.0, "heist": 9.0, "defend": 12.0}.get(q.goal, 6.0) as float
+	if q.goal == "shop" and s.city.shops[q.tgt].kind == "werkstatt": near = 8.5
+	if q.goal == "hunt":
+		var e: Veh = s.vehs[q.tgt]
+		if d < 30 and e.speed() > 4 and s.city.sees(v.pos + Vector3(0, 1.5, 0), e.pos + Vector3(0, 1.5, 0)): steer_to(c, v, e.pos + e.vel3() * 0.6, 30.0, q, dt); c.nitro = true; return
+		if v.count("ram") and d < 34 and e.speed() < 4 and s.city.sees(v.pos + Vector3(0, 1.5, 0), e.pos + Vector3(0, 1.5, 0)) and int(s.time / 7) % 2 == 0: steer_to(c, v, e.pos, 30.0, q, dt); c.nitro = true; return
+	if d < near:
+		if v.speed() > 0.6: c.thr = -1.0 if v.vel.dot(v.fwd2()) > 0.5 else 0.0; c.hb = true
+		elif q.goal == "sell":
+			var b := s.sell_block(v)
+			if b == "": s.music(c); q.until = s.time + 110
+			else: q.until = 0
+		return
+	if q.path.is_empty() or (q.goal == "hunt" and s.time - q.t > 2.5): q.path = s.city.road_path(v.pos, q.pos); q.path.append(q.pos if q.goal != "sell" else q.pos); q.pi = 0; q.t = s.time
+	follow(c, v, q, dt)
+func follow(c, v: Veh, q: T, dt: float) -> void:
+	while q.pi < q.path.size() - 1 and v.pos.distance_to(q.path[q.pi]) < 7.0: q.pi += 1
+	if q.pi < q.path.size() - 1 and q.pi > 0:
+		var a := q.path[q.pi]; var n := q.path[q.pi + 1]
+		if (a - v.pos).dot(n - a) < 0 and v.pos.distance_to(a) < 14 and v.pos.distance_to(n) < a.distance_to(n): q.pi += 1
+	var p := q.path[mini(q.pi, q.path.size() - 1)]; var lim := 40.0
+	if q.pi < q.path.size() - 1:
+		var a := (p - v.pos).normalized(); var b := (q.path[q.pi + 1] - p).normalized()
+		if a.dot(b) < 0.7: lim = maxf(8.0, v.pos.distance_to(p) * 0.95)
+	else: lim = maxf(4.0, v.pos.distance_to(p) * 0.8)
+	steer_to(c, v, p, lim, q, dt)
+func steer_to(c, v: Veh, p: Vector3, lim: float, q: T, dt: float) -> void:
+	var l := v.to_local(p); var ang := atan2(l.x, -l.z); var sp := v.vel.dot(v.fwd2())
+	# Hindernisse voraus
+	var f := D.fwd(v.yaw); var look := clampf(sp * 0.9, 5, 16)
+	for o in s.vehs:
+		if o == v or o.dead or (o.kind == "moped") or (q.goal == "hunt" and o.id == q.tgt): continue
+		var ol: Vector3 = v.to_local(o.pos)
+		if ol.z < -1 and ol.z > -look - 3 and absf(ol.x) < 2.4 + (0.8 if o.kind == "truck" else 0.0):
+			ang += (-0.45 if ol.x > -0.3 else 0.45); lim = minf(lim, 9.0)
+	var thr := 1.0; var st := clampf(ang * 1.9, -1, 1)
+	if absf(ang) > 1.0: lim = minf(lim, 6.5)
+	elif absf(ang) > 0.45: lim = minf(lim, 11.0)
+	if sp > lim: thr = -1.0 if sp > lim + 2 else 0.0
+	if v.pos.distance_to(q.last) < 0.6 * dt * 4: q.stuck += dt
+	else: q.stuck = maxf(0, q.stuck - dt * 2)
+	q.last = v.pos
+	if q.stuck > 1.1 and q.rev <= 0: q.rev = s.rng.randf_range(0.9, 1.7); q.stuck = 0; q.rs = -1.0 if s.rng.randf() < 0.25 else 1.0
+	if q.rev > 0:
+		q.rev -= dt; thr = -1.0; st = -signf(ang) * q.rs
+		if q.rev <= 0: q.path = PackedVector3Array() if q.goal != "cool" else q.path
+	c.thr = thr; c.steer = st; c.nitro = absf(ang) < 0.15 and lim > 25 and q.goal in ["hunt", "revive", "defend", "flee"]
+class Dummy:
+	var thr := 0.0
+	var steer := 0.0
+	var nitro := false
+	var hb := false
+func _coolcar(dt: float) -> void:
+	for v in s.vehs:
+		if v.kind != "cool" or v.dead: continue
+		v.nthr = 0; v.nsteer = 0
+		if v.hp < v.maxhp * 0.45: return
+		cool.goal = "cool"
+		if cool.path.is_empty() or cool.pi >= cool.path.size() - 1 and v.pos.distance_to(cool.path[-1]) < 8:
+			var p := City.center(s.rng.randi() % 9) + Vector3([0, 0, 60, -60][s.rng.randi() % 4], 0, s.rng.randf_range(-40, 40)); cool.path = s.city.road_path(v.pos, p); cool.pi = 0; cool.wait = 14.0; s.ev(["bell", v.id])
+		if cool.wait > 0: cool.wait -= dt; return
+		for c in s.chrs: if c.alive and c.veh < 0 and c.team < 4 and c.pos.distance_to(v.pos) < 7 and c.peer != 0: return
+		var dm := Dummy.new(); follow(dm, v, cool, dt); v.nthr = dm.thr * 0.9; v.nsteer = dm.steer; return
+func _patrol(v: Veh, q: T, dt: float) -> void:
+	if v.dead or v.seats[0] < 0: return
+	var c: Chr = s.chrs[v.seats[0]]
+	if c.team != 4: return
+	c.thr = 0; c.steer = 0; c.hb = false; q.think -= dt
+	if q.think <= 0:
+		q.think = 3.0; var bd := 1e9
+		for e in s.chrs: if e.alive and e.team < 4 and e.pos.distance_to(v.pos) < bd: bd = e.pos.distance_to(v.pos); q.pos = e.pos
+		q.path = s.city.road_path(v.pos, q.pos); q.path.append(q.pos); q.pi = 0
+	if v.pos.distance_to(q.pos) < 18 and s.city.sees(v.pos + Vector3(0, 1.5, 0), q.pos + Vector3(0, 1.5, 0)):
+		c.hb = true; c.thr = -1 if v.vel.dot(v.fwd2()) > 1 else 0
+		if v.speed() < 3: for i in v.seats: if i >= 0: s.leave(s.chrs[i])
+	elif q.path.size(): q.goal = "patrol"; follow(c, v, q, dt)
+
+# ================================================================ Einzelne Figur
+func _bot(c: Chr, b: B, dt: float) -> void:
+	b.think -= dt; b.st -= dt; b.repath -= dt; b.react = maxf(0, b.react - dt)
+	if b.think <= 0: b.think = 0.35 + s.rng.randf() * 0.15; _look(c, b); _decide(c, b)
+	var v: Veh = s.vehs[c.veh] if c.veh >= 0 else null
+	if v:
+		if c.seat == 0: return
+		if v.kind == "truck" and c.seat == 1: _serve(c, b, v, dt); return
+		if b.tgt >= 0 or b.tv >= 0: _shoot(c, b, dt)
+		else: c.yaw = lerp_angle(c.yaw, v.yaw, 3 * dt); c.pitch = 0
+		return
+	if not c.act.is_empty():
+		if c.act.k == "revive" and b.tgt >= 0 and c.hit_t < 1.0 and c.act.t < c.act.d * 0.6: s.cancel(c)
+		if c.act.get("k") != "pills": return
+	if b.mode == "fight" and b.tgt >= 0 and s.chrs[b.tgt].alive: _fight(c, b, dt); return
+	if b.goal == Vector3.INF: return
+	var d := Vector2(b.goal.x - c.pos.x, b.goal.z - c.pos.z).length()
+	if d > b.until: _walk(c, b, b.goal, dt)
+	elif b.a: s.act(c, b.a[0], b.a[1] if b.a.size() > 1 else null); b.think = minf(b.think, 0.1)
+	if b.tgt >= 0 and b.seen > 0.4 and c.carry.is_empty(): _shoot(c, b, dt)
+func _look(c: Chr, b: B) -> void:
+	var best := -1; var bd := 48.0 if c.weapon in ["rifle", "launcher"] or (c.veh >= 0 and c.seat == 2) else 36.0
+	for e in s.chrs:
+		if e.team == c.team or not e.alive or s.is_safe(e) or (e.veh >= 0 and s.vehs[e.veh].kind == "truck" and e.seat < 2): continue
+		var d: float = e.pos.distance_to(c.pos) * (0.7 if e.id == b.tgt else 1.0)
+		if d < bd and s.city.sees(c.eye(), e.pos + Vector3(0, 1.2, 0)): bd = d; best = e.id
+	if best != b.tgt: b.react = REACT[s.skill]; b.seen = 0.0
+	b.tgt = best; b.tv = -1
+	if best < 0 or (s.gunner(c) and bd > 12) or c.weapon == "launcher":
+		var vd := 52.0 if s.gunner(c) else 34.0
+		for e in s.vehs:
+			if e.dead or e.kind != "truck" or e.team < 0 or e.team == c.team or e.seats.all(func(x): return x < 0) or (s.time < D.SAFE and D.DSTART[City.dist_at(e.pos)] == e.team): continue
+			var d: float = e.pos.distance_to(c.pos)
+			if d < vd and s.city.sees(c.eye(), e.pos + Vector3(0, 2.0, 0)): vd = d; b.tv = e.id
+	if b.tgt >= 0 or b.tv >= 0: b.seen += 0.4
+	else: b.seen = 0
+func _go(b: B, m: String, p: Vector3, r: float, a = null) -> void:
+	if b.goal == Vector3.INF or b.goal.distance_to(p) > 2.0: b.path = PackedVector3Array(); b.since = s.time
+	if s.time - b.since > 14 and m in ["take", "loot"]: b.skip[a[1]] = s.time + 60; b.since = s.time
+	b.mode = m; b.goal = p; b.until = r; b.a = a
+func _side(v: Veh, p: Vector3, z := 0.5) -> Vector3:
+	var a := v.to_world(Vector3(-v.hw - 0.75, 0, z)); var c := v.to_world(Vector3(v.hw + 0.75, 0, z))
+	if not s.city.clear(a, 0.3): return c
+	if not s.city.clear(c, 0.3): return a
+	return a if a.distance_to(p) < c.distance_to(p) else c
+func _decide(c: Chr, b: B) -> void:
+	var t := c.team; var v: Veh = s.truck_of(t) if t < 4 else null
+	if c.hp < 48 and c.hit_t > 1.2 and c.act.is_empty() and c.carry.is_empty() and not (c.veh >= 0 and c.seat == 0):
+		var i := c.items.find("medkit") if c.hit_t > 5 and c.veh < 0 else -1
+		if i < 0: i = c.items.find("pills")
+		if i >= 0: s.use_item(c, i)
+	if t == 4: _police_bot(c, b); return
+	var q: T = teams[t]
+	if not c.act.is_empty(): return
+	if c.veh >= 0:
+		var cv: Veh = s.vehs[c.veh]
+		if cv.kind != "truck": s.leave(c); return
+		# Platz verteilen: Fahrer, dann Schütze, dann Verkäufer. Beim Verkaufen muss hinten jemand stehen
+		if cv.seats[0] < 0 and c.seat != 0 and cv.sell.is_empty() and (humans(t).all(func(h): return not h.alive or h.veh != cv.id) or q.order == "go" or cv.seats.all(func(x): return x < 0 or s.chrs[x].peer == 0)): s.swap_seat(c, 0); return
+		if not cv.sell.is_empty():
+			if cv.seats[1] < 0 and c.seat == 2: s.swap_seat(c, 1); return
+			if cv.seats[1] < 0 and c.seat == 0 and cv.speed() < 0.5: s.swap_seat(c, 1); return
+			if c.seat == 1 and cv.seats[0] < 0 and cv.sell.left <= 0 and s.front_cust(cv).is_empty(): s.swap_seat(c, 0); return
+		if cv.speed() < 2.0:
+			for m in dead_mates(t):
+				if (m.in_veh == cv.id or (m.in_veh < 0 and m.pos.distance_to(cv.pos) < 26 and m.held_by < 0 and _safe_revive(t, m, c))) and not _claimed(t, m.id, c) and (c.seat != 0 or s.alive_n(t) == 1): s.leave(c); b.think = 0; return
+			if q.goal == "hunt" and c.seat == 1 and s.vehs[q.tgt].pos.distance_to(cv.pos) < 26 and s.vehs[q.tgt].speed() < 3: s.leave(c); return
+			if q.goal in ["heist", "defend"] and c.seat > 0 and cv.pos.distance_to(q.pos) < 14 and s.time < q.until: s.leave(c); return
+			if not cv.sell.is_empty() and c.seat == 0 and cv.sell.left > 1 and b.tgt < 0 and _loot_near(c.pos, 24, b) >= 0 and cv.seats[1] >= 0: s.leave(c); return
+			if c.seat > 0 and b.tgt >= 0 and s.chrs[b.tgt].veh < 0 and s.chrs[b.tgt].pos.distance_to(c.pos) < 14 and cv.seats[0] >= 0 and not cv.sell.is_empty() and c.seat == 2 and not s.gunner(c): s.leave(c); return
+		return
+	# ---- zu Fuß
+	var il := s.city.in_lager(c.pos)
+	if il >= 0 and not s.lager[il].open:
+		if il == t: s._gate(t, true); s.lager[t].by = -1
+		return
+	if c.carry.is_empty() and b.tgt >= 0 and not (s.chrs[b.tgt].pos.distance_to(c.pos) > 26 and dead_mates(t).size()): b.mode = "fight"; return
+	if not c.carry.is_empty():
+		if c.carry.k == "corpse": s.act(c, "revive"); return
+		if v and v.pos.distance_to(c.pos) < 90: _go(b, "ride", _side(v, c.pos), 1.0, ["loadtub"])
+		else: s.drop_held(c)
+		return
+	for m in dead_mates(t):
+		if m.held_by >= 0 and s.chrs[m.held_by].team != t: b.tgt = m.held_by; b.mode = "fight"; return
+		if (m.pos.distance_to(c.pos) < 130 or v == null or v.dead) and _safe_revive(t, m, c) and not _claimed(t, m.id, c): _go(b, "revive", m.pos if m.in_veh < 0 else _side(s.vehs[m.in_veh], c.pos), 1.5, ["revive", m.id]); return
+	for g in s.ground:
+		if g.pos.distance_to(c.pos) < 13 and b.skip.get(g.id, 0.0) < s.time and s.can_take(c, g) and not g.k.begins_with("part:") and (not D.WEAPONS.has(g.k) or c.weapon == "pistol") and (g.k != "ammo" or c.weapon != "pistol") and (g.k != "bomb" or c.bombs < 2) and not (g.k.begins_with("tub:") and (v == null or v.tubs.size() >= v.cap())): _go(b, "take", g.pos, 1.0, ["take", g.id]); return
+	if v == null or v.dead:
+		var best: Veh = null; var bd := 1e9
+		for o in s.vehs:
+			if o.kind == "truck" and not o.dead and o.team < 0 and o.pos.distance_to(c.pos) < bd: bd = o.pos.distance_to(c.pos); best = o
+		if best: _go(b, "ride", _side(best, c.pos), 1.1, ["enter", best.id])
+		return
+	var hs := humans(t).filter(func(h): return h.alive)
+	if hs.size() and q.order == "follow" and hs[0].veh < 0: _go(b, "follow", hs[0].pos + D.right(hs[0].yaw) * (2.5 if c.slot % 2 else -2.5), 3.0); return
+	if q.goal == "hunt" and s.vehs[q.tgt].pos.distance_to(c.pos) < 32 and not s.vehs[q.tgt].dead and s.vehs[q.tgt].speed() < 5 and s.vehs[q.tgt].team != t and s.vehs[q.tgt].team >= 0:
+		var e: Veh = s.vehs[q.tgt]; var act := "steal" if e.seats[0] < 0 else ("robtub" if e.sig != "" or e.tubs.size() else "kick")
+		_go(b, "raid", _side(e, c.pos), 1.1, [act, e.id]); return
+	if q.goal == "heist" and s.time < q.until:
+		var L: Dictionary = s.lager[q.tgt]; var P: Dictionary = s.city.lager[q.tgt]
+		if L.open and L.taken < 2 and L.tubs.size() and s.time - L.since < 20: _go(b, "heist", P.fridge, 1.4, ["raid", q.tgt]); return
+		if not L.open and s.time > L.rest and L.trap <= 0: _go(b, "heist", P.door, 1.6, ["break", q.tgt]); return
+	if not v.sell.is_empty() and v.sell.left > 0 and v.seats[1] >= 0:
+		var l := _loot_near(c.pos, 24, b)
+		if l >= 0 and s.city.loot[l].pos.distance_to(v.pos) < 34: _go(b, "loot", s.city.loot[l].pos, 1.6, ["loot", l]); return
+	if v.speed() < 4 or v.pos.distance_to(c.pos) > 20: _go(b, "ride", _side(v, c.pos), 1.1, ["enter", v.id])
+func _safe_revive(t: int, m: Chr, c: Chr) -> bool:
+	# Umkämpfte Leichen erst nach einer Weile riskieren, sonst warten beide Seiten ewig
+	return _danger(t, m.pos, 30) <= s.alive_n(t) or fmod(s.time + c.team * 17, 60.0) > 38.0
+func _claimed(t: int, id: int, me: Chr) -> bool:
+	for c in s.chrs:
+		if c.team == t and c != me and c.alive and c.peer == 0 and c.bot and c.veh < 0 and c.bot.mode == "revive" and c.bot.a and c.bot.a[1] == id: return true
+		if c.team == t and c != me and c.act.get("k") == "revive" and c.act.a == id: return true
+	return false
+func _loot_near(p: Vector3, r: float, b: B) -> int:
+	var best := -1; var bd := r
+	for i in s.loot.size():
+		if s.loot[i] != "" and b.skip.get(i, 0.0) < s.time and s.city.loot[i].pos.distance_to(p) < bd: bd = s.city.loot[i].pos.distance_to(p); best = i
+	return best
+func _police_bot(c: Chr, b: B) -> void:
+	if c.veh >= 0:
+		if not cars.has(c.veh): cars[c.veh] = T.new()
+		return
+	if b.tgt >= 0: b.mode = "fight"; return
+	var best: Chr = null; var bd := 1e9
+	for e in s.chrs: if e.alive and e.team < 4 and e.pos.distance_to(c.pos) < bd: bd = e.pos.distance_to(c.pos); best = e
+	if best: _go(b, "hunt", best.pos, 8.0)
+func _walk(c: Chr, b: B, p: Vector3, dt: float) -> void:
+	if c.roof >= 0: c.mv = D.right(s.vehs[c.roof].yaw) * (-1.0 if s.city.clear(s.vehs[c.roof].to_world(Vector3(-2.2, 0, 0)), 0.3) else 1.0); return
+	if b.path.is_empty() or b.repath <= 0: b.path = s.city.walk_path(c.pos, p); b.pi = 0; b.repath = 2.5
+	while b.pi < b.path.size() - 1 and Vector2(b.path[b.pi].x - c.pos.x, b.path[b.pi].z - c.pos.z).length() < 1.0: b.pi += 1
+	var q := p if b.path.is_empty() or b.pi >= b.path.size() - 1 else b.path[b.pi]
+	var d := q - c.pos; d.y = 0
+	if d.length() < 0.15: return
+	c.mv = d.normalized(); c.sprint = true
+	if b.tgt < 0 or b.seen < 0.4: c.yaw = lerp_angle(c.yaw, D.yaw_of(d), 1 - exp(-10 * dt)); c.pitch = 0
+	if c.pos.distance_to(b.last) < 0.8 * dt: b.stuck += dt
+	else: b.stuck = 0
+	b.last = c.pos
+	if b.stuck > 0.5: c.mv = c.mv.rotated(Vector3.UP, 1.3 * b.strafe); if b.stuck > 1.0: b.stuck = 0; b.strafe *= -1; b.path = PackedVector3Array()
+func _fight(c: Chr, b: B, dt: float) -> void:
+	var e: Chr = s.chrs[b.tgt]; var d := e.pos - c.pos; d.y = 0; var l := d.length(); var n := d / maxf(l, 0.01)
+	if b.st <= 0:
+		b.st = s.rng.randf_range(0.5, 1.4); b.strafe = -b.strafe if s.rng.randf() < 0.6 else b.strafe
+		if l < 22 and s.rng.randf() < 0.13 * (s.skill + 1) and c.hit_t < 1.5: c.mv = D.right(c.yaw) * b.strafe; c.dodge()
+		if c.bombs > 0 and l > 7 and l < 16 and s.rng.randf() < 0.10 and s.time > D.SAFE: s.bomb(c, (n + Vector3(0, 0.15 + l * 0.012, 0)).normalized())
+	var want: float = {"shotgun": 6.0, "rifle": 28.0, "smg": 13.0, "launcher": 16.0}.get(c.weapon, 14.0)
+	if c.hp < 30: want += 12
+	if not s.city.sees(c.eye(), e.pos + Vector3(0, 1.2, 0)): _walk(c, b, e.pos, dt); return
+	var m := D.right(D.yaw_of(n)) * b.strafe * 0.9
+	if l > want + 3: m += n
+	elif l < want - 3: m -= n
+	c.mv = m.limit_length(1); var ahead := c.pos + c.mv * 1.2
+	if not s.city.clear(ahead, 0.4): b.strafe *= -1; c.mv = n * 0.5
+	if l < 2.1 and c.melee_t <= 0: c.yaw = D.yaw_of(n); s.melee(c)
+	_shoot(c, b, dt)
+func _shoot(c: Chr, b: B, dt: float) -> void:
+	var g := s.gunner(c); var p: Vector3; var vel := Vector3.ZERO; var isv := b.tv >= 0 and (b.tgt < 0 or g or c.weapon == "launcher")
+	if isv: var e: Veh = s.vehs[b.tv]; p = e.pos + Vector3(0, 1.5, 0); vel = e.vel3()
+	elif b.tgt >= 0: var e: Chr = s.chrs[b.tgt]; p = e.pos + Vector3(0, 1.15, 0); vel = e.vel
+	else: return
+	var o := s.muzzle(c); var l := o.distance_to(p); var sp: float = D.CANNON.speed if g else D.WEAPONS[c.weapon].get("speed", 0.0)
+	if sp > 0: p += vel * (l / sp) * 0.9; p.y += (2.0 if g else 4.5) * pow(l / sp, 2) * (1.0 if g else 1.0) - (0.0 if g else l * 0.05); if not isv: p.y -= 0.6
+	b.errt -= dt
+	if b.errt <= 0:
+		b.errt = 0.35; var e: float = deg_to_rad(ERR[s.skill]) * (1.6 if vel.length() > 6 else 1.0) * clampf(1.6 - b.seen * 0.25, 0.7, 1.6) * (0.6 if isv else 1.0); b.err = Vector2(s.rng.randfn(), s.rng.randfn() * 0.6) * e
+	var d := (p - o).normalized(); var ty := D.yaw_of(d) + b.err.x; var tp := asin(clampf(d.y, -1, 1)) + b.err.y
+	c.aim = true; c.yaw = lerp_angle(c.yaw, ty, 1 - exp(-11 * dt)); c.pitch = lerpf(c.pitch, tp, 1 - exp(-11 * dt))
+	if b.react > 0 or absf(angle_difference(c.yaw, ty)) > 0.09: return
+	var rng_: float = 55.0 if g else D.WEAPONS[c.weapon].get("range", 40.0) * 0.95
+	if l > rng_: return
+	if not g and c.weapon == "pistol" and fmod(s.time + c.id * 0.37, 1.7) > 1.25 - 0.1 * s.skill: return   # kleine Feuerpausen
+	c.fire = true; s.fire(c, c.aimdir())
+func _serve(c: Chr, b: B, v: Veh, dt: float) -> void:
+	c.yaw = lerp_angle(c.yaw, v.yaw - PI / 2, 8 * dt); c.pitch = 0
+	var k := s.front_cust(v)
+	if k.is_empty(): b.errt = [3.4, 2.4, 1.8][s.skill] + s.rng.randf(); return
+	b.errt -= dt
+	if b.errt > 0: return
+	b.errt = 2.0; var f: String = k.want[0]; var have: Array = v.tubs.map(func(x): return x.f)
+	if v.sig != "": have.append(v.sig)
+	if not have.has(f): k.st = 3; k.t = 0.0; s.ev(["impatient", k.id]); return
+	s.serve(c, f, k.want[1], k.want[2])

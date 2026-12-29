@@ -1,0 +1,18 @@
+extends SceneTree
+# Spielt ganze Runden nur mit Bots: godot --headless --path . -s tools/simtest.gd -- <seed> <minuten>
+func _init() -> void:
+	var a := OS.get_cmdline_user_args(); var sd := int(a[0]) if a.size() else 1; var mins := float(a[1]) if a.size() > 1 else 5.0
+	seed(sd); var s := Sim.new(); s.start(sd, [], 1); var dt := 1.0 / 30.0; var t0 := Time.get_ticks_msec(); var worst := 0
+	var n := 0; var cnt := {}
+	while s.time < mins * 60 and s.winner < 0:
+		var u := Time.get_ticks_usec(); s.tick(dt); worst = maxi(worst, Time.get_ticks_usec() - u); n += 1
+		for e in s.events:
+			cnt[e[0]] = cnt.get(e[0], 0) + 1
+			if e[0] in ["take", "out", "win", "steal", "police", "broken", "trap", "lost", "revive", "wipe"]: print("%5.1f min  " % (s.time / 60), e, " ", s.chrs[e[1]].pos.snapped(Vector3.ONE) if e[0] in ["die","revive"] else "", " ", s.bots.teams[s.chrs[e[1]].team].goal if e[0]=="die" and s.chrs[e[1]].team<4 else "")
+		s.events.clear()
+		if n % int(300 / dt) == 0:
+			print("%4.0f min owner %s money %s alive %s parts %s hp %s goals %s" % [s.time / 60, s.owner, s.money, range(4).map(func(t): return s.alive_n(t)), range(4).map(func(t): var v = s.truck_of(t); return v.parts.size() if v else -1), range(4).map(func(t): var v = s.truck_of(t); return int(v.hp) if v else -1), range(4).map(func(t): return s.bots.teams[t].goal)])
+	if a.size() > 2:
+		for c in s.chrs: print("  ", c.id, " t", c.team, " ", c.alive, " ", c.pos.snapped(Vector3.ONE), " veh ", c.veh, "/", c.seat, " roof ", c.roof, " ", c.bot.mode, " ziel ", c.bot.goal.snapped(Vector3.ONE), " ", c.bot.a, " act ", c.act.get("k", ""), " carry ", c.carry, " in ", c.in_veh, " held ", c.held_by, " tgt ", c.bot.tgt)
+	print("ENDE %.1f min Sieger %d  %s  %s" % [s.time / 60, s.winner, s.stats, cnt]); print("Rechenzeit je Takt %.2f ms, schlimmster %.1f ms" % [float(Time.get_ticks_msec() - t0) / n, worst / 1000.0])
+	quit()

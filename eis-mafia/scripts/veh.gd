@@ -32,6 +32,7 @@ var nitro := 4.0
 var boosting := false
 var hw := 1.28; var hl := 3.0; var top := 3.12
 var horn := 0.0
+var nthr := 0.0; var nsteer := 0.0   # Kühllaster fährt von selbst
 var freeze := 0.0            # Werkstatt
 var hurt := 0.0
 var driver_peer := 0

@@ -19,6 +19,7 @@ var shots: Array = []          # fliegende Kugeln
 var loot: Array = []           # je Fundort "" oder Inhalt
 var dealer: Array = []         # Angebot je Händler (Index in city.shops)
 var lager: Array = []          # {tubs, open, by, taken, trap, cd, rest, alarm}
+var wipe: Array = [0.0, 0.0, 0.0, 0.0]
 var safe_sig: Array = [true, true, true, true]
 var spotted := {}              # figur -> Zeit, bis zu der sie auf der Karte steht
 var police := false
@@ -93,7 +94,7 @@ func tick(dt: float) -> void:
 		if not owns_veh(v): continue
 		var d: int = v.seats[0]
 		if d >= 0: var c: Chr = chrs[d]; v.step(dt, c.thr, c.steer, c.hb, c.nitro, self)
-		else: v.step(dt, 0, 0, false, false, self)
+		else: v.step(dt, v.nthr, v.nsteer, false, false, self)
 	if not host: return
 	for c in chrs: _chr_rules(c, dt)
 	for v in vehs: _veh_rules(v, dt)
@@ -139,9 +140,15 @@ func _second() -> void:
 		if L.trap > 0 and time > L.trap: L.trap = 0.0; _gate(t, true)
 		if L.open and L.by >= 0 and time - L.since > 60: _gate(t, false); L.by = -1; L.rest = time + 300; L.taken = 0
 		if not out[t] and alive_n(t) == 0:
-			out[t] = true; ev(["out", t])
-			for d in 9: if owner[d] == t: owner[d] = -1; pop[d] = [0.0, 0.0, 0.0, 0.0]
-			for v in vehs: if v.team == t and v.kind == "truck" and v.seats.all(func(x): return x < 0): v.sell = {}
+			# Alle drei tot: kostet ein Viertel, dafür kommt einer am Lager zurück. Ohne Viertel ist das Team raus.
+			if wipe[t] <= 0:
+				var worst := -1
+				for d in 9: if owner[d] == t and (worst < 0 or pop[d][t] < pop[worst][t]): worst = d
+				if worst < 0: out[t] = true; ev(["out", t])
+				else: owner[worst] = -1; pop[worst] = [0.0, 0.0, 0.0, 0.0]; wipe[t] = 15.0; ev(["wipe", t, worst])
+			else:
+				wipe[t] -= 1.0
+				if wipe[t] <= 0: _comeback(t)
 	var left: Array = []
 	for t in 4: if not out[t]: left.append(t)
 	if winner < 0:
@@ -162,6 +169,13 @@ func _second() -> void:
 	if cool_back > 0 and time > cool_back:
 		cool_back = 0; for v in vehs: if v.kind == "cool": v.dead = false; v.hp = v.maxhp; v.pos = v.home; v.yaw = v.home_yaw; v.vel = Vector2.ZERO; v.stolen = 0
 	if cust.size() > 60: cust = cust.slice(-60)
+func _comeback(t: int) -> void:
+	var q: Chr = null
+	for c in chrs: if c.team == t and (q == null or (c.peer != 0 and q.peer == 0)): q = c
+	if q.held_by >= 0: chrs[q.held_by].carry = {}; q.held_by = -1
+	if q.in_veh >= 0: vehs[q.in_veh].corpses.erase(q.id); q.in_veh = -1
+	q.alive = true; q.hp = 60; q.hit_t = 5; q.pos = city.lager[t].in + Vector3(0, 0, 2); q.vel = Vector3.ZERO; q.roof = -1; q.mag = 10; q.items = ["pills"]; q.bombs = 1
+	_gate(t, false); lager[t].by = -1; money[t] = maxi(money[t], 60); ev(["revive", q.id, -1]); ev(["pos", q.id, q.pos, -1, Vector3.ZERO, Vector3.ZERO])
 func _police(corner: int) -> void:
 	if vehs.size() > 60: return
 	var p: Vector3 = [Vector3(-177, 0, 0), Vector3(177, 0, 3), Vector3(3, 0, -177), Vector3(0, 0, 177)][corner]
@@ -288,7 +302,9 @@ func bomb(c: Chr, dir: Vector3) -> void:
 func hurt(c: Chr, dmg: float, by: Chr, how: String, head := false) -> void:
 	if not c.alive or winner >= 0: return
 	if by and (by.team == c.team): return
-	if is_safe(c): if by: ev(["safe", by.id]); return
+	if is_safe(c):
+		if by: ev(["safe", by.id])
+		return
 	if c.boost.has("armor"): dmg *= 0.65
 	if c.roll > 0: dmg *= 0.5
 	if owner[City.dist_at(c.pos)] == c.team: dmg *= 0.88
@@ -298,8 +314,12 @@ func hurt(c: Chr, dmg: float, by: Chr, how: String, head := false) -> void:
 	if c.hp <= 0: die(c, by, how)
 func die(c: Chr, by: Chr, how: String) -> void:
 	if c.veh >= 0: leave(c)
-	c.alive = false; c.hp = 0; c.deaths += 1; c.act = {}; c.roof = c.roof; stats.kills += 1
+	c.alive = false; c.hp = 0; c.deaths += 1; c.act = {}; stats.kills += 1
 	if by: by.kills += 1; money[by.team] += 25
+	if c.roof >= 0:
+		# Leichen rutschen vom Dach neben den Wagen
+		var v: Veh = vehs[c.roof]; c.roof = -1; var p := v.to_world(Vector3((v.hw + 0.9) * (1.0 if c.lp.x >= 0 else -1.0), 0, clampf(c.lp.z, -v.hl, v.hl))); p.y = 0; c.pos = city.push(p, 0.4, 0, 1.6)
+	c.pos.y = city.floor_y(c.pos); c.vel = Vector3.ZERO
 	if c.weapon != "pistol": drop(c.weapon, c.pos, c.mag + c.res[c.weapon])
 	for it in c.items: drop(it, c.pos, 1)
 	if c.bombs > 0: drop("bomb", c.pos, c.bombs)
@@ -318,7 +338,9 @@ func _drop_carry(c: Chr) -> void:
 func hurt_veh(v: Veh, dmg: float, by: Chr, l := Vector3.ZERO) -> void:
 	if v.dead or winner >= 0: return
 	if by and v.team == by.team: return
-	if time < D.SAFE and v.team >= 0 and v.team < 4 and D.DSTART[City.dist_at(v.pos)] == v.team: if by: ev(["safe", by.id]); return
+	if time < D.SAFE and v.team >= 0 and v.team < 4 and D.DSTART[City.dist_at(v.pos)] == v.team:
+		if by: ev(["safe", by.id])
+		return
 	v.hurt = time
 	if v.kind == "truck" and by:
 		for p in v.parts:
@@ -352,6 +374,8 @@ func _veh_rules(v: Veh, dt: float) -> void:
 	if v.freeze > 0: v.freeze -= dt
 	if v.dead:
 		if v.kind in ["car", "moped"] and time - v.hurt > 90 and _far(v.home, 40): v.dead = false; v.hp = v.maxhp; v.pos = v.home; v.yaw = v.home_yaw; v.team = -1
+		if v.kind == "truck" and time - v.hurt > 150 and _far(v.home, 25):
+			v.dead = false; v.setup("truck"); v.pos = v.home; v.yaw = v.home_yaw; v.team = -1; v.waffles = 10; v.cups = 10; v.spr = 0; v.sig = ""; v.maxhp = 850; v.hp = 850; ev(["respawn", v.id])
 		return
 	if v.sig == "" and v.sig_t > 0 and time > v.sig_t and v.team >= 0 and v.team < 4: v.sig = D.FAMS[v.team]; v.sig_t = 0; ev(["sigback", v.team])
 	# Überfahren
@@ -368,7 +392,7 @@ func _veh_rules(v: Veh, dt: float) -> void:
 		if v.speed() > 1.5 or v.pos.distance_to(v.sell.stop) > 5: stop_sell(v)
 		elif v.sell.left > 0 and time > v.sell.next:
 			var waiting := cust.filter(func(k): return k.veh == v.id and k.st < 2).size()
-			if waiting < 2: _spawn_cust(v); v.sell.left -= 1; v.sell.next = time + rng.randf_range(9, 13) * pow(0.72, v.count("waffle"))
+			if waiting < 2: _spawn_cust(v); v.sell.left -= 1; v.sell.next = time + rng.randf_range(8, 11) * pow(0.72, v.count("waffle"))
 			else: v.sell.next = time + 1.0
 		elif v.sell.left <= 0 and cust.filter(func(k): return k.veh == v.id and k.st < 2).is_empty():
 			stops.append({"p": v.sell.stop, "until": time + D.STOP_COOLDOWN}); ev(["stopdone", v.id]); v.sell = {}
@@ -387,7 +411,7 @@ func rammed(a: Veh, b: Veh, sp: float, p: Vector3) -> void:
 	var ca: Chr = chrs[a.seats[0]] if a.seats[0] >= 0 else null; var cb: Chr = chrs[b.seats[0]] if b.seats[0] >= 0 else null
 	if sp < 6 or (ca and cb and ca.team == cb.team): return
 	var ab := a.vel.dot(Vector2(b.pos.x - a.pos.x, b.pos.z - a.pos.z).normalized()) >= -b.vel.dot(Vector2(b.pos.x - a.pos.x, b.pos.z - a.pos.z).normalized()); var hit := b if ab else a; var agr := a if ab else b; var dr := ca if ab else cb
-	var d := (sp - 4) * 6.0 * Veh.KIND[agr.kind].m; var ram := agr.count("ram") > 0
+	var d: float = (sp - 4) * 6.0 * Veh.KIND[agr.kind].m; var ram := agr.count("ram") > 0
 	if dr: hurt_veh(hit, d * (2.0 if ram else 1.0), dr, hit.to_local(p)); agr.hp = maxf(1, agr.hp - d * (0.12 if ram else 0.4))
 	for c in chrs: if c.alive and c.roof == hit.id and sp > 11: knock(c, Vector3(0, 5, 0) + (hit.pos - agr.pos).normalized() * 5)
 func leave(c: Chr) -> void:
@@ -792,7 +816,7 @@ func cost(c_team: int, i: int, k: String) -> int:
 	return int(D.price(k) * (1.5 if o >= 0 and o != c_team else 1.0))
 func buy(c: Chr, i: int, k: String) -> void:
 	if not c.alive or i < 0 or not stock(i).has(k): return
-	var at := c.pos if c.veh < 0 else vehs[c.veh].pos
+	var at: Vector3 = c.pos if c.veh < 0 else vehs[c.veh].pos
 	if city.shops[i].pos.distance_to(at) > 12: return
 	var p := cost(c.team, i, k)
 	if money[c.team] < p: ev(["msg", c.id, "Nicht genug Geld."]); return
