@@ -74,6 +74,7 @@ func open_panel(k: String, a) -> void:
 	var g := GridContainer.new(); g.columns = 3 if q.kind != "dealer" else 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); c.add_child(g); var i := 0
 	for it in s.stock(a):
 		var pr := s.cost(me.team, a, it); var txt := D.nice(it); if D.PARTS.has(it): var v := s.truck_of(me.team); txt += "  %d/%d" % [v.count(it) if v else 0, D.PARTS[it].max]
+		if it in ["waffles", "cups"]: var tv := s.truck_of(me.team); if tv: txt += "  (%d/%d)" % [tv.get(it), D.BASE_MAX]
 		var b := Ui.button("%d  %s\n%d $" % [i + 1, txt, pr], D.FCOL[it.substr(4)] if it.begins_with("tub:") else Color("ffe3a8"), 19); b.custom_minimum_size = Vector2(236, 74); b.disabled = s.money[me.team] < pr; b.tooltip_text = D.PARTS[it].info if D.PARTS.has(it) else D.ITEMS[it].info if D.ITEMS.has(it) else ""
 		if D.PARTS.has(it): b.text += "\n" + D.PARTS[it].info; b.add_theme_font_size_override("font_size", 16); b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var f := func(): main.cmd(["buy", a, it]); _reopen()
@@ -218,9 +219,10 @@ func _gear(W: float, H: float) -> void:
 	if not me.carry.is_empty(): txt(Vector2(W / 2, H - 165), "Du trägst: " + (D.FLAV[me.carry.a] if me.carry.k == "tub" else s.chrs[me.carry.a].name) + "   (X legt ab)", 21, Ui.GOLD, 1)
 	if me.veh >= 0 and me.seat != 2 and s.vehs[me.veh].kind == "truck": return
 	if me.veh >= 0: return
-	for i in 4:
+	var pk_ := me.pockets()
+	for i in D.POCKETS:
 		if i == 0 and me.veh < 0 and not me.inside() and me.alive and not (tut.has("duck") and tut.has("sicht")): txt(Vector2(W / 2, H - 76), "C ducken, beim Rennen rollen     V Ich-Sicht     Leertaste springen und klettern", 17, CR, 1)
-		var r := Rect2(W / 2 - 238 + i * 121, H - 58, 113, 42); var has := i < me.items.size(); rr(r, Color(CR, 0.95) if has else Color(INK, 0.35), 12, 3 if has else 2, INK); if has: txt(r.position + Vector2(9, 27), str(i + 1), 18, Ui.PINK, 0, true, 0); txt(r.position + Vector2(65, 27), {"pills": "Pillen", "medkit": "Medkit", "defi": "Defi", "repair": "Werkzeug", "pick": "Dietrich"}[me.items[i]], 17, INK, 1, false, 0)
+		var r := Rect2(W / 2 - 238 + i * 121, H - 58, 113, 42); var has := i < pk_.size(); rr(r, Color(CR, 0.95) if has else Color(INK, 0.35), 12, 3 if has else 2, INK); if has: txt(r.position + Vector2(9, 27), str(i + 1), 18, Ui.PINK, 0, true, 0); txt(r.position + Vector2(65, 27), {"pills": "Pillen", "medkit": "Medkit", "defi": "Defi", "repair": "Werkzeug", "pick": "Dietrich"}[pk_[i][0]], 17, INK, 1, false, 0); if pk_[i][1] > 1: rr(Rect2(r.end.x - 25, r.position.y - 11, 34, 25), Ui.PINK, 9, 3, INK); txt(Vector2(r.end.x - 8, r.position.y + 8), "x%d" % pk_[i][1], 17, CR, 1, true, 0)
 func _prompts(W: float, H: float) -> void:
 	if not me.act.is_empty():
 		var nm: String = {"revive": "Adrenalinspritze …", "break": "Tor wird geöffnet …", "steal": "Wagen wird geklaut …", "kick": "Raus da!", "loot": "Wühlen …", "board": "Hecktür klemmt …", "robsig": "Signature wird geklaut …", "robtub": "Kübel wird geklaut …", "robarm": "Waffe wird geklaut …", "robspr": "Taschen vollstopfen …"}.get(me.act.k, D.ITEMS[me.act.k].name if D.ITEMS.has(me.act.k) else ""); if nm != "": txt(Vector2(W / 2, H / 2 + 128), nm, 24, CR, 1, true)
@@ -243,6 +245,9 @@ func _vehicle(W: float, H: float) -> void:
 	txt(Vector2(c, H - 14), ("Q Platz wechseln" if v.kind != "truck" else "Q ans Steuer" if me.at_window() else "Q aufstehen, nach hinten") + "    H Hupe" + ("    Leertaste driften" if me.seat == 0 else "") + ("    C nach hinten schauen" if s.box_of(me) >= 0 else "") + ("    V Sicht" if s.box_of(me) >= 0 and not me.at_window() else ""), 16, Color(CR, 0.85), 1, false, 5)
 	if v.kind != "truck": return
 	if not v.sell.is_empty(): txt(Vector2(c, 128), "Noch %d Kunden kommen" % v.sell.left if v.sell.left > 0 else "Letzte Kunden", 24, Ui.GOLD, 1, true)
+	if v.team == me.team and not me.at_window():
+		var ice := 0; for q in v.tubs: ice += q.n
+		var low: bool = v.waffles <= D.LOW or v.cups <= D.LOW or v.tubs.is_empty(); txt(Vector2(c, H - 68), "Kugeln %d    Waffeln %d    Becher %d" % [ice, v.waffles, v.cups], 18, Color("ff9a7a") if low else CR, 1, true, 6)
 	if me.at_window(): _theke(W, H, v)
 # Am Verkaufsfenster: kleine Schilder an den Kübeln, in der Mitte der Punkt mit Ring, sonst nichts vor dem Kunden
 func _theke(W: float, H: float, v: Veh) -> void:

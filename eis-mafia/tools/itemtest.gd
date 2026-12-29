@@ -61,7 +61,10 @@ func tempo(d: Dictionary) -> float:   # Meter je Sekunde beim Laufen mit gedrüc
 func benutzen() -> void:
 	var s: Sim = m.s; var lauf := {"f": 1.0, "sprint": true}; var i := 0
 	for j in s.city.shops.size(): if s.city.shops[j].kind == "markt": i = j; break
-	leer(); steh(s.city.shops[i].pos); await w(0.3); m.cmd(["buy", i, "pills"]); await w(0.4); var n: int = m.me.items.size(); m.yaw = 0.0
+	leer(); steh(s.city.shops[i].pos); await w(0.3)
+	for x in 6: m.cmd(["buy", i, "pills"]); await w(0.25)
+	ok(m.me.pockets() == [["pills", 5], ["pills", 1]], "6 Schmerzmittel: %s, Meldung %s" % [m.me.pockets(), m.hud.toasts.map(func(t): return t[0])]); await shot("stapel")
+	var n: int = m.me.items.size(); m.yaw = 0.0
 	if s.host: m.me.hp = 40.0
 	else: steh(HIER); ok(await until(func(): return m.me.hp < 60, 5), "verletzt, Leben %.0f" % m.me.hp)
 	await w(0.3)
@@ -99,7 +102,10 @@ func mitleben() -> void:
 # Nur Bilder der Anzeigen: --role=bild --out=<Ordner>
 func bilder() -> void:
 	get_viewport().disable_3d = true; m.play(); await w(0.5); var s: Sim = m.s; var i := 0; var a := func(n: String) -> void: get_viewport().disable_3d = false; await w(0.2); await shot(n); get_viewport().disable_3d = true
-	quiet(s); steh(s.city.spots[0].p); for k in ["pills", "defi", "medkit"]: s._give(m.me, k, 1, m.me.pos)
+	quiet(s); var v: Veh = s.truck_of(0)
+	for j in s.city.shops.size(): if s.city.shops[j].kind == "markt": i = j; break
+	steh(s.city.shops[i].pos); m.hud.open_panel("markt", i); await a.call("laden"); m.hud.close_panel(); s.enter(m.me, v, 0); await w(0.5); await a.call("steuer"); v.cups = 2; await a.call("steuer_knapp"); s.leave(m.me); await w(0.3)
+	steh(s.city.spots[0].p); m.me.items = []; for k in ["pills", "defi", "medkit"]: s._give(m.me, k, 4 if k == "pills" else 1, m.me.pos)
 	m.me.carry = {"k": "tub", "a": "vanille", "n": 10}; s.extra[3] = false; m.set_meta("bot_in", {"f": 1.0, "sprint": true}); await w(0.5); await a.call("kuebel"); m.set_meta("bot_in", {}); m.me.carry = {}
 	for q in s.chrs: if q.team == 0: s.die(q, null, "x")
 	await w(1.5); await a.call("tot"); s.wipe[0] = 0.0; s.out[0] = true; await w(0.3); await a.call("raus")

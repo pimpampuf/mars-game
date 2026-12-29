@@ -47,10 +47,10 @@ func start(seed_: int, players: Array, skill_: int, fill_ := true) -> void:
 		if D.DSTART[d] >= 0: p[D.DSTART[d]] = 80.0
 		owner.append(D.DSTART[d]); pop.append(p); attack.append([-999.0, -1])
 	for t in D.N:
-		lager.append({"tubs": [{"f": D.NORMAL[t % 4], "n": 10}, {"f": D.NORMAL[(t + 1) % 4], "n": 10}], "open": false, "by": -1, "taken": 0, "trap": 0.0, "cd": 0.0, "rest": 0.0, "alarm": 0.0, "since": 0.0})
-		var v := _veh("truck", t, city.lager[t].park, city.lager[t].yaw - PI / 2); v.tubs = [{"f": D.NORMAL[(t + 2) % 4], "n": 10}, {"f": D.NORMAL[(t + 3) % 4], "n": 10}]; v.sig = D.FAMS[t]; v.waffles = 25; v.cups = 25; v.spr = 3
+		lager.append({"tubs": [{"f": D.NORMAL[t % 4], "n": D.TUB_N}, {"f": D.NORMAL[(t + 1) % 4], "n": D.TUB_N}], "open": false, "by": -1, "taken": 0, "trap": 0.0, "cd": 0.0, "rest": 0.0, "alarm": 0.0, "since": 0.0})
+		var v := _veh("truck", t, city.lager[t].park, city.lager[t].yaw - PI / 2); v.tubs = [{"f": D.NORMAL[(t + 2) % 4], "n": D.TUB_N}, {"f": D.NORMAL[(t + 3) % 4], "n": D.TUB_N}]; v.sig = D.FAMS[t]; v.waffles = D.BASE_START; v.cups = D.BASE_START; v.spr = 3
 	for sp in city.spares:
-		var v := _veh("truck", -1, sp.pos, sp.yaw); v.look = sp.d + 1; v.waffles = 10; v.cups = 10; v.maxhp = 850; v.hp = 850
+		var v := _veh("truck", -1, sp.pos, sp.yaw); v.look = sp.d + 1; v.waffles = 4; v.cups = 4; v.maxhp = 850; v.hp = 850
 	for q in city.parked: var v := _veh(q.kind, -1, q.pos, q.yaw); v.look = rng.randi() % 100
 	_veh("cool", -1, city.start_cool.pos, city.start_cool.yaw)
 	for t in D.N:
@@ -447,7 +447,7 @@ func die(c: Chr, by: Chr, how: String) -> void:
 	if c.in_veh < 0: c.pos.y = city.floor_y(c.pos); at = c.pos
 	c.vel = Vector3.ZERO
 	if c.weapon != "pistol": drop(c.weapon, at, c.mag + c.res[c.weapon])
-	for it in c.items: drop(it, at, 1)
+	for q in c.pockets(): drop(q[0], at, q[1])
 	if c.bombs > 0: drop("bomb", at, c.bombs)
 	_drop_carry(c); c.items = []; c.bombs = 0; c.weapon = "pistol"; c.mag = 10; c.reload_t = 0; c.res = {"shotgun": 0, "smg": 0, "rifle": 0, "launcher": 0}
 	ev(["die", c.id, by.id if by else -1, how])
@@ -481,7 +481,7 @@ func hurt_veh(v: Veh, dmg: float, by: Chr, l := Vector3.ZERO) -> void:
 	v.hp -= dmg; ev(["vhit", v.id, v.to_world(l) if l != Vector3.ZERO else v.pos + Vector3(0, 1.5, 0), false])
 	if not v.sell.is_empty() and by: scare(v.pos, 9.0, by.team)
 	if v.kind == "cool" and v.hp < v.maxhp * 0.45 and v.stolen < 6:
-		for i in 6: drop("tub:" + D.NORMAL[rng.randi() % 4], v.pos, 10, 3.0)
+		for i in 6: drop("tub:" + D.NORMAL[rng.randi() % 4], v.pos, D.TUB_N, 3.0)
 		v.stolen = 6; ev(["coolrob", v.pos, by.team if by else -1]); cool_back = time + 180
 	if v.hp <= 0: boom(v, by)
 func boom(v: Veh, by: Chr) -> void:
@@ -505,7 +505,7 @@ func _veh_rules(v: Veh, dt: float) -> void:
 	if v.dead:
 		if v.kind in ["car", "moped"] and time - v.hurt > 90 and _far(v.home, 40) and not parked_at(v.home, v): v.dead = false; v.hp = v.maxhp; v.pos = v.home; v.yaw = v.home_yaw; v.team = -1; v.vel = Vector2.ZERO; v.wake = 1.0
 		if v.kind == "truck" and time - v.hurt > 150 and _far(v.home, 25) and not parked_at(v.home, v):
-			v.dead = false; v.setup("truck"); v.pos = v.home; v.yaw = v.home_yaw; v.team = -1; v.vel = Vector2.ZERO; v.wake = 1.0; v.waffles = 10; v.cups = 10; v.spr = 0; v.sig = ""; v.maxhp = 850; v.hp = 850; ev(["respawn", v.id])
+			v.dead = false; v.setup("truck"); v.pos = v.home; v.yaw = v.home_yaw; v.team = -1; v.vel = Vector2.ZERO; v.wake = 1.0; v.waffles = 4; v.cups = 4; v.spr = 0; v.sig = ""; v.maxhp = 850; v.hp = 850; ev(["respawn", v.id])
 		return
 	if v.sig == "" and v.sig_t > 0 and time > v.sig_t and v.team >= 0 and v.team < D.N: v.sig = D.FAMS[v.team]; v.sig_t = 0; ev(["sigback", v.team])
 	# Überfahren
@@ -587,6 +587,7 @@ func enter(c: Chr, v: Veh, s: int) -> void:
 		if v.kind == "truck":
 			var old := truck_of(c.team); v.team = c.team
 			if old: old.team = -1 if old != v else c.team
+			_foreign_sig(v)
 			if v.sig == "": v.sig_t = time + D.SIG_BACK
 			ev(["newtruck", c.team, v.id])
 		else: v.team = c.team
@@ -596,6 +597,11 @@ func enter(c: Chr, v: Veh, s: int) -> void:
 		if old: old.team = -1; old.sell = {}; ev(["swap", old.id])
 		for i in v.seats.size(): if v.seats[i] >= 0 and chrs[v.seats[i]].team != c.team: leave(chrs[v.seats[i]])
 		if lost >= 0 and lost < D.N: safe_sig[lost] = true
+		_foreign_sig(v)
+		if v.sig == "": v.sig_t = time + D.SIG_BACK
+# Fremde Signature geht leer wie jede andere Sorte, nur die eigene nicht
+func _foreign_sig(v: Veh) -> void:
+	if v.sig != "" and v.sig != D.FAMS[v.team]: v.tubs.append({"f": v.sig, "n": D.TUB_N}); v.sig = ""
 func swap_seat(c: Chr, s := -1) -> void:
 	# Steht ein Mitspieler schon am Fenster, stellt man sich daneben
 	var tv: Veh = vehs[c.roof] if c.inside() else vehs[c.veh] if c.veh >= 0 else null
@@ -636,6 +642,7 @@ func sell_block(v: Veh) -> String:
 	for q in stops: if q.p.distance_to(v.pos) < D.STOP_RADIUS: return "Hier hat gerade keiner Lust auf Eis. Fahrt ein Stück weiter."
 	if not city.clear(queue_pos(v, 0), 0.3): return "Vor dem Verkaufsfenster ist kein Platz. Stellt den Wagen etwas anders hin."
 	if v.tubs.is_empty() and v.sig == "": return "Ihr habt kein Eis. Holt Kübel im Supermarkt oder Lager."
+	if v.waffles + v.cups <= 0: return "Ihr habt keine Waffeln und Becher mehr. Gibt es im Supermarkt."
 	return ""
 func stop_sell(v: Veh) -> void:
 	if v.sell.is_empty(): return
@@ -790,6 +797,9 @@ func serve(c: Chr, f: String, cupp: int, spr: bool, kid := -1) -> void:
 	if cupp: v.cups -= 1
 	else: v.waffles -= 1
 	if spr: v.spr -= 1
+	var rest := v.cups if cupp else v.waffles; var bn := "Becher" if cupp else "Waffeln"
+	if rest == 0: ev(["msgt", v.team, "%s sind alle. Gibt es im Supermarkt." % bn])
+	elif rest == D.LOW: ev(["msgt", v.team, "Nur noch %d %s. Bald einkaufen!" % [rest, bn]])
 	if v.sig != f or D.FAMS[v.team] != f:
 		if not tub.is_empty(): tub.n -= 1; if tub.n <= 0: v.tubs.erase(tub); ev(["msgt", v.team, "Kübel %s ist leer." % D.FLAV[f]])
 	c.cool = 0.5
@@ -920,7 +930,7 @@ func options(c: Chr) -> Array:
 		else:
 			var enemy: bool = v.team >= 0 and v.team != c.team and v.kind == "truck"; var drv: int = v.seats[0]; var ll := v.to_local(c.pos); var rear: bool = v.kind == "truck" and c.roof < 0 and ll.z > v.hl - 0.35; var cab: bool = ll.z < -0.5 or c.roof >= 0
 			if v.kind == "cool":
-				if v.speed() < 2: o.append({"k": "coolbuy", "a": v.id, "label": "Kübel kaufen (18 $)", "d": 0.4})
+				if v.speed() < 2: o.append({"k": "coolbuy", "a": v.id, "label": "Kübel kaufen (%d $)" % D.COOL_PRICE, "d": 0.4})
 			elif enemy:
 				if rear:
 					if v.speed() < 5: o.append({"k": "board", "a": v.id, "label": "Hecktür aufreißen" if v.door <= time else "Rein da!", "d": 1.4 if v.door <= time else 0.15})
@@ -986,9 +996,9 @@ func _lager_opts(c: Chr, o: Array, held: String) -> void:
 		else:
 			if P.door.distance_to(c.pos) < 2.6 and not L.open and L.trap <= 0 and held == "" and time > L.rest and time > D.SAFE and not out[t]: o.append({"k": "break", "a": t, "label": "Tor mit Dietrich öffnen" if c.items.has("pick") else "Tor laut aufbrechen", "d": 12.0 if c.items.has("pick") else 25.0})
 			if P.fridge.distance_to(c.pos) < 2.4 and held == "" and L.tubs.size() and L.taken < 2: o.append({"k": "raid", "a": t, "label": "Kübel klauen (%s)" % D.FLAV[L.tubs[0].f], "d": 1.0})
-func take_name(g: Dictionary) -> String: return D.nice(g.k.substr(5)) if g.k.begins_with("part:") else D.nice(g.k) if g.k != "cash" else "Geld"
+func take_name(g: Dictionary) -> String: return D.nice(g.k.substr(5)) if g.k.begins_with("part:") else D.nice(g.k) + (" x%d" % g.n if D.STACK.has(g.k) and g.n > 1 else "") if g.k != "cash" else "Geld"
 func can_take(c: Chr, g: Dictionary) -> bool:
-	if D.ITEMS.has(g.k): return c.items.size() < 4
+	if D.ITEMS.has(g.k): return c.can_hold(g.k)
 	return true
 # Mitspieler und Bots rufen das auf
 func act(c: Chr, k: String, a = null) -> void:
@@ -1029,25 +1039,25 @@ func _act_done(c: Chr, a: Dictionary) -> void:
 			if v.team >= 0 and v.team < D.N and v.team != c.team: v.hurt = time; ev(["msgt", v.team, "%s ist hinten in eurem Wagen!" % c.name]); ev(["boarded", v.id, c.id]); stats.board += 1
 		"robsig":
 			var v: Veh = vehs[a.a]; if v.sig == "": return
-			c.carry = {"k": "tub", "a": v.sig, "n": 10}; v.sig = ""; v.sig_t = time + D.SIG_BACK; stats.steal += 1; ev(["msgt", v.team, "%s haben eure Signature geklaut!" % D.TEAM[c.team]]); ev(["grab", c.id])
+			c.carry = {"k": "tub", "a": v.sig, "n": D.TUB_N}; v.sig = ""; v.sig_t = time + D.SIG_BACK; stats.steal += 1; ev(["msgt", v.team, "%s haben eure Signature geklaut!" % D.TEAM[c.team]]); ev(["grab", c.id])
 		"robarm":
 			var v: Veh = vehs[a.a]; if v.arms.is_empty(): return
 			var w: Dictionary = v.arms.pop_front(); if c.weapon != "pistol": v.arms.append({"k": c.weapon, "n": c.mag + c.res[c.weapon]}); c.weapon = "pistol"
 			_give(c, w.k, w.n, c.pos); ev(["got", c.id, D.nice(w.k)])
 		"robspr":
-			var v: Veh = vehs[a.a]; var m := truck_of(c.team); var n := mini(3, v.spr); var wf := mini(8, v.waffles); var cu := mini(8, v.cups); v.spr -= n; v.waffles -= wf; v.cups -= cu
-			if m: m.spr += n; m.waffles += wf; m.cups += cu
+			var v: Veh = vehs[a.a]; var m := truck_of(c.team); var n := mini(3, v.spr); var wf := mini(6, v.waffles); var cu := mini(6, v.cups); v.spr -= n; v.waffles -= wf; v.cups -= cu
+			if m: m.spr += n; m.waffles = mini(D.BASE_MAX, m.waffles + wf); m.cups = mini(D.BASE_MAX, m.cups + cu)
 			ev(["got", c.id, "%d Streusel, %d Waffeln, %d Becher" % [n, wf, cu]])
 		"music": music(c)
 		"shop", "truckmenu": ev(["open", c.id, a.k, a.a])
-		"pills": c.hp = minf(100, c.hp + 25); c.items.erase("pills"); ev(["heal", c.id])
-		"medkit": c.hp = 100; c.items.erase("medkit"); ev(["heal", c.id])
+		"pills": c.hp = minf(100, c.hp + 25); c.use_up("pills"); ev(["heal", c.id])
+		"medkit": c.hp = 100; c.use_up("medkit"); ev(["heal", c.id])
 		"repair":
 			var v := near_veh(c)
-			if v: v.hp = minf(v.maxhp, v.hp + v.maxhp * 0.5); c.items.erase("repair"); ev(["repaired", v.id])
+			if v: v.hp = minf(v.maxhp, v.hp + v.maxhp * 0.5); c.use_up("repair"); ev(["repaired", v.id])
 		"revive":
 			var q: Chr = chrs[a.a]
-			if c.items.has("defi"): c.items.erase("defi")
+			if c.items.has("defi"): c.use_up("defi")
 			if q.in_veh >= 0: vehs[q.in_veh].corpses.erase(q.id); q.in_veh = -1; q.pos = c.pos
 			if q.held_by >= 0: chrs[q.held_by].carry = {}; q.held_by = -1; q.pos = c.pos + D.fwd(c.yaw) * 0.8
 			q.pos = city.push(Vector3(q.pos.x, c.pos.y, q.pos.z), 0.4, c.pos.y, 1.6); if c.pos.y < 0.3 and not is_free(q.pos, 0.39): q.pos = free_spot(q.pos, 0.4, q, c.pos)
@@ -1069,18 +1079,18 @@ func _act_done(c: Chr, a: Dictionary) -> void:
 				var v := truck_of(c.team); if v: v.spr += 3
 				ev(["got", c.id, "3 Streusel"])
 			elif k == "cash": var n := rng.randi_range(20, 60); money[c.team] += n; ev(["got", c.id, "%d $" % n])
-			elif D.ITEMS.has(k) and c.items.size() >= 4: drop(k, c.pos); ev(["got", c.id, "%s, aber deine Taschen sind voll" % D.nice(k)])
+			elif D.ITEMS.has(k) and not c.can_hold(k): drop(k, c.pos); ev(["got", c.id, "%s, aber deine Taschen sind voll" % D.nice(k)])
 			else: _give(c, k, D.RESERVE.get(k, 1), c.pos); ev(["got", c.id, _pocket(c, k) if D.ITEMS.has(k) else D.nice(k)])
 		"loadtub":
 			var v: Veh = vehs[a.a]; var f: String = c.carry.a
-			if f in D.FAMS and v.sig == "" : v.sig = f; v.sig_t = 0.0; c.carry = {}
+			if f == D.FAMS[c.team] and v.sig == "": v.sig = f; v.sig_t = 0.0; c.carry = {}
 			elif v.tubs.size() < v.cap(): v.tubs.append({"f": f, "n": c.carry.n}); c.carry = {}
 			else: ev(["msg", c.id, "Der Wagen ist voll."]); return
 			ev(["loaded", v.id])
 		"loadcorpse": var v: Veh = vehs[a.a]; var q: Chr = chrs[c.carry.a]; q.held_by = -1; q.in_veh = v.id; v.corpses.append(q.id); c.carry = {}; ev(["loaded", v.id])
 		"coolbuy":
-			if money[c.team] < 18: ev(["msg", c.id, "Nicht genug Geld."]); return
-			money[c.team] -= 18; c.carry = {"k": "tub", "a": D.NORMAL[rng.randi() % 4], "n": 10}; ev(["buy", c.id])
+			if money[c.team] < D.COOL_PRICE: ev(["msg", c.id, "Nicht genug Geld."]); return
+			money[c.team] -= D.COOL_PRICE; c.carry = {"k": "tub", "a": D.NORMAL[rng.randi() % 4], "n": D.TUB_N}; ev(["buy", c.id])
 		"kick":
 			var v: Veh = vehs[a.a]; if v.seats[0] < 0: return
 			var q: Chr = chrs[v.seats[0]]; leave(q); knock(q, (q.pos - v.pos).normalized() * 6 + Vector3(0, 4, 0)); hurt(q, 10, c, "scoop"); ev(["kick", c.id, q.id])
@@ -1101,9 +1111,9 @@ func _act_done(c: Chr, a: Dictionary) -> void:
 			var L: Dictionary = lager[a.a]; if L.tubs.is_empty(): return
 			var t: Dictionary = L.tubs.pop_front(); c.carry = {"k": "tub", "a": t.f, "n": t.n}; ev(["grab", c.id])
 			if a.k == "raid": L.taken += 1; stats.raid += 1; ev(["msgt", a.a, "Aus eurem Lager fehlt ein Kübel!"])
-		"safesig": var v := truck_of(a.a); if v: safe_sig[a.a] = false; c.carry = {"k": "tub", "a": D.FAMS[a.a], "n": 10}; ev(["grab", c.id])
+		"safesig": var v := truck_of(a.a); if v: safe_sig[a.a] = false; c.carry = {"k": "tub", "a": D.FAMS[a.a], "n": D.TUB_N}; ev(["grab", c.id])
 		"break":
-			if c.items.has("pick"): c.items.erase("pick")
+			if c.items.has("pick"): c.use_up("pick")
 			var L: Dictionary = lager[a.a]; _gate(a.a, true); L.by = c.team; L.since = time; L.taken = 0; ev(["broken", a.a, c.team])
 func _gate(t: int, open: bool) -> void: lager[t].open = open; city.set_gate(t, open); ev(["gate", t, open])
 func trap(c: Chr) -> void:
@@ -1129,16 +1139,24 @@ func _give(c: Chr, k: String, n: int, p: Vector3) -> void:
 	elif k == "bomb": c.bombs = mini(4, c.bombs + n); ev(["pick", c.id])
 	elif k == "sprinkles":
 		var v := truck_of(c.team); if v: v.spr += n
-	elif D.ITEMS.has(k): if c.items.size() < 4: c.items.append(k); ev(["pick", c.id])
+	elif D.ITEMS.has(k):
+		var left := n
+		while left > 0 and c.can_hold(k): c.items.append(k); left -= 1
+		if left < n: ev(["pick", c.id])
+		if left > 0: drop(k, p, left, 0.3)
 # Meldung, wo die Sache steckt und wie man sie benutzt
-func _pocket(c: Chr, k: String) -> String: return "%s eingesteckt, %s" % [D.nice(k), "Taste %d benutzt es" % (c.items.rfind(k) + 1) if D.ITEMS[k].t > 0 else "wirkt von selbst"]
+func _pocket(c: Chr, k: String) -> String:
+	var l := c.pockets(); var i := l.size() - 1
+	while i > 0 and l[i][0] != k: i -= 1
+	return "%s eingesteckt%s, %s" % [D.nice(k), " (%d von %d)" % [l[i][1], D.STACK[k]] if D.STACK.has(k) else "", "Taste %d benutzt es" % (i + 1) if D.ITEMS[k].t > 0 else "wirkt von selbst"]
 func drop_held(c: Chr) -> void:
 	if not c.alive or c.veh >= 0 or (c.inside() and c.carry.is_empty()): return
 	if not c.carry.is_empty(): _drop_carry(c); ev(["drop", c.id])
 	elif c.weapon != "pistol": drop(c.weapon, c.pos + D.fwd(c.yaw), c.mag + c.res[c.weapon], 0.2); c.weapon = "pistol"; c.mag = 10; ev(["drop", c.id])
 func use_item(c: Chr, i: int) -> void:
-	if i >= c.items.size() or not c.alive or not c.act.is_empty() or not c.carry.is_empty(): return
-	var k: String = c.items[i]
+	var l := c.pockets()
+	if i < 0 or i >= l.size() or not c.alive or not c.act.is_empty() or not c.carry.is_empty(): return
+	var k: String = l[i][0]
 	if k in ["pills", "medkit"]:
 		if c.hp >= 100: ev(["msg", c.id, "Du bist schon gesund."]); return
 		if c.veh >= 0 and c.seat == 0 and k == "medkit": ev(["msg", c.id, "Beim Fahren geht das nicht."]); return
@@ -1180,18 +1198,19 @@ func buy(c: Chr, i: int, k: String) -> void:
 		if v.freeze > 0: ev(["msg", c.id, "Es wird noch geschraubt."]); return
 		_mount(v, k); v.freeze = 10.0; ev(["mount", v.id, k])
 	elif k.begins_with("tub:"):
-		if near and v.tubs.size() < v.cap(): v.tubs.append({"f": k.substr(4), "n": 10})
-		elif c.carry.is_empty() and c.veh < 0: c.carry = {"k": "tub", "a": k.substr(4), "n": 10}
+		if near and v.tubs.size() < v.cap(): v.tubs.append({"f": k.substr(4), "n": D.TUB_N})
+		elif c.carry.is_empty() and c.veh < 0: c.carry = {"k": "tub", "a": k.substr(4), "n": D.TUB_N}
 		else: ev(["msg", c.id, "Kein Platz für noch einen Kübel."]); return
 	elif k in ["waffles", "cups"]:
 		if v == null: ev(["msg", c.id, "Ihr habt gerade keinen Wagen."]); return
-		v.set(k, v.get(k) + 20)
+		if v.get(k) >= D.BASE_MAX: ev(["msg", c.id, "Mehr als %d passen nicht in den Wagen." % D.BASE_MAX]); return
+		v.set(k, mini(D.BASE_MAX, v.get(k) + D.BASE_PACK))
 	elif D.WEAPONS.has(k):
 		if c.weapon != "pistol" and near and v.arms.size() < 4: v.arms.append({"k": c.weapon, "n": c.mag + c.res[c.weapon]}); c.weapon = "pistol"
 		_give(c, k, D.WEAPONS[k].mag + D.RESERVE[k], c.pos)
 	elif k == "ammo" and c.weapon == "pistol": ev(["msg", c.id, "Die Pistole braucht keine Munition."]); return
 	elif k == "bomb" and c.bombs >= 4: ev(["msg", c.id, "Mehr kannst du nicht tragen."]); return
-	elif D.ITEMS.has(k) and c.items.size() >= 4: ev(["msg", c.id, "Deine Taschen sind voll."]); return
+	elif D.ITEMS.has(k) and not c.can_hold(k): ev(["msg", c.id, "Deine Taschen sind voll."]); return
 	else:
 		_give(c, k, 1, c.pos)
 		if D.ITEMS.has(k): ev(["got", c.id, _pocket(c, k)])
