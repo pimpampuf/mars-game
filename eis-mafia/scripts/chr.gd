@@ -44,7 +44,7 @@ var jbuf := 0.0              # Sprung kurz vor dem Aufkommen gedrückt
 var climb_d := 0.45; var climb_a := Vector3.ZERO; var climb_v := Vector3.ZERO   # Hochziehen an Zaun, Mauer oder Kiste
 var kills := 0; var deaths := 0; var revives := 0; var served := 0
 var bot: RefCounted = null
-var guest := ""; var gk := ""; var mark := -1; var gt := 0.0   # Gäste, siehe gaeste.gd
+var guest := ""; var gk := ""; var mark := -1; var first := -1; var gt := 0.0   # Gäste, siehe gaeste.gd
 var net_t := 0.0
 # Eingaben
 var mv := Vector3.ZERO

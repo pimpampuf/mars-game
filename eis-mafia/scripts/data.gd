@@ -55,7 +55,8 @@ const KILLER := 99
 const CUST_HP := 40.0
 const POP_KILL := -40.0     # einen harmlosen Kunden getötet
 const SPY := {"hp": 70.0, "leave": 60.0, "away": 80.0, "min": 12.0, "max": 60.0, "veh": 0.5, "stay": 45.0, "reward": 40}   # leave: so lange läuft er mit dem Eis höchstens weg, away: ab hier ist er entkommen, aber frühestens nach min Sekunden. veh: Schaden der Handlanger an Wagen
-const KILLTIME := 25.0
+# Killer: draw = Sekunden nach dem Eis bis er zieht, err = Zielfehler in Grad, rate = Sekunden zwischen zwei Schüssen, item = eins davon lässt er fallen. ODDS.killer.w 0.25 heißt rund einer in 60 Halten
+const KILL := {"hp": 100.0, "time": 25.0, "draw": 0.5, "err": 1.6, "rate": 0.42, "reward": 100, "item": ["medkit", "pills", "defi", "repair", "pick"]}
 static func mates(a: int, b: int) -> bool: return a == b or (absi(a - b) == GAST and a != KILLER and b != KILLER)
 static func col(t: int) -> Color: return COL[t - GAST] if t >= GAST and t < GAST + N else COL[t] if t >= 0 and t <= POL else Color("2a2030")
 const POP_FLOOR := 50.0

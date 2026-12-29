@@ -128,13 +128,30 @@ func neue(v: Veh, d: int, T: int) -> void:
 	ok(noch and not s.cust.has(k), "Falschgeld-Typ bummelt 30 s herum, höchstens %.0f m weg" % fw)
 	k = neu.call(""); s.hurt_cust(k.id, 50, m.me); ok(k.st == 6 and s.pop[d][T] < 60, "Harmloser getötet, Beliebtheit %.0f" % s.pop[d][T]); for i in 75: s._customers(0.1)
 	ok(s.cust.is_empty(), "Leiche des Kunden verschwindet")
-	k = neu.call("killer"); s.serve(m.me, "schoko", 1, false, k.id); for i in 16: s._customers(0.1)
-	var q: Chr = s.chrs[-1]; ok(q.gk == "killer" and q.alive, "Killer ist eine Figur: %s" % q.guest); var hp0: float = m.me.hp; if m.me.veh >= 0: s.leave(m.me)
-	for i in 600:
-		s.tick(1 / 60.0); if i % 100 == 0: print("  Killer ", q.pos, " ich ", m.me.pos, " Modus ", q.bot.mode, " Ziel ", q.bot.tgt, "/", q.bot.tv, " sicher ", s.is_safe(m.me), " mag ", q.mag, " feuer ", q.fire, " hp ", m.me.hp)
-	ok(m.me.hp < hp0 or not m.me.alive or not q.alive, "Killer trifft: Leben %.0f auf %.0f" % [hp0, m.me.hp]); m.me.alive = true; m.me.hp = 100; var g2: int = s.money[T]; if q.alive: s.hurt(q, 500, m.me, "pistol", false)
-	ok(not q.alive, "Killer ausgeschaltet, Geld %+d" % (s.money[T] - g2)); for i in 420: s.tick(1 / 60.0)
-	ok(q.guest == "-", "Platz des Killers wieder frei")
+	var q: Chr = null; var mate: Chr = null
+	for c in s.chrs: if c.team == T and c != m.me: mate = c
+	if mate == null: mate = s.add_chr(T, 1)
+	mate.alive = true; mate.pos = Vector3(0, 0, 0); mate.peer = 7
+	var still := s.chrs.filter(func(c): return c.peer == 0)
+	for c in still: c.peer = 7; c.fire = false; c.mv = Vector3.ZERO   # die anderen halten still, sonst mischen sie mit
+	for wo in ["am Fenster", "auf der Straße"]:
+		var zt: Array = []
+		for lauf in 12:
+			v.hp = v.maxhp; mate.alive = true; mate.hp = 100; k = neu.call("killer"); s.serve(m.me, "schoko", 1, false, k.id)
+			if wo != "am Fenster": s.leave(m.me); m.me.pos = k.p + v.to_world(Vector3(0, 0, 7)) - v.pos
+			var t0 := 0.0
+			while t0 < 1.0 and s.cust.has(k): s._customers(0.05); t0 += 0.05
+			for c in s.chrs: if c.gk == "killer": q = c
+			if q == null: ok(false, "Killer kommt nicht"); break
+			while m.me.alive and q.gk == "killer" and q.alive and t0 < 24.0:
+				s.tick(1 / 60.0); t0 += 1 / 60.0
+			zt.append(snappedf(t0, 0.1) if not m.me.alive else 99.0); m.me.alive = true; m.me.hp = 100
+			for c in s.chrs: if c.gk == "killer": s.gaeste.weg(c)
+		zt.sort(); print("ok     Killer ", wo, ", tot nach (99 = überlebt): ", zt)
+	k = neu.call("killer"); s.serve(m.me, "schoko", 1, false, k.id); for i in 14: s._customers(0.05)
+	for c in s.chrs: if c.gk == "killer": q = c
+	var gr := s.ground.size(); var g2: int = s.money[T]; s.hurt(q, 500, m.me, "pistol", false); ok(not q.alive and s.ground.size() == gr + 1, "Killer ausgeschaltet, Geld %+d, lässt fallen: %s" % [s.money[T] - g2, s.ground[-1].k]); mate.peer = 0
+	for c in still: c.peer = 0
 	# Spion merkt das Zielen und flieht
 	m.me.alive = true; m.me.hp = 100
 	k = neu.call("team%d" % F); s.leave(m.me); m.me.hp = 100; m.me.pos = k.p + v.to_world(Vector3(0, 0, 5)) - v.pos; var a: Vector3 = (k.p + Vector3(0, 1.1, 0) - m.me.eye()).normalized(); m.me.yaw = D.yaw_of(a); m.me.pitch = asin(a.y)

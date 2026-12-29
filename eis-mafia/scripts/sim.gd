@@ -684,6 +684,7 @@ func _spawn_cust(v: Veh) -> void:
 	if not have.has(f) and rng.randf() < 0.75 and have.size(): f = have[rng.randi() % have.size()]
 	# höchstens ein verrückter Kunde je Halt
 	var odd := ""; if rng.randf() < D.ODD and not v.sell.get("odd", false): odd = _pick_odd(v); v.sell.odd = true
+	if odd == "killer": gaeste.war[v.team] = true
 	if odd in ["eilig", "fress", "suff"] and have.size() and not have.has(f): f = have[rng.randi() % have.size()]
 	cust.append({"id": nid(), "p": city.push(p, 0.4, 0, 1.5), "st": 0, "want": [f, rng.randi() % 2, true if odd == "promi" else v.spr > 0 if odd == "eilig" else rng.randf() < 0.3], "look": rng.randi(), "t": 0.0, "veh": v.id, "y": 0.0, "q": -1, "odd": odd, "wants": []})
 	if odd == "fress": _mehr(cust[-1], v)
@@ -806,7 +807,9 @@ func _customers(dt: float) -> void:
 			if k.odd == "spion" and k.st != 3 and k.t > D.ODDS.spion.after and not k.has("told"): k.told = true; _betray(vehs[k.veh])
 			if k.st == 5 and _catch(k): continue
 			if k.odd == "falsch" and k.st == 2 and k.t > D.ODDS.falsch.after and k.has("fake"): var ft: int = vehs[k.veh].team; if ft >= 0 and ft < D.N: var n := mini(k.fake, money[ft]); money[ft] -= n; ev(["fake", ft, n, k.id]); k.erase("fake"); k.odd = "falsch2"; k.erase("away")   # bummelt danach noch in der Nähe herum
-			if k.odd == "killer" and k.st == 2 and k.t > 1.3: gaeste.spawn("killer", D.KILLER, k.p, k.y, vehs[k.veh].team, "killer|%d" % k.look, 90.0); cust.erase(k); ev(["killer", vehs[k.veh].team]); continue
+			if k.odd == "killer" and k.st == 2 and k.t > D.KILL.draw and alive_n(vehs[k.veh].team) > 1:
+				var kc := gaeste.spawn("killer", D.KILLER, k.p, k.y, vehs[k.veh].team, "killer|%d" % k.look, D.KILL.hp); kc.first = k.get("by", -1); kc.cool = 0.1; kc.yaw = vehs[k.veh].yaw + PI / 2
+				cust.erase(k); ev(["killer", vehs[k.veh].team]); continue
 			if k.t < (1.0 if k.st == 2 else 0.8 if k.st == 4 else 0.0): k.y = lerp_angle(k.y, vehs[k.veh].yaw + PI / 2, 1 - exp(-10 * dt)); _cust_push(k, k.p); continue   # kurz stehen: nehmen und kosten, oder schimpfen
 			if k.t > (D.ODDS.dieb.dur if k.st == 5 else D.SPY.leave if k.odd.begins_with("team") and k.has("war") else 16.0 if k.has("bonk") else D.ODDS.falsch.after + D.ODDS.falsch.stay if k.odd == "falsch2" else 8.0) or (k.odd.begins_with("team") and k.has("war") and k.t > 8.0 and _weit(k)):
 				# Der Spion eines Teams ist unerkannt weg. War er noch gar nicht am Fenster, weiß er auch nichts
@@ -883,7 +886,7 @@ func _inspect(k: Dictionary, v: Veh, good: bool, bad := 0.0) -> void:
 	if not good: popular(City.dist_at(v.pos), v.team, bad if bad < 0 else D.ODDS[k.odd].bad)
 func _pick_odd(v: Veh) -> String:
 	var leute: bool = time > D.SAFE and chrs.any(func(c): return c.team == v.team and c.peer != 0); var fams := range(D.N).filter(func(t): return t != v.team and not out[t])
-	var l := D.ODD_PICK.filter(func(o): return ((leute and fams.size()) or not D.ODDS[o].get("leute", false)) and (o != "dieb" or v.tubs.size() > 0)); var sum := 0.0
+	var l := D.ODD_PICK.filter(func(o): return ((leute and fams.size()) or not D.ODDS[o].get("leute", false)) and (o != "dieb" or v.tubs.size() > 0) and (o != "killer" or (not gaeste.war.has(v.team) and alive_n(v.team) > 1))); var sum := 0.0
 	for o in l: sum += D.ODDS[o].get("w", 1.0)
 	var x := rng.randf() * sum
 	for o in l:
@@ -988,6 +991,7 @@ func serve(c: Chr, f: String, cupp: int, spr: bool, kid := -1) -> void:
 			# zählt erst ewig ihr Kleingeld
 			money[tm] -= pay; k.odd = "oma2"; k.t = 0.0; k.pay = [pay, tip, p]; c.served += 1; stats.served += 1; ev(["serve", c.id, k.id, f, cupp, spr, 0, true, 0, false]); return
 		if k.odd == "falsch": k.fake = pay
+		if k.odd == "killer": k.by = c.id
 		if k.odd == "fress" and k.wants.size() > 1:
 			# Vielfraß: schlingt es runter, die Uhr läuft weiter, bis er alles hat
 			k.wants.erase(want); k.want = k.wants[0]; ev(["serve", c.id, k.id, f, cupp, spr, pay, true, tip, true]); return

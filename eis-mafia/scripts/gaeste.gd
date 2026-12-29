@@ -4,6 +4,7 @@ extends RefCounted
 # Sie haben eigene Teamnummern (D.GAST + Familie, D.KILLER), damit sie bei keiner Familie mitzählen. c.guest sagt, wie sie aussehen,
 # "-" heißt: gerade nicht im Spiel, der Platz wird wieder benutzt. Läuft nur beim Gastgeber.
 var s: Sim
+var war := {}                  # Teams, bei denen der Killer schon war, höchstens einmal je Runde
 var wege := {}                 # Figur -> Bots.T, Weg beim Fahren
 func spawn(kind: String, team: int, p: Vector3, yaw: float, mark: int, guest: String, hp: float) -> Chr:
 	var c: Chr = null
@@ -11,7 +12,7 @@ func spawn(kind: String, team: int, p: Vector3, yaw: float, mark: int, guest: St
 	if c == null: c = Chr.new(); c.id = s.chrs.size(); s.chrs.append(c); s.ev(["chr+", c.id])
 	c.team = team; c.slot = 0; c.peer = 0; c.name = {"spion": "Spion", "helfer": "Handlanger", "killer": "Killer"}[kind]; c.guest = guest; c.gk = kind; c.mark = mark; c.gt = 0.0
 	c.alive = true; c.hp = hp; c.hit_t = 9.0; c.veh = -1; c.seat = -1; c.roof = -1; c.in_veh = -1; c.held_by = -1; c.act = {}; c.carry = {}; c.boost = {}; c.items = []; c.bombs = 0; c.weapon = "pistol"; c.mag = 10; c.reload_t = 0.0; c.cool = 0.5; c.roll = 0.0; c.climb = 0.0
-	c.bot = null; c.pos = p; c.vel = Vector3.ZERO; c.yaw = yaw; c.pitch = 0.0; c.grounded = true; wege.erase(c.id); s.ev(["pos", c.id, p, -1, Vector3.ZERO, Vector3.ZERO]); return c
+	c.first = -1; c.bot = null; c.pos = p; c.vel = Vector3.ZERO; c.yaw = yaw; c.pitch = 0.0; c.grounded = true; wege.erase(c.id); s.ev(["pos", c.id, p, -1, Vector3.ZERO, Vector3.ZERO]); return c
 func weg(c: Chr) -> void:
 	if c.veh >= 0: s.leave(c)
 	c.guest = "-"; c.gk = ""; c.alive = false; c.hp = 0; c.held_by = -1; c.in_veh = -1; c.roof = -1
@@ -34,6 +35,7 @@ func angriff(f: int, mark: int) -> void:
 func tot(c: Chr) -> void:
 	var good: int = c.mark
 	if c.gk == "helfer" or good < 0 or good >= D.N: return
+	if c.gk == "killer": s.money[good] += D.KILL.reward; s.drop(D.KILL.item[s.rng.randi() % D.KILL.item.size()], c.pos, 1, 0.5); s.ev(["guestdead", good, c.gk, -1, D.KILL.reward]); return
 	s.money[good] += D.SPY.reward; s.popular(City.dist_at(c.pos), good, D.POP_OK); s.ev(["guestdead", good, c.gk, fam(c), D.SPY.reward])
 func near(c: Chr) -> float:
 	var d := 1e9
@@ -51,7 +53,7 @@ func tick(dt: float) -> void:
 				if (near(c) > D.SPY.away and c.gt > D.SPY.min) or c.gt > D.SPY.max: var f := fam(c); var m: int = c.mark; weg(c); s.ev(["spyaway", m, f]); angriff(f, m)
 				elif c.veh >= 0: _fahren(c, dt)
 			"helfer": if c.gt > D.SPY.stay: s.ev(["poof", c.pos]); weg(c)
-			"killer": if c.gt > D.KILLTIME: s.ev(["poof", c.pos]); weg(c)
+			"killer": if c.gt > D.KILL.time: s.ev(["poof", c.pos]); weg(c)
 # Ziel möglichst weit weg von allen Verfolgern
 func _fern(c: Chr) -> Vector3:
 	var best := c.pos; var bs := -1e9
@@ -91,6 +93,11 @@ func brain(c: Chr, b: Bots.B) -> void:
 			s.bots._go(b, "auto", s.bots._side(best, c.pos), 0.5); return
 		if b.goal == Vector3.INF or b.mode != "flucht" or c.pos.distance_to(b.goal) < 5.0: s.bots._go(b, "flucht", _fern(c), 3.0)
 		return
+	# Der Killer nimmt sich zuerst den vor, der ihn bedient hat
+	if c.gk == "killer" and c.first >= 0:
+		var e: Chr = s.chrs[c.first]
+		if not e.alive: c.first = -1
+		elif e.pos.distance_to(c.pos) < 5.0 or s.city.sees(c.eye(), e.body()): b.tgt = c.first; b.seen = maxf(b.seen, 1.0); b.react = 0.0
 	if b.tgt >= 0: b.mode = "fight"; return
 	if b.tv >= 0 and s.vehs[b.tv].pos.distance_to(c.pos) < 14.0: b.mode = "stehen"; b.goal = c.pos; b.until = 1.0; b.a = null; return
 	var to: Chr = null; var td := 1e9
