@@ -805,10 +805,10 @@ func _customers(dt: float) -> void:
 			sp = 3.4 if k.st in [2, 4] and k.odd.begins_with("team") else 2.4 if k.st == 2 else 2.9 if k.st == 4 else D.ODDS.dieb.speed if k.st == 5 else 5.5
 			if k.odd == "spion" and k.st != 3 and k.t > D.ODDS.spion.after and not k.has("told"): k.told = true; _betray(vehs[k.veh])
 			if k.st == 5 and _catch(k): continue
-			if k.odd == "falsch" and k.st == 2 and k.t > D.ODDS.falsch.after and k.has("fake"): var ft: int = vehs[k.veh].team; if ft >= 0 and ft < D.N: var n := mini(k.fake, money[ft]); money[ft] -= n; ev(["fake", ft, n]); k.erase("fake")
+			if k.odd == "falsch" and k.st == 2 and k.t > D.ODDS.falsch.after and k.has("fake"): var ft: int = vehs[k.veh].team; if ft >= 0 and ft < D.N: var n := mini(k.fake, money[ft]); money[ft] -= n; ev(["fake", ft, n, k.id]); k.erase("fake"); k.odd = "falsch2"; k.erase("away")   # bummelt danach noch in der Nähe herum
 			if k.odd == "killer" and k.st == 2 and k.t > 1.3: gaeste.spawn("killer", D.KILLER, k.p, k.y, vehs[k.veh].team, "killer|%d" % k.look, 90.0); cust.erase(k); ev(["killer", vehs[k.veh].team]); continue
 			if k.t < (1.0 if k.st == 2 else 0.8 if k.st == 4 else 0.0): k.y = lerp_angle(k.y, vehs[k.veh].yaw + PI / 2, 1 - exp(-10 * dt)); _cust_push(k, k.p); continue   # kurz stehen: nehmen und kosten, oder schimpfen
-			if k.t > (D.ODDS.dieb.dur if k.st == 5 else D.SPY.leave if k.odd.begins_with("team") and k.has("war") else 16.0 if k.has("bonk") else 8.0) or (k.odd.begins_with("team") and k.has("war") and k.t > 8.0 and _weit(k)):
+			if k.t > (D.ODDS.dieb.dur if k.st == 5 else D.SPY.leave if k.odd.begins_with("team") and k.has("war") else 16.0 if k.has("bonk") else D.ODDS.falsch.after + D.ODDS.falsch.stay if k.odd == "falsch2" else 8.0) or (k.odd.begins_with("team") and k.has("war") and k.t > 8.0 and _weit(k)):
 				# Der Spion eines Teams ist unerkannt weg. War er noch gar nicht am Fenster, weiß er auch nichts
 				if k.odd.begins_with("team") and k.has("war"): var m: int = vehs[k.veh].team; ev(["spyaway", m, int(k.odd.substr(4))]); gaeste.angriff(int(k.odd.substr(4)), m)
 				if k.st == 5: ev(["escaped", vehs[k.veh].team, k.tub.f])
@@ -818,7 +818,7 @@ func _customers(dt: float) -> void:
 				if k.has("au"):
 					if time - k.au < 1.4: _cust_push(k, k.p); continue
 					k.bonk = Vector3.INF; k.erase("away")
-			if (k.st == 5 or k.odd.begins_with("team")) and k.has("away") and k.p.distance_to(k.away) < 2.0: k.erase("away")
+			if (k.st == 5 or k.odd == "falsch2" or k.odd.begins_with("team")) and k.has("away") and k.p.distance_to(k.away) < 2.0: k.erase("away")
 			if not k.has("away"):
 				# weg vom Wagen, irgendwohin, wo man auch hinkommt
 				var a: Vector3 = k.p - vehs[k.veh].pos; a.y = 0; a = a.normalized(); k.away = k.p; k.re = 0.0
@@ -827,6 +827,11 @@ func _customers(dt: float) -> void:
 					for i in 20:
 						var g: Vector3 = city.spots[rng.randi() % city.spots.size()].p; var gl: float = g.distance_to(vehs[k.veh].pos)
 						if gl > D.SPY.away + 10 and gl < 190 and City._len(city.walk_path(k.p, g)) < gl * 1.6: k.away = g; break
+					goal = k.away; _cust_walk(k, goal, sp, dt); continue
+				if k.odd == "falsch2" and k.st == 2:
+					for i in 8:
+						var g := city.push(vehs[k.veh].pos + Vector3.FORWARD.rotated(Vector3.UP, rng.randf() * TAU) * rng.randf_range(8, 18), 0.5, 0, 1.6)
+						if city.clear(g, 0.45) and City._len(city.walk_path(k.p, g)) < 40.0: k.away = g; break
 					goal = k.away; _cust_walk(k, goal, sp, dt); continue
 				if k.odd == "suff" and k.st == 2 and not k.has("bonk"):
 					# läuft geradewegs gegen die nächste Laterne
@@ -931,7 +936,7 @@ func hurt_cust(id: int, dmg: float, by: Chr) -> void:
 		var war: int = k.st; k.st = 6; k.t = 0.0; ev(["cdie", k.id, by.id]); var d := City.dist_at(k.p)
 		if k.odd == "dieb2": ev(["caught", tm, k.id, k.tub.f if k.has("tub") else ""]); _zurueck(k)
 		elif k.odd.begins_with("team"): money[tm] += D.SPY.reward; popular(d, tm, D.POP_OK); ev(["guestdead", tm, "spion", int(k.odd.substr(4)), D.SPY.reward])
-		elif k.odd in ["spion", "falsch", "killer", "dieb"]: ev(["guilty", tm, k.odd])
+		elif k.odd in ["spion", "falsch2", "killer", "dieb"]: ev(["guilty", tm, k.odd])
 		else: popular(d, tm, D.POP_KILL); ev(["murder", tm]); scare(k.p, 14.0, -1)
 		return
 # Kunden wegschicken: kein Geld, etwas weniger beliebt, zählt als bedient. Der Nächste kommt erst im normalen Abstand

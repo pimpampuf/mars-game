@@ -46,7 +46,7 @@ const ODDS := {
 	"influ": {"name": "Influencer", "vis": true, "pay": 0.0, "good": 2.0, "bad": -51.0, "away": 3.0},   # zahlt nichts, wirbt aber,
 	"suff": {"name": "Betrunken", "vis": true, "tips": [30, 60, 0.03], "sleep": 0.4, "after": 3.0, "lamp": 22.0},
 	"suff2": {"name": "Eingeschlafen", "vis": true, "wait": 25.0},
-	"falsch": {"after": 4.0},                          # so lange nach dem Bezahlen fällt das Falschgeld auf
+	"falsch": {"after": 5.0, "stay": 30.0}, "falsch2": {},                          # so lange nach dem Bezahlen fällt das Falschgeld auf
 	"killer": {"w": 0.25, "leute": true}, "team": {"w": 1.6, "leute": true}}
 # w: wie oft im Vergleich zu den anderen (1). leute: nur bei Wagen mit echten Spielern und erst nach der Schonzeit
 const ODD_PICK := ["promi", "fress", "eilig", "wankel", "spion", "dieb", "kontrolle", "oma", "influ", "suff", "falsch", "killer", "team"]

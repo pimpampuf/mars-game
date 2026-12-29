@@ -117,8 +117,15 @@ func neue(v: Veh, d: int, T: int) -> void:
 		if s.events.any(func(e): return e[0] == "bonk"): bo += 1
 		if s.cust.size(): print("FEHLER Betrunkener noch da ", k.st, " ", k.t)
 	ok(sl > 2 and sl < 15, "Betrunkener schläft %d von 20 Mal ein, gegen die Laterne %d Mal" % [sl, bo])
-	k = neu.call("falsch"); s.serve(m.me, "schoko", 1, false, k.id); var g1: int = s.money[T]; for i in 45: s._customers(0.1)
-	ok(g1 > 500 and s.money[T] == 500, "Falschgeld: erst %d, dann %d" % [g1, s.money[T]])
+	for t0 in [0, 1]:
+		k = neu.call("falsch"); s.serve(m.me, "schoko", 1, false, k.id); var g1: int = s.money[T]; var p1: float = s.pop[d][T]
+		for i in (60 if t0 else 30): s._customers(0.1)
+		s.hurt_cust(k.id, 50, m.me)
+		ok(g1 > 500 and s.money[T] == (500 if t0 else g1) and (s.pop[d][T] == p1) == (t0 == 1), "Falschgeld %s: Geld %d, dann %d, Beliebtheit %.0f auf %.0f" % ["aufgeflogen und erschossen" if t0 else "zu früh erschossen", g1, s.money[T], p1, s.pop[d][T]])
+	k = neu.call("falsch"); s.serve(m.me, "schoko", 1, false, k.id); var fw := 0.0
+	for i in 330: s._customers(0.1); fw = maxf(fw, k.p.distance_to(v.pos))
+	var noch: bool = s.cust.has(k); for i in 30: s._customers(0.1)
+	ok(noch and not s.cust.has(k), "Falschgeld-Typ bummelt 30 s herum, höchstens %.0f m weg" % fw)
 	k = neu.call(""); s.hurt_cust(k.id, 50, m.me); ok(k.st == 6 and s.pop[d][T] < 60, "Harmloser getötet, Beliebtheit %.0f" % s.pop[d][T]); for i in 75: s._customers(0.1)
 	ok(s.cust.is_empty(), "Leiche des Kunden verschwindet")
 	k = neu.call("killer"); s.serve(m.me, "schoko", 1, false, k.id); for i in 16: s._customers(0.1)
