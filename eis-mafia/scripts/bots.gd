@@ -84,7 +84,7 @@ func _plan(t: int, q: T, v: Veh) -> void:
 		if v.pos.distance_to(s.city.lager[t].pos) < 200: _goal(q, "defend", s.city.lager[t].door, 30); return
 	var nparts := v.parts.size()
 	q.wish = _wish(t, v)
-	if q.wish != "" and s.time > q.shop_cd and s.money[t] > D.PARTS[q.wish].cost + 60 + nparts * 15: var m := _shop(t, "werkstatt", v.pos); _goal(q, "shop", s.city.shops[m].pos + Vector3(0, 0, 1.0), 70); q.tgt = m; return
+	if q.wish != "" and s.time > q.shop_cd and s.money[t] > D.PARTS[q.wish].cost + 60 + nparts * 15: var m := _shop(t, "werkstatt", v.pos); _goal(q, "shop", s.city.shops[m].pos, 70); q.tgt = m; return
 	if s.money[t] > 260 and s.time > q.shop_cd and s.rng.randf() < 0.35 and s.chrs.any(func(c): return c.team == t and c.alive and c.weapon == "pistol" and c.peer == 0): q.shop_cd = s.time + 60; var m := _shop(t, "dealer", v.pos); _goal(q, "shop", s.city.shops[m].pos, 60); q.tgt = m; return
 	# Verteidigen und jagen
 	var e := _hunt_target(t, v, q)
@@ -103,7 +103,7 @@ func _danger(t: int, p: Vector3, r: float) -> int:
 func _retreat(t: int, q: T, v: Veh, dur: float) -> void:
 	var best := s.city.lager[t].park as Vector3; var bs := -1e9
 	for i in 10:
-		var p := s.city.road_near(Vector3(s.rng.randf_range(-170, 170), 0, s.rng.randf_range(-170, 170))); var o: int = s.owner[City.dist_at(p)]
+		var p: Vector3 = s.city.spots[s.rng.randi() % s.city.spots.size()].p; var o: int = s.owner[City.dist_at(p)]
 		var sc := -p.distance_to(v.pos) / 60.0 - _danger(t, p, 60) * 1.5 + (1.5 if o == t else 0.0)
 		if p.distance_to(v.pos) > 60 and sc > bs: bs = sc; best = p
 	_goal(q, "flee", best, dur)
@@ -142,13 +142,10 @@ func _plan_sell(t: int, q: T, v: Veh) -> void:
 		for e in s.vehs: if e.kind == "truck" and e.team != t and e.team >= 0 and not e.dead and City.dist_at(e.pos) == d: sc -= 1.3
 		if sc > bs: bs = sc; best = d
 	q.d = best
-	var c := City.center(best); var pick := v.pos; var bd := 1e9
-	for i in 26:
-		var a := s.rng.randf_range(-50, 50); var line := (s.rng.randi() % 3 - 1) * 60.0; var p := Vector3(a, 0, line) if s.rng.randf() < 0.5 else Vector3(line, 0, a)
-		var off := 1.0 if s.rng.randf() < 0.5 else -1.0; p = c + p + (Vector3(0, 0, 2.7 * off) if absf(p.z - line) < 0.01 and p.x == a else Vector3(2.7 * off, 0, 0))
-		if absf(fposmod(p.x + 180 + 30, 60) - 30) < 13 and absf(fposmod(p.z + 180 + 30, 60) - 30) < 13: continue
+	var pick := v.pos; var bd := 1e9; var l: Array = s.city.spots.filter(func(z): return z.d == best)
+	for i in mini(22, l.size()):
+		var p: Vector3 = l[s.rng.randi() % l.size()].p
 		if s.stops.any(func(z): return z.p.distance_to(p) < D.STOP_RADIUS + 4): continue
-		if absf(p.x) > 184 or absf(p.z) > 184: continue
 		var dd := p.distance_to(v.pos) + s.rng.randf() * 40
 		if dd < bd: bd = dd; pick = p
 	_goal(q, "sell", pick, 50)
@@ -206,15 +203,22 @@ func _drive(c: Chr, v: Veh, q: T, dt: float) -> void:
 	if q.path.is_empty() or (q.goal == "hunt" and s.time - q.t > 2.5): q.path = s.city.road_path(v.pos, q.pos); q.path.append(q.pos if q.goal != "sell" else q.pos); q.pi = 0; q.t = s.time
 	follow(c, v, q, dt)
 func follow(c, v: Veh, q: T, dt: float) -> void:
-	while q.pi < q.path.size() - 1 and v.pos.distance_to(q.path[q.pi]) < 7.0: q.pi += 1
-	if q.pi < q.path.size() - 1 and q.pi > 0:
-		var a := q.path[q.pi]; var n := q.path[q.pi + 1]
-		if (a - v.pos).dot(n - a) < 0 and v.pos.distance_to(a) < 14 and v.pos.distance_to(n) < a.distance_to(n): q.pi += 1
-	var p := q.path[mini(q.pi, q.path.size() - 1)]; var lim := 40.0
-	if q.pi < q.path.size() - 1:
-		var a := (p - v.pos).normalized(); var b := (q.path[q.pi + 1] - p).normalized()
-		if a.dot(b) < 0.7: lim = maxf(8.0, v.pos.distance_to(p) * 0.95)
-	else: lim = maxf(4.0, v.pos.distance_to(p) * 0.8)
+	# weich dem Weg folgen: ein Stück voraus zielen, vor Kurven bremsen
+	var P := q.path; var n := P.size(); var bd := v.pos.distance_squared_to(P[mini(q.pi, n - 1)])
+	for i in range(q.pi + 1, mini(q.pi + 7, n)): var e := v.pos.distance_squared_to(P[i]); if e < bd: bd = e; q.pi = i
+	if q.pi < n - 1 and bd < 9.0: q.pi += 1
+	var sp := v.speed(); var i := mini(q.pi, n - 1); var left := 4.5 + sp * 0.42; var p := P[i]; var at := v.pos
+	while true:
+		var l := at.distance_to(P[i]); if l >= left: p = at.lerp(P[i], left / l); break
+		left -= l; at = P[i]; p = at; if i >= n - 1: break
+		i += 1
+	# Kurve auf den nächsten Metern
+	var turn := 0.0; var way := v.pos.distance_to(P[mini(q.pi, n - 1)]); var lim := 40.0; var j := mini(q.pi, n - 1)
+	while j < n - 2 and way < 7.0 + sp * 1.5:
+		var a := P[j + 1] - P[j]; var b := P[j + 2] - P[j + 1]; var l := a.length(); if l > 0.5 and b.length() > 0.5: turn = absf(angle_difference(D.yaw_of(a), D.yaw_of(b))) / maxf(l, 2.0)
+		if turn > 0.05: lim = minf(lim, maxf(6.5, sqrt(7.0 / turn) + maxf(0, way - 5.0) * 0.45))
+		way += l; j += 1
+	if j >= n - 2: lim = minf(lim, maxf(4.0, (way + P[j].distance_to(P[n - 1])) * 0.8))
 	steer_to(c, v, p, lim, q, dt)
 func steer_to(c, v: Veh, p: Vector3, lim: float, q: T, dt: float) -> void:
 	var l := v.to_local(p); var ang := atan2(l.x, -l.z); var sp := v.vel.dot(v.fwd2())
@@ -249,7 +253,7 @@ func _coolcar(dt: float) -> void:
 		if v.hp < v.maxhp * 0.45: return
 		cool.goal = "cool"
 		if cool.path.is_empty() or cool.pi >= cool.path.size() - 1 and v.pos.distance_to(cool.path[-1]) < 8:
-			var p := City.center(s.rng.randi() % 9) + Vector3([0, 0, 60, -60][s.rng.randi() % 4], 0, s.rng.randf_range(-40, 40)); cool.path = s.city.road_path(v.pos, p); cool.pi = 0; cool.wait = 14.0; s.ev(["bell", v.id])
+			var p: Vector3 = s.city.spots[s.rng.randi() % s.city.spots.size()].p; cool.path = s.city.road_path(v.pos, p); cool.pi = 0; cool.wait = 14.0; s.ev(["bell", v.id])
 		if cool.wait > 0: cool.wait -= dt; return
 		for c in s.chrs: if c.alive and c.veh < 0 and c.team < 4 and c.pos.distance_to(v.pos) < 7 and c.peer != 0: return
 		var dm := Dummy.new(); follow(dm, v, cool, dt); v.nthr = dm.thr * 0.9; v.nsteer = dm.steer; return
