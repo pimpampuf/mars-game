@@ -18,7 +18,7 @@ func _ready() -> void:
 	snd = Snd.new(); add_child(snd); apply_cfg(); to_menu()
 	var a := OS.get_cmdline_user_args()
 	for q in a: if q.begins_with("--"): var kv := q.substr(2).split("="); autotest[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "find": "findtest", "perf": "perftest", "karte": "kartentest"}.get(autotest.test, "playtest")).new())
+	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "find": "findtest", "verkauf": "verkauftest", "perf": "perftest", "karte": "kartentest"}.get(autotest.test, "playtest")).new())
 func load_cfg() -> void:
 	var c := ConfigFile.new(); if c.load("user://einstellungen.cfg") != OK: return
 	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); fill = c.get_value("a", "auffuellen", true); sens = c.get_value("a", "sens", 1.0); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "grafik", 1); quality.show_fps = c.get_value("a", "fps", true); quality.r.h = c.get_value("a", "hoehe", 1080.0)
@@ -46,7 +46,7 @@ func start_client(sk: int, id: int, pos: Vector3, st: Dictionary, tm: float) -> 
 	_clear(); var q := Sim.new(); q.host = false; q.my_peer = multiplayer.get_unique_id(); q.start(1, [], sk); q.chrs.resize(st.keys().filter(func(k): return k.length() > 1 and k[0] == "c" and k.substr(1).is_valid_int()).size()); q.send_fn = net.cmd; q.time = tm; net.s = q; net.apply(st); _world(q); me = s.chrs[id]; me.pos = pos; _begin()
 func _begin() -> void:
 	mode = "game"; view.me = me; hud.start(); hud.visible = true; menu.close(); vm.setup(D.FAMS[me.team]); ego = -1; egoseat = -9; outview = false; yaw = me.yaw; pitch = -0.12; snapcam = true; snd.play_music("", 0); capture(true)
-func capture(on: bool) -> void: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on and not autotest.has("test") else Input.MOUSE_MODE_VISIBLE
+func capture(on: bool) -> void: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on and autotest.get("test", "verkauf") == "verkauf" else Input.MOUSE_MODE_VISIBLE
 func lobby_list(l: Array) -> void: menu.lobby(l)
 func cmd(a: Array) -> void:
 	if s.host: s.command(me, a)
@@ -96,7 +96,7 @@ func _input_tick(dt: float) -> void:
 			if ego >= 0 and me.seat == 1:
 				# loslaufen heißt: vom Fenster weg
 				walkt = walkt + dt if absf(f) + absf(r) > 0 else 0.0
-				if walkt > 0.15: walkt = -0.4; cmd(["act", "back", null])
+				if walkt > 0.4: walkt = -0.4; cmd(["act", "back", null])
 			if lmb and s.gunner(me) or (lmb and s.vehs[me.veh].kind == "moped"): _fire()
 		return
 	var fw := D.fwd(yaw); var rt := D.right(yaw); me.mv = (fw * f + rt * r).limit_length(1.0)
@@ -149,7 +149,7 @@ func flavs() -> Array:
 	return o
 func serve(cupp: int) -> void:
 	var l := flavs(); if l.is_empty(): return
-	cmd(["serve", l[posmod(flav, l.size())][0], cupp, key(KEY_SHIFT) or key(KEY_S) or has_meta("bot_spr")])
+	cmd(["serve", l[posmod(flav, l.size())][0], cupp, key(KEY_SHIFT) or has_meta("bot_spr")])
 func press(k: Key) -> void:
 	if k == KEY_ESCAPE:
 		if hud.panel: hud.close_panel(); capture(true)
@@ -169,6 +169,8 @@ func press(k: Key) -> void:
 		KEY_E, KEY_F:
 			if not me.act.is_empty() and not D.ITEMS.has(me.act.k): cmd(["cancel"]); return
 			var o := s.options(me); var i := 0 if k == KEY_E else 1
+			if i < o.size() and o[i].get("hide", false): return
+			if i < o.size() and o[i].k == "give": serve(o[i].a); return
 			if i < o.size(): cmd(["act", o[i].k, o[i].get("a")]); hud.did(o[i].k)
 		KEY_SPACE: if me.veh < 0: me.jump = true
 		KEY_C, KEY_CTRL: me.dodge()

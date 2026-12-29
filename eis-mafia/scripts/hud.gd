@@ -60,7 +60,7 @@ func event(e: Array) -> void:
 		"open": if e[1] == me.id: open_panel(e[2], e[3])
 		"mount": if s.vehs[e[1]].team == T: toast("%s wird angebaut, 10 Sekunden." % D.nice(e[2]), Ui.MINT)
 		"vhit": s.vehs[e[1]].set_meta("hot", Time.get_ticks_msec() / 1000.0); if s.vehs[e[1]].team == T and me.veh == e[1]: red = maxf(red, 0.15)
-		"music": if s.vehs[e[1]].team == T: toast("Die Musik lockt Kunden an. Einer muss ans Fenster (Q).", Ui.GOLD) if me.veh == e[1] and me.seat != 1 and s.vehs[e[1]].seats[1] < 0 else null
+		"music": if s.vehs[e[1]].team == T: toast("Die Musik lockt Kunden an!", Ui.GOLD)
 
 # ---- Läden
 func close_panel() -> void: if panel: panel.queue_free(); panel = null; pkeys = []
@@ -218,7 +218,7 @@ func _prompts(W: float, H: float) -> void:
 		var nm: String = {"revive": "Adrenalinspritze …", "break": "Tor wird geöffnet …", "steal": "Wagen wird geklaut …", "kick": "Raus da!", "loot": "Wühlen …", "board": "Hecktür klemmt …", "robsig": "Signature wird geklaut …", "robtub": "Kübel wird geklaut …", "robarm": "Waffe wird geklaut …", "robspr": "Taschen vollstopfen …"}.get(me.act.k, D.ITEMS[me.act.k].name if D.ITEMS.has(me.act.k) else ""); if nm != "": txt(Vector2(W / 2, H / 2 + 128), nm, 24, CR, 1, true)
 		return
 	if me.veh >= 0 and me.seat == 0 and s.vehs[me.veh].speed() > 3: return
-	var o := s.options(me); var y := H * 0.62; if me.veh >= 0: y = H - 128
+	var o := s.options(me).filter(func(x): return not x.get("hide", false)); var y := H * 0.62; if me.veh >= 0: y = H - 128
 	for i in mini(2, o.size()):
 		var m: String = o[i].label; var w := tw(B, m, 23) + 70; var x := W / 2 - w / 2; if me.veh >= 0: x = W / 2 + (-w - 8 if i == 0 else 8)
 		rr(Rect2(x, y, w, 42), Color(INK, 0.82), 14); rr(Rect2(x + 6, y + 6, 32, 30), CR if i == 0 else Ui.GOLD, 8); txt(Vector2(x + 22, y + 30), "E" if i == 0 else "F", 23, INK, 1, true, 0); txt(Vector2(x + 50, y + 29), m, 23, CR, 0, false, 0); if me.veh < 0: y += 50
@@ -240,8 +240,23 @@ func _vehicle(W: float, H: float) -> void:
 		for i in n:
 			var r := Rect2(x + i * 132, y, 124, 74); var col: Color = D.FCOL[l[i][0]]; rr(r.grow(5 if i == sel else 0), col, 16, 6 if i == sel else 3, CR if i == sel else INK); var tc := INK if col.get_luminance() > 0.35 else CR; txt(r.position + Vector2(62, 32), D.FLAV[l[i][0]].replace("Stinkekäse", "Stinkekäse"), 17, tc, 1, false, 0); txt(r.position + Vector2(62, 60), "%d   " % (i + 1) + ("immer" if l[i][1] < 0 else "x%d" % l[i][1]), 19, tc, 1, true, 0)
 			if l[i][0] == ww and fmod(t, 0.7) < 0.45: draw_arc(r.position + Vector2(62, -16), 8, 0, TAU, 16, Ui.MINT, 6)
-		txt(Vector2(c, y + 106), "Linksklick Waffel (%d)     Rechtsklick Becher (%d)     + Umschalt: Streusel (%d)     B selbst essen" % [v.waffles, v.cups, v.spr], 19, CR, 1)
-		if v.sell.is_empty(): txt(Vector2(c, y - 26), "Musik an (F), dann kommen Kunden", 24, Ui.GOLD, 1, true)
+		txt(Vector2(c, y + 106), "Waffeln %d     Becher %d     Streusel %d     B selbst essen     W A S D vom Fenster weg" % [v.waffles, v.cups, v.spr], 19, CR, 1)
+		_sellhelp(c, y - 74, v, k, l, sel)
+# Was als Nächstes zu drücken ist, groß über den Sorten: erst die Sorte, dann Waffel oder Becher
+func _sellhelp(c: float, y: float, v: Veh, k: Dictionary, l: Array, sel: int) -> void:
+	var key := ""; var m := ""; var plus := false
+	if v.sell.is_empty(): key = "F"; m = "Musik an, dann kommen Kunden"
+	elif k.is_empty(): m = "Gleich kommt jemand ans Fenster …"
+	else:
+		var i := -1; for j in l.size(): if l[j][0] == k.want[0]: i = j
+		if i < 0: m = "%s habt ihr nicht im Wagen. Wartet auf den Nächsten." % D.FLAV[k.want[0]]
+		elif i != sel: key = str(i + 1); m = "%s nehmen" % D.FLAV[k.want[0]]
+		else: plus = k.want[2] and v.spr > 0; key = "F" if k.want[1] else "E"; m = ("Becher" if k.want[1] else "Waffel") + (" mit Streuseln geben" if plus else " geben")
+	var pre := "Umschalt" if plus else ""; var pw := tw(F, pre, 24) + 56 if plus else 0.0; var kw := 48.0 if key != "" else 0.0
+	var w := tw(F, m, 27) + pw + kw + 44; var x := c - w / 2; rr(Rect2(x, y, w, 56), Color(CR, 0.96), 16, 4); x += 22
+	if plus: rr(Rect2(x, y + 9, pw - 32, 38), Ui.GOLD, 9, 3); txt(Vector2(x + (pw - 32) / 2, y + 37), pre, 24, INK, 1, true, 0); txt(Vector2(x + pw - 18, y + 38), "+", 27, INK, 1, true, 0); x += pw
+	if key != "": rr(Rect2(x - 4, y + 9, 38, 38), Ui.GOLD, 9, 3); txt(Vector2(x + 15, y + 38), key, 27, INK, 1, true, 0); x += kw
+	txt(Vector2(x, y + 38), m, 27, INK, 0, true, 0)
 func _markers(W: float, H: float, T: int) -> void:
 	var cp: Vector3 = main.cam.global_position
 	for c in s.chrs:
@@ -295,11 +310,11 @@ func _tut(W: float, _H: float) -> void:
 	elif me.inside(): m = "Schnapp dir was: links Waffen, rechts Eis, vorne der Fahrer. Raus geht es hinten."
 	elif me.veh != v.id: m = "Geh zu eurem Eiswagen und steig mit E ein, hinten kommst du mit E in den Verkaufsraum."
 	elif me.seat == 0:
-		if not v.sell.is_empty(): m = "Drück Q für das Verkaufsfenster und verkauf Eis."
+		if not v.sell.is_empty(): m = "Drück F und geh ans Fenster. Dort gibst du den Kunden ihr Eis." if s.options(me).size() > 1 and s.options(me)[1].k == "window" else ""
+		elif s.owner[d] == T and v.speed() < 1.5 and s.pop[d][T] < 99 and not tut.has("music") and s.sell_block(v) == "": m = "Drück F: Musik an, dann kommen Kunden. Oder fahr mit W A S D zum Marktplatz, der gehört noch keinem."
 		elif s.owner[d] == T: m = "Fahr mit W A S D zum Marktplatz in der Mitte. Der gehört noch keinem (grau auf der Karte)."
 		elif v.speed() < 1.5: m = "Drück F: Die Musik lockt Kunden an." if s.sell_block(v) == "" else s.sell_block(v)
 		else: m = "Halt irgendwo am Straßenrand an."
-	elif me.seat == 1 and not v.sell.is_empty(): m = "Schau in die Blase: Sorte mit 1 bis %d wählen, Linksklick Waffel, Rechtsklick Becher." % main.flavs().size()
-	elif me.seat == 1: m = "Kein Kunde da. Mit Q ans Steuer und weiterfahren."
+	elif me.seat == 1 and v.sell.is_empty() and s.sell_block(v) != "": m = "Hier seid ihr fertig. Mit Q ans Steuer und ein Stück weiterfahren."
 	if m == "": return
 	var w := tw(B, m, 21); rr(Rect2(W / 2 - w / 2 - 18, 104, w + 36, 38), Color(CR, 0.94), 13, 3); txt(Vector2(W / 2, 130), m, 21, INK, 1, false, 0)

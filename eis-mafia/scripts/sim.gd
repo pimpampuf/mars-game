@@ -540,6 +540,7 @@ func music(c: Chr) -> void:
 	var why := sell_block(v)
 	if why != "": ev(["msg", c.id, why]); return
 	v.sell = {"left": D.CUSTOMERS, "next": time + 2.5, "stop": v.pos}; ev(["music", v.id])
+	if c.peer != 0 and c.seat == 0 and v.seats[1] < 0: swap_seat(c, 1)   # hinten ist niemand: gleich selbst ans Fenster
 	var d := City.dist_at(v.pos); var o: int = owner[d]
 	if o >= 0 and o != v.team: attack[d] = [time, v.team]; ev(["attack", o, d, v.team])
 func sell_block(v: Veh) -> String:
@@ -689,7 +690,13 @@ func options(c: Chr) -> Array:
 	if not c.alive or winner >= 0: return o
 	if c.veh >= 0:
 		var v: Veh = vehs[c.veh]
-		if v.kind == "truck" and c.seat == 1 and c.peer != 0: o.append({"k": "back", "label": "Vom Fenster weg", "d": 0.0})
+		if v.kind == "truck" and c.seat == 1 and c.peer != 0:
+			# Am Fenster geben E und F das Eis raus. „hide“ zeigt keinen Knopf an, W A S D führt vom Fenster weg
+			if not front_cust(v).is_empty(): o.append({"k": "give", "a": 0, "label": "Waffel geben", "d": 0.0}); o.append({"k": "give", "a": 1, "label": "Becher geben", "d": 0.0})
+			o.append({"k": "back", "label": "Vom Fenster weg", "d": 0.0, "hide": not v.sell.is_empty()})
+			if v.sell.is_empty(): o.append({"k": "music", "label": "Musik an, Eis verkaufen", "d": 0.0})
+			return o
+		if v.kind == "truck" and c.peer != 0 and not v.sell.is_empty() and (v.seats[1] < 0 or chrs[v.seats[1]].peer == 0): o.append({"k": "window", "label": "Ans Fenster, Eis verkaufen", "d": 0.0})
 		else: o.append({"k": "leave", "label": "Aussteigen" if c.seat != 2 else "Aufs Dach", "d": 0.0})
 		if v.kind == "truck":
 			var sh := near_shop(v.pos, 6.0)
@@ -820,6 +827,7 @@ func _act_ok(c: Chr) -> bool:
 func _act_done(c: Chr, a: Dictionary) -> void:
 	match a.k:
 		"leave": leave(c)
+		"window": swap_seat(c, 1)
 		"back": go_in(c, vehs[c.veh], Vector3(0.2, 0, 0.6))
 		"exit": var id := c.roof; go_out(c); ev(["door", id, c.pos])
 		"seat": take_seat(c, vehs[c.roof], a.a)
