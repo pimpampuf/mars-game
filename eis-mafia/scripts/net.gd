@@ -1,0 +1,244 @@
+class_name Net
+extends Node
+# Mehrspieler. Der Gastgeber rechnet die Regeln, Mitspieler steuern nur ihre Figur und den Wagen, den sie lenken.
+# Schnelle Bilder (Orte) gehen 30-mal je Sekunde ohne Garantie raus, alles andere als Änderungen mit Garantie.
+const PORT := 24870
+const FIND := 24871
+const VERSION := "1"
+var main = null
+var s: Sim = null
+var peers := {}              # Gastgeber: peer -> {name, team, chr}
+var sent := {}               # zuletzt geschickter Zustand
+var acc := 0.0; var slow := 0.0; var rr := 0
+var target := {}             # Mitspieler: Ziel-Orte
+var vtarget := {}
+var udp: PacketPeerUDP = null; var beacon := 0.0
+var found := {}              # ip -> {name, n, t}
+var code := ""; var code_state := ""
+var upnp_thread: Thread = null; var upnp: UPNP = null
+var evq: Array = []
+func online() -> bool: return multiplayer.multiplayer_peer is ENetMultiplayerPeer
+func _ready() -> void:
+	multiplayer.peer_disconnected.connect(_gone); multiplayer.connected_to_server.connect(func(): _hello.rpc_id(1, main.my_name, main.my_team, VERSION))
+	multiplayer.connection_failed.connect(func(): stop(); main.fail("Keine Verbindung. Stimmt der Code, und ist das Spiel des Gastgebers offen?")); multiplayer.server_disconnected.connect(func(): stop(); main.fail("Der Gastgeber hat das Spiel beendet."))
+func host() -> bool:
+	var p := ENetMultiplayerPeer.new()
+	if p.create_server(PORT, 11) != OK: return false
+	p.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
+	multiplayer.multiplayer_peer = p; peers = {}; sent = {}; udp = PacketPeerUDP.new(); udp.set_broadcast_enabled(true); udp.set_dest_address("255.255.255.255", FIND); code = encode(local_ip()); code_state = "heim"
+	upnp_thread = Thread.new(); upnp_thread.start(_upnp); return true
+static func local_ip() -> String:
+	for a in IP.get_local_addresses(): if a.begins_with("192.168.") or a.begins_with("10.") or (a.begins_with("172.") and int(a.split(".")[1]) in range(16, 32)): return a
+	return "127.0.0.1"
+func _upnp() -> void:
+	# fragt nur den eigenen Router, ob er das Spiel nach außen freigibt
+	var u := UPNP.new(); var ok := u.discover(2500, 2, "InternetGatewayDevice") == UPNP.UPNP_RESULT_SUCCESS and u.get_gateway() and u.get_gateway().is_valid_gateway()
+	var ip := ""
+	if ok and u.add_port_mapping(PORT, PORT, "Eis-Mafia", "UDP", 0) == UPNP.UPNP_RESULT_SUCCESS: ip = u.query_external_address()
+	_upnp_done.call_deferred(u, ip)
+func _upnp_done(u: UPNP, ip: String) -> void:
+	if upnp_thread: upnp_thread.wait_to_finish(); upnp_thread = null
+	if not online(): if ip != "": u.delete_port_mapping(PORT, "UDP")
+	elif ip.is_valid_ip_address() and not ip.begins_with("10.") and not ip.begins_with("192.168.") and not ip.begins_with("100."): upnp = u; code = encode(ip); code_state = "netz"
+	else: code_state = "nurheim"
+const ABC := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+static func encode(ip: String) -> String:
+	var n := 0; for p in ip.split("."): n = n * 256 + int(p)
+	var o := ""; var c := 7
+	for i in 7: o = ABC[(n >> (5 * i)) & 31] + o; c = (c * 7 + ((n >> (5 * i)) & 31)) & 31
+	return o.substr(0, 4) + "-" + o.substr(4) + ABC[c]
+static func decode(t: String) -> String:
+	t = t.strip_edges().to_upper()
+	if t.is_valid_ip_address(): return t
+	t = t.replace("-", "").replace(" ", "").replace("0", "O").replace("1", "I"); if t.length() != 8: return ""
+	var n := 0; var c := 7
+	for i in 7: var k := ABC.find(t[i]); if k < 0: return ""
+	for i in 7: n = n * 32 + ABC.find(t[i])
+	for i in 7: c = (c * 7 + ((n >> (5 * i)) & 31)) & 31
+	if ABC[c] != t[7]: return ""
+	return "%d.%d.%d.%d" % [(n >> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255]
+func join(ip: String) -> bool:
+	var p := ENetMultiplayerPeer.new()
+	if p.create_client(ip, PORT) != OK: return false
+	p.host.compress(ENetConnection.COMPRESS_RANGE_CODER); multiplayer.multiplayer_peer = p; return true
+func stop() -> void:
+	if upnp: upnp.delete_port_mapping(PORT, "UDP"); upnp = null
+	if online(): multiplayer.multiplayer_peer.close()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new(); s = null; peers = {}; target = {}; vtarget = {}; if udp: udp.close(); udp = null
+func listen() -> void:
+	found = {}
+	if udp: udp.close()
+	udp = PacketPeerUDP.new(); udp.bind(FIND)
+func _process(dt: float) -> void:
+	if udp == null: return
+	if online():
+		if multiplayer.is_server():
+			beacon -= dt
+			if beacon <= 0: beacon = 1.0; udp.put_packet(("EISMAFIA|%s|%d" % [main.my_name.replace("|", " "), peers.size() + 1]).to_utf8_buffer())
+	else:
+		while udp.get_available_packet_count():
+			var q := udp.get_packet().get_string_from_utf8().split("|")
+			if q.size() == 3 and q[0] == "EISMAFIA": found[udp.get_packet_ip()] = {"name": q[1].left(18), "n": int(q[2]), "t": Time.get_ticks_msec()}
+		for k in found.keys(): if Time.get_ticks_msec() - found[k].t > 4000: found.erase(k)
+func _exit_tree() -> void:
+	if upnp: upnp.delete_port_mapping(PORT, "UDP")
+	if upnp_thread: upnp_thread.wait_to_finish()
+
+# ---- Anmelden
+@rpc("any_peer", "reliable") func _hello(nm: String, team: int, ver: String) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if ver != VERSION: _no.rpc_id(id, "Ihr habt verschiedene Versionen. Ladet beide die neueste."); return
+	nm = nm.strip_edges().left(16); team = clampi(team, 0, 3); peers[id] = {"name": nm if nm != "" else "Gast", "team": team, "chr": -1}
+	if s: _seat(id); main.hud.toast("%s ist dabei!" % peers[id].name, Color("8aff6a"))
+	else: lobby()
+@rpc("authority", "reliable") func _no(why: String) -> void: stop(); main.fail(why)
+func lobby() -> void:
+	var l: Array = [[main.my_name, main.my_team]]; for k in peers: l.append([peers[k].name, peers[k].team])
+	main.lobby_list(l); _lobby.rpc(l)
+@rpc("authority", "reliable") func _lobby(l: Array) -> void: main.lobby_list(l)
+func _seat(id: int) -> void:
+	var q: Dictionary = peers[id]; var best: Chr = null
+	for t in [q.team, (q.team + 1) % 4, (q.team + 2) % 4, (q.team + 3) % 4]:
+		if s.out[t]: continue
+		for c in s.chrs: if c.team == t and c.peer == 0 and (best == null or (c.alive and not best.alive)): best = c
+		if best: break
+	if best == null: _no.rpc_id(id, "Es ist gerade kein Platz frei."); return
+	best.peer = id; best.name = q.name; best.act = {}; best.mv = Vector3.ZERO; best.fire = false; q.chr = best.id
+	if best.veh >= 0: s.vehs[best.veh].driver_peer = id if best.seat == 0 else s.vehs[best.veh].driver_peer
+	_start.rpc_id(id, s.skill, best.id, best.pos, state(), s.time)
+func begin(sim: Sim) -> void: s = sim; sent = state(); for id in peers: _seat(id)
+@rpc("authority", "reliable") func _start(skill: int, me: int, pos: Vector3, st: Dictionary, tm: float) -> void:
+	target = {}; vtarget = {}; main.start_client(skill, me, pos, st, tm)
+func _gone(id: int) -> void:
+	if not multiplayer.is_server() or not peers.has(id): return
+	var q: Dictionary = peers[id]; peers.erase(id)
+	if s and q.chr >= 0:
+		var c: Chr = s.chrs[q.chr]; c.peer = 0; c.name = D.NAMES[c.team][c.slot]; c.mv = Vector3.ZERO; c.fire = false; c.aim = false; c.act = {}; c.thr = 0; c.steer = 0; c.hb = false; c.nitro = false
+		if c.veh >= 0 and c.seat == 0: s.vehs[c.veh].driver_peer = 0
+		main.hud.toast("%s ist weg. Ein Bot übernimmt." % q.name, Color("ffd23c"))
+	elif s == null: lobby()
+
+# ---- Zustand
+func cst(c: Chr) -> Array: return [c.peer, c.name, c.team, c.slot, ceilf(c.hp), c.alive, c.weapon, c.mag, c.res.duplicate(), c.bombs, c.items.duplicate(), c.carry.duplicate(), {} if c.act.is_empty() else {"k": c.act.k, "a": c.act.a, "d": c.act.d}, c.boost.keys(), c.held_by, c.in_veh, c.veh, c.seat, c.kills, c.deaths, c.revives, c.served, c.hit_t > 8]
+func vst(v: Veh) -> Array: return [v.kind, v.team, v.look, ceilf(v.hp), v.maxhp, v.dead, v.seats.duplicate(), v.parts.map(func(p): return [p.t, p.s]), v.tubs.map(func(t): return [t.f, t.n]), v.sig, v.waffles, v.cups, v.spr, v.arms.duplicate(true), v.corpses.duplicate(), {} if v.sell.is_empty() else {"left": v.sell.left, "stop": v.sell.stop}, v.freeze > 0, v.driver_peer]
+func state() -> Dictionary:
+	var o := {"g": s.ground.map(func(g): return [g.id, g.k, g.n, g.pos]), "loot": s.loot.duplicate(), "money": s.money.duplicate(), "owner": s.owner.duplicate(), "pop": s.pop.map(func(p): return p.map(func(x): return roundf(x))), "out": s.out.duplicate(), "dealer": s.dealer.duplicate(true), "safe": s.safe_sig.duplicate(), "wipe": s.wipe.duplicate(), "misc": [s.police, s.winner, s.votes.duplicate()], "stops": s.stops.map(func(q): return q.p), "spot": s.spotted.keys(), "att": s.attack.duplicate(true), "cu": s.cust.map(func(k): return [k.id, k.want, k.look, k.veh])}
+	for t in 4: var L: Dictionary = s.lager[t]; o["l%d" % t] = [L.tubs.duplicate(true), L.open, L.by, L.taken, L.trap, L.cd, L.rest, L.since]
+	for c in s.chrs: o["c%d" % c.id] = cst(c)
+	for v in s.vehs: o["v%d" % v.id] = vst(v)
+	return o
+func apply(o: Dictionary) -> void:
+	var ks := o.keys(); ks.sort()
+	for i in range(s.vehs.size(), 80): if o.has("v%d" % i): _apv(i, o["v%d" % i])
+	for i in range(s.chrs.size(), 80): if o.has("c%d" % i): _apc(i, o["c%d" % i])
+	for k in ks:
+		var a = o[k]
+		match k:
+			"g": s.ground = a.map(func(g): return {"id": g[0], "k": g[1], "n": g[2], "pos": g[3]})
+			"loot": s.loot = a
+			"money": s.money = a
+			"owner": s.owner = a
+			"pop": s.pop = a
+			"out": s.out = a
+			"dealer": s.dealer = a
+			"safe": s.safe_sig = a
+			"wipe": s.wipe = a
+			"misc": s.police = a[0]; s.winner = a[1]; s.votes = a[2]
+			"stops": s.stops = a.map(func(p): return {"p": p, "until": 1e9})
+			"spot": s.spotted = {}; for i in a: s.spotted[i] = 1e9
+			"att": s.attack = a
+			"cu":
+				var old := {}; for q in s.cust: old[q.id] = q
+				s.cust = a.map(func(q): return old[q[0]] if old.has(q[0]) else {"id": q[0], "want": q[1], "look": q[2], "veh": q[3], "p": s.vehs[q[3]].pos + Vector3(14, 0, 0), "st": 0, "t": 0.0, "y": 0.0, "q": -1, "new": true})
+			_:
+				if k[0] == "c": _apc(int(k.substr(1)), a)
+				elif k[0] == "v": _apv(int(k.substr(1)), a)
+				elif k[0] == "l":
+					var L: Dictionary = s.lager[int(k.substr(1))]; if L.open != a[1]: s.city.set_gate(int(k.substr(1)), a[1])
+					L.tubs = a[0]; L.open = a[1]; L.by = a[2]; L.taken = a[3]; L.trap = a[4]; L.cd = a[5]; L.rest = a[6]; L.since = a[7]
+func _apc(i: int, a: Array) -> void:
+	while s.chrs.size() <= i: var n := Chr.new(); n.id = s.chrs.size(); n.team = a[2]; s.chrs.append(n)
+	var c: Chr = s.chrs[i]; c.peer = a[0]; c.name = a[1]; c.team = a[2]; c.slot = a[3]; c.hp = a[4]; c.alive = a[5]; c.weapon = a[6]; c.mag = a[7]; c.res = a[8]; c.bombs = a[9]; c.items = a[10]; c.carry = a[11]
+	if a[12].is_empty(): c.act = {}
+	elif c.act.get("k", "") != a[12].k: c.act = a[12]; c.act.t = 0.0
+	c.boost = {}; for k in a[13]: c.boost[k] = 9.0
+	c.held_by = a[14]; c.in_veh = a[15]; if c.veh != a[16]: c.roof = -1; c.climb = 0
+	c.veh = a[16]; c.seat = a[17]; c.kills = a[18]; c.deaths = a[19]; c.revives = a[20]; c.served = a[21]; c.hit_t = 9.0 if a[22] else 0.0
+func _apv(i: int, a: Array) -> void:
+	while s.vehs.size() <= i: s._veh(a[0], a[1], Vector3.ZERO, 0.0)
+	var v: Veh = s.vehs[i]; v.team = a[1]; v.look = a[2]; v.hp = a[3]; v.maxhp = a[4]; v.dead = a[5]; v.seats = a[6]; v.parts = a[7].map(func(p): return {"t": p[0], "s": p[1], "hp": 1.0}); v.tubs = a[8].map(func(t): return {"f": t[0], "n": t[1]}); v.sig = a[9]; v.waffles = a[10]; v.cups = a[11]; v.spr = a[12]; v.arms = a[13]; v.corpses = a[14]; v.sell = a[15]; v.freeze = 1.0 if a[16] else 0.0
+	if v.driver_peer != a[17]: v.driver_peer = a[17]; if vtarget.has(i) and a[17] == s.my_peer: vtarget.erase(i)
+
+# ---- Takt: nach jedem Schritt der Spielwelt
+func tick(dt: float, evs: Array) -> void:
+	if s == null or not online(): return
+	acc += dt; slow += dt
+	if multiplayer.is_server():
+		if peers.is_empty(): sent = {}; return
+		if evs.size() or slow > 0.1:
+			slow = 0; var o := state(); var df := {}
+			for k in o: if not sent.has(k) or hash(sent[k]) != hash(o[k]): df[k] = o[k]
+			sent = o
+			if df.size() or evs.size():
+				for id in peers: if peers[id].chr >= 0: _bundle.rpc_id(id, df, evs)
+		if acc > 0.033: acc = 0; var b := _fast(); for id in peers: if peers[id].chr >= 0: _snap.rpc_id(id, b)
+	elif acc > 0.033 and main.me:
+		acc = 0; var b := StreamPeerBuffer.new(); _pc(b, main.me); var c: Chr = main.me; var drv: bool = c.veh >= 0 and c.seat == 0; b.put_u8(1 if drv else 0); if drv: _pv(b, s.vehs[c.veh])
+		_up.rpc_id(1, b.data_array)
+@rpc("authority", "reliable") func _bundle(df: Dictionary, evs: Array) -> void: if s: apply(df); evq.append_array(evs)
+@rpc("any_peer", "reliable") func _cmd(a: Array) -> void:
+	var q = peers.get(multiplayer.get_remote_sender_id())
+	if q == null or s == null or q.chr < 0 or a.is_empty(): return
+	var c: Chr = s.chrs[q.chr]
+	if a[0] == "fire" and c.cool < 0.07: c.cool = 0
+	s.command(c, a)
+func cmd(a: Array) -> void: _cmd.rpc_id(1, a)
+func _v3(b: StreamPeerBuffer, p: Vector3) -> void: for i in 3: b.put_16(clampi(int(roundf(p[i] * 100)), -32000, 32000))
+func _g3(b: StreamPeerBuffer) -> Vector3: var x := b.get_16(); var y := b.get_16(); var z := b.get_16(); return Vector3(x, y, z) / 100.0
+func _pc(b: StreamPeerBuffer, c: Chr) -> void:
+	b.put_u8(c.id); b.put_u8((1 if c.grounded else 0) | (2 if c.aim else 0) | (4 if c.roll > 0 else 0) | (8 if c.climb > 0 else 0) | (16 if c.sprint else 0)); _v3(b, c.pos); _v3(b, c.vel); b.put_16(int(wrapf(c.yaw, -PI, PI) * 10000)); b.put_16(int(c.pitch * 10000)); b.put_8(c.roof); if c.roof >= 0: _v3(b, c.lp)
+func _gc(b: StreamPeerBuffer) -> Dictionary:
+	var o := {"id": b.get_u8(), "f": b.get_u8(), "p": _g3(b), "v": _g3(b), "y": b.get_16() / 10000.0, "pi": b.get_16() / 10000.0, "r": b.get_8(), "lp": Vector3.ZERO}; if o.r >= 0: o.lp = _g3(b)
+	return o
+func _pv(b: StreamPeerBuffer, v: Veh) -> void: b.put_u8(v.id); _v3(b, v.pos); b.put_16(int(wrapf(v.yaw, -PI, PI) * 10000)); b.put_16(int(v.vel.x * 100)); b.put_16(int(v.vel.y * 100)); b.put_8(int(v.st * 100)); b.put_u8((1 if v.boosting else 0) | (2 if v.drift > 3 else 0)); b.put_u8(int(clampf(v.nitro * 25, 0, 255)))
+func _gv(b: StreamPeerBuffer) -> Dictionary: return {"id": b.get_u8(), "p": _g3(b), "y": b.get_16() / 10000.0, "vx": b.get_16() / 100.0, "vy": b.get_16() / 100.0, "st": b.get_8() / 100.0, "f": b.get_u8(), "n": b.get_u8() / 25.0}
+func _fast() -> PackedByteArray:
+	var b := StreamPeerBuffer.new(); b.put_float(s.time); var cs: Array = s.chrs.filter(func(c): return c.veh < 0 or c.seat == 2); b.put_u8(cs.size()); for c in cs: _pc(b, c)
+	rr = (rr + 1) % s.vehs.size(); var vs: Array = s.vehs.filter(func(v): return v.id == rr or v.seats[0] >= 0 or v.vel.length() > 0.05); b.put_u8(vs.size()); for v in vs: _pv(b, v)
+	b.put_u8(mini(255, s.cust.size())); for k in s.cust: b.put_32(k.id); b.put_16(int(k.p.x * 100)); b.put_16(int(k.p.z * 100)); b.put_8(int(wrapf(k.y, -PI, PI) * 40)); b.put_u8(k.st)
+	return b.data_array
+@rpc("authority", "unreliable_ordered") func _snap(d: PackedByteArray) -> void:
+	if s == null: return
+	var b := StreamPeerBuffer.new(); b.data_array = d; s.time = lerpf(s.time, b.get_float(), 1.0 if absf(s.time) < 0.1 else 0.5)
+	for i in b.get_u8(): var o := _gc(b); if o.id < s.chrs.size() and s.chrs[o.id] != main.me: target[o.id] = o
+	for i in b.get_u8(): var o := _gv(b); if o.id < s.vehs.size() and s.vehs[o.id].driver_peer != s.my_peer: vtarget[o.id] = o
+	var by := {}; for k in s.cust: by[k.id] = k
+	for i in b.get_u8():
+		var id := b.get_32(); var x := b.get_16() / 100.0; var z := b.get_16() / 100.0; var y := b.get_8() / 40.0; var st := b.get_u8()
+		if by.has(id): var k: Dictionary = by[id]; k.p = Vector3(x, 0, z); k.y = y; if k.st != st: k.st = st; k.t = 0.0
+@rpc("any_peer", "unreliable_ordered") func _up(d: PackedByteArray) -> void:
+	var id := multiplayer.get_remote_sender_id(); var q = peers.get(id); if q == null or s == null or q.chr < 0: return
+	var b := StreamPeerBuffer.new(); b.data_array = d; var o := _gc(b); if o.id != q.chr: return
+	target[o.id] = o
+	if b.get_u8(): var w := _gv(b); if w.id < s.vehs.size() and s.vehs[w.id].driver_peer == id: vtarget[w.id] = w
+# vor jedem Schritt: ferne Figuren und Wagen weich an ihr Ziel ziehen
+func follow(dt: float) -> void:
+	if s == null: return
+	for id in target:
+		if id >= s.chrs.size(): continue
+		var c: Chr = s.chrs[id]; var o: Dictionary = target[id]
+		if s.owns_chr(c): continue
+		c.yaw = lerp_angle(c.yaw, o.y, 0.45); c.pitch = lerpf(c.pitch, o.pi, 0.45); c.aim = o.f & 2; c.sprint = o.f & 16
+		if c.veh >= 0 or not c.alive and s.host: continue
+		if s.host and c.has_meta("hold") and c.get_meta("hold") > s.time: continue
+		o.p += o.v * dt; c.grounded = o.f & 1; c.roll = 0.3 if o.f & 4 else 0.0; c.climb = 0.2 if o.f & 8 else 0.0; c.vel = o.v
+		if o.r >= 0 and o.r < s.vehs.size(): c.lp = c.lp.lerp(o.lp, 0.4) if c.roof == o.r else o.lp; c.roof = o.r; c.pos = s.vehs[c.roof].to_world(c.lp)
+		else: c.roof = -1; c.pos = o.p if c.pos.distance_squared_to(o.p) > 25 else c.pos.lerp(o.p, 0.3)
+	for id in vtarget:
+		if id >= s.vehs.size(): continue
+		var v: Veh = s.vehs[id]; var o: Dictionary = vtarget[id]
+		if s.owns_veh(v): continue
+		o.p += Vector3(o.vx, 0, o.vy) * dt; v.pos = o.p if v.pos.distance_squared_to(o.p) > 64 else v.pos.lerp(o.p, 0.25); v.yaw = lerp_angle(v.yaw, o.y, 0.3); v.vel = Vector2(o.vx, o.vy); v.st = o.st; v.boosting = o.f & 1; v.drift = 5.0 if o.f & 2 else 0.0; v.nitro = o.n
+	if not s.host:
+		for c in s.chrs: if not c.act.is_empty(): c.act.t = minf(c.act.d, c.act.t + dt)
+		for k in s.cust: k.t += dt

@@ -1,0 +1,217 @@
+extends Node3D
+# Ablauf: Menü, Runde, Kamera, Eingaben.
+var s: Sim; var view: View; var me: Chr = null
+var hud: Hud; var net: Net; var snd: Snd; var menu: Menu
+var cam: Camera3D
+var my_name := "Boss"; var my_team := 0; var skill := 1; var sens := 1.0; var vol := 0.8; var gfx := 2
+var yaw := 0.0; var pitch := -0.1; var dist := 4.0; var fov := 70.0; var mode := "menu"
+var watch := 0; var look_t := 0.0; var recoil := 0.0; var paused := false; var flav := 0; var campos := Vector3.ZERO; var camfoc := Vector3.ZERO; var snapcam := true
+var firing := false; var hot_t := 0.0; var autotest := {}; var climbfix := 0.0; var ended := false; var menu_a := 0.0
+var bomb_t := 0.0
+func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS; load_cfg(); cam = Camera3D.new(); cam.far = 900; cam.near = 0.12; add_child(cam); cam.make_current(); var al := AudioListener3D.new(); cam.add_child(al); al.make_current()
+	net = Net.new(); net.name = "Net"; net.main = self; add_child(net)
+	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.main = self; cl.add_child(hud); menu = Menu.new(); menu.main = self; cl.add_child(menu)
+	snd = Snd.new(); add_child(snd); apply_cfg(); to_menu()
+	var a := OS.get_cmdline_user_args()
+	for q in a: if q.begins_with("--"): var kv := q.substr(2).split("="); autotest[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	if autotest.has("test"): add_child(load("res://tools/%s.gd" % ("dbg" if autotest.test == "dbg" else "playtest")).new())
+func load_cfg() -> void:
+	var c := ConfigFile.new(); if c.load("user://einstellungen.cfg") != OK: return
+	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); sens = c.get_value("a", "sens", 1.0); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "gfx", 2)
+func save_cfg() -> void:
+	var c := ConfigFile.new(); for k in [["name", my_name], ["team", my_team], ["skill", skill], ["sens", sens], ["vol", vol], ["gfx", gfx]]: c.set_value("a", k[0], k[1])
+	c.save("user://einstellungen.cfg")
+func apply_cfg() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, vol))); var vp := get_viewport(); vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][gfx]; vp.scaling_3d_scale = [0.6, 0.8, 1.0][gfx]; vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if gfx < 2 else Viewport.SCALING_3D_MODE_BILINEAR
+	RenderingServer.directional_shadow_atlas_set_size([2048, 2048, 4096][gfx], true)
+	if view: view.city.env.ssao_enabled = gfx == 2; view.city.sun.directional_shadow_max_distance = [70, 100, 130][gfx]
+func _clear() -> void:
+	if view: view.queue_free(); view = null
+	s = null; me = null; ended = false; paused = false; snapcam = true
+func _world(sim: Sim) -> void: s = sim; view = View.new(); view.cam = cam; view.hud = hud; view.snd = snd; add_child(view); view.setup(s); snd.s = s; apply_cfg()
+func to_menu(msg := "") -> void:
+	net.stop(); _clear(); var q := Sim.new(); q.start(randi(), [], 1); q.time = 185.0; _world(q); mode = "menu"; hud.visible = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.open("main", msg); snd.play_music("menu", -9); net.listen()
+func fail(why: String) -> void: to_menu(why)
+func play(online := false) -> void:
+	_clear(); var q := Sim.new(); q.my_peer = 1; q.start(randi(), [{"peer": 1, "name": my_name, "team": my_team}], skill); _world(q); me = s.chrs.filter(func(c): return c.peer == 1)[0]; _begin(); net.s = null
+	if online: net.begin(s)
+func start_client(sk: int, id: int, pos: Vector3, st: Dictionary, tm: float) -> void:
+	_clear(); var q := Sim.new(); q.host = false; q.my_peer = multiplayer.get_unique_id(); q.start(1, [], sk); q.send_fn = net.cmd; q.time = tm; net.s = q; net.apply(st); _world(q); me = s.chrs[id]; me.pos = pos; _begin()
+func _begin() -> void:
+	mode = "game"; view.me = me; hud.start(); hud.visible = true; menu.close(); yaw = 0.0; pitch = -0.12; snapcam = true; snd.play_music("", 0); capture(true)
+func capture(on: bool) -> void: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on and not autotest.has("test") else Input.MOUSE_MODE_VISIBLE
+func lobby_list(l: Array) -> void: menu.lobby(l)
+func cmd(a: Array) -> void:
+	if s.host: s.command(me, a)
+	else: net.cmd(a)
+func ui_open() -> bool: return menu.visible or hud.panel != null
+func _physics_process(dt: float) -> void:
+	if s == null or paused: return
+	view.before_tick()
+	if mode == "game": _input_tick(dt)
+	if net.online(): net.follow(dt)
+	s.tick(dt)
+	var evs: Array = s.events if s.host else net.evq
+	if not s.host: _client_ev(evs)
+	for e in evs: view.event(e)
+	if net.online(): net.tick(dt, evs)
+	if s.host: s.events = []
+	else: net.evq = []; s.events = []
+	if mode == "menu" and s.winner >= 0: to_menu()
+func _client_ev(evs: Array) -> void:
+	for e in evs:
+		match e[0]:
+			"pos":
+				var c: Chr = s.chrs[e[1]]
+				if c == me: c.pos = e[2]; c.roof = e[3]; c.lp = e[4]; c.vel = e[5]; c.climb = 0; c.roll = 0
+				net.target.erase(e[1])
+			"knock": s.apply_knock(s.chrs[e[1]], e[2])
+			"respawn": s.vehs[e[1]].pos = s.vehs[e[1]].home; s.vehs[e[1]].yaw = s.vehs[e[1]].home_yaw; net.vtarget.erase(e[1])
+func key(k: Key) -> bool: return Input.is_physical_key_pressed(k)
+func aim_point() -> Vector3:
+	var o := cam.global_position; var d := -cam.global_basis.z; var skip := maxf(0.2, (me.pos + Vector3(0, 1.4, 0) - o).dot(d)); var h := s.trace(o + d * skip, d, 150.0, me); return h.p
+func aim_dir() -> Vector3: return (aim_point() - s.muzzle(me)).normalized()
+func _input_tick(dt: float) -> void:
+	var f := 0.0; var r := 0.0; var ok := not ui_open() and me.alive
+	if ok: f = float(key(KEY_W) or key(KEY_UP)) - float(key(KEY_S) or key(KEY_DOWN)); r = float(key(KEY_D) or key(KEY_RIGHT)) - float(key(KEY_A) or key(KEY_LEFT))
+	if autotest.has("test") and has_meta("bot_in"): var bi: Dictionary = get_meta("bot_in"); f = bi.get("f", 0.0); r = bi.get("r", 0.0)
+	var lmb := ok and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED; var rmb := ok and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or key(KEY_ALT))
+	if autotest.has("test") and has_meta("bot_in"): lmb = get_meta("bot_in").get("fire", false); rmb = get_meta("bot_in").get("aim", false)
+	me.fire = false; hot_t = maxf(0, hot_t - dt); me.thr = 0; me.steer = 0; me.hb = false; me.nitro = false
+	if not me.alive: me.mv = Vector3.ZERO; return
+	if me.veh >= 0:
+		me.mv = Vector3.ZERO
+		if me.seat == 0:
+			me.thr = f; me.steer = r; me.hb = ok and key(KEY_SPACE); me.nitro = ok and key(KEY_SHIFT); if f != 0 or r != 0 or me.hb: hud.did("drive")
+			me.yaw = s.vehs[me.veh].yaw; me.pitch = 0; me.aim = false
+		else:
+			me.yaw = lerp_angle(me.yaw, yaw, 0.5); me.pitch = pitch; me.aim = me.seat == 2
+			if lmb and s.gunner(me) or (lmb and s.vehs[me.veh].kind == "moped"): _fire()
+		return
+	var fw := D.fwd(yaw); var rt := D.right(yaw); me.mv = (fw * f + rt * r).limit_length(1.0)
+	me.sprint = ok and key(KEY_SHIFT) and f > 0; if autotest.has("test") and has_meta("bot_in"): me.sprint = get_meta("bot_in").get("sprint", false)
+	me.aim = rmb and me.carry.is_empty()
+	if me.aim: me.sprint = false
+	if me.aim or lmb or hot_t > 0 or me.melee_t > 0: me.yaw = lerp_angle(me.yaw, yaw, 1 - exp(-26 * dt))
+	elif me.mv.length() > 0.1: me.yaw = lerp_angle(me.yaw, D.yaw_of(me.mv), 1 - exp(-13 * dt))
+	me.pitch = lerpf(me.pitch, pitch + 0.03, 0.5) if (me.aim or hot_t > 0) else 0.0
+	if me.mv.length() > 0.1: hud.did("walk")
+	if lmb and me.carry.is_empty():
+		var w: Dictionary = D.WEAPONS[me.weapon]
+		if w.auto or not firing: hot_t = 0.9; if _fire(): firing = true
+	if not lmb: firing = false
+func _fire() -> bool:
+	hot_t = 0.9; me.pitch = pitch
+	if not s.gunner(me): me.yaw = yaw
+	if me.cool > 0: return false
+	if not s.gunner(me) and not s.can_fire(me):
+		if me.mag <= 0 and me.weapon != "pistol" and me.res[me.weapon] <= 0: hud.toast("Keine Munition. Händler haben welche.", Color("ff9a5a")); return true
+		return false
+	cmd(["fire", aim_dir()])
+	if not s.host: me.cool = D.CANNON.rate if s.gunner(me) else D.WEAPONS[me.weapon].rate
+	return true
+func kick(k: String) -> void:
+	var a: float = {"pistol": 0.012, "shotgun": 0.05, "smg": 0.0055, "rifle": 0.045, "launcher": 0.035, "cannon": 0.01}[k]; pitch += a; recoil += a * 0.7; yaw += randf_range(-1, 1) * a * 0.3; view.shake = minf(1, view.shake + a * 5)
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var k: float = 0.0024 * sens * (0.55 if me and me.aim and me.veh < 0 else 1.0) * (0.45 if me and me.aim and me.weapon == "rifle" else 1.0); yaw = wrapf(yaw - e.relative.x * k, -PI, PI); pitch = clampf(pitch - e.relative.y * k, -1.2, 0.95); look_t = 0.0
+	if mode != "game": return
+	if e is InputEventMouseButton and e.pressed:
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not ui_open(): capture(true); return
+		if ui_open(): return
+		if not me.alive: watch += 1; return
+		if me.veh >= 0 and me.seat == 1 and s.vehs[me.veh].kind == "truck":
+			if e.button_index == MOUSE_BUTTON_LEFT: serve(0)
+			elif e.button_index == MOUSE_BUTTON_RIGHT: serve(1)
+			elif e.button_index == MOUSE_BUTTON_WHEEL_UP: flav -= 1
+			elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: flav += 1
+	if e is InputEventKey and e.pressed and not e.echo: press(e.physical_keycode)
+func flavs() -> Array:
+	if me.veh < 0: return []
+	var v: Veh = s.vehs[me.veh]; var o: Array = v.tubs.map(func(t): return [t.f, t.n]); if v.sig != "": o.append([v.sig, -1])
+	return o
+func serve(cupp: int) -> void:
+	var l := flavs(); if l.is_empty(): return
+	cmd(["serve", l[posmod(flav, l.size())][0], cupp, key(KEY_SHIFT) or key(KEY_S) or has_meta("bot_spr")])
+func press(k: Key) -> void:
+	if k == KEY_ESCAPE:
+		if hud.panel: hud.close_panel(); capture(true)
+		elif menu.visible: resume()
+		else: pause()
+		return
+	if menu.visible: return
+	if hud.panel:
+		if k in [KEY_E, KEY_F, KEY_TAB]: hud.close_panel(); capture(true)
+		elif k >= KEY_1 and k <= KEY_9: hud.panel_key(k - KEY_1)
+		return
+	if k == KEY_M or k == KEY_TAB: hud.bigmap = not hud.bigmap; return
+	if k == KEY_P and s.time > D.POLICE_VOTE and not s.police: cmd(["vote"]); return
+	if not me.alive: if k == KEY_SPACE: watch += 1
+	if not me.alive: return
+	match k:
+		KEY_E, KEY_F:
+			if not me.act.is_empty() and not D.ITEMS.has(me.act.k): cmd(["cancel"]); return
+			var o := s.options(me); var i := 0 if k == KEY_E else 1
+			if i < o.size(): cmd(["act", o[i].k, o[i].get("a")]); hud.did(o[i].k)
+		KEY_SPACE: if me.veh < 0: me.jump = true
+		KEY_C, KEY_CTRL: me.dodge()
+		KEY_R: cmd(["reload"])
+		KEY_V: me.yaw = yaw if hot_t > 0 else me.yaw; cmd(["melee"])
+		KEY_G: hot_t = 0.6; me.yaw = yaw; cmd(["bomb", (-cam.global_basis.z)])
+		KEY_X: cmd(["drop"])
+		KEY_J: cmd(["trap"])
+		KEY_H: if me.veh >= 0: cmd(["horn"])
+		KEY_Q: if me.veh >= 0: cmd(["seat", -1])
+		KEY_B: if me.veh >= 0 and me.seat == 1: var l := flavs(); if l.size(): cmd(["eat", l[posmod(flav, l.size())][0]])
+		KEY_T: hud.orders()
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7:
+			if me.veh >= 0 and me.seat == 1 and s.vehs[me.veh].kind == "truck": flav = k - KEY_1
+			elif k <= KEY_4: cmd(["item", k - KEY_1])
+func pause() -> void: capture(false); menu.open("pause"); paused = not net.online()
+func resume() -> void: paused = false; menu.close(); capture(true); save_cfg(); apply_cfg()
+func _notification(w: int) -> void:
+	if w == NOTIFICATION_APPLICATION_FOCUS_OUT and mode == "game" and not menu.visible and not autotest.has("test"): pause()
+func _process(dt: float) -> void:
+	if s == null: return
+	var a := Engine.get_physics_interpolation_fraction() if not paused else 1.0
+	if not paused: view.update(minf(dt, 0.1), a); snd.update(view)
+	_camera(dt, a); hud.queue_redraw()
+	if mode == "game" and s.winner >= 0 and not ended: ended = true; hud.finish()
+func _camera(dt: float, a: float) -> void:
+	look_t += dt; var foc := Vector3.ZERO; var d := 4.0; var side := 0.0; var want := 70.0; var y := yaw; var p := pitch; var k := 30.0; var fixed := false; var pos := Vector3.ZERO
+	recoil = maxf(0, recoil - dt * 0.25); if recoil > 0: pitch -= dt * 0.25 * 0.8
+	if mode == "menu":
+		menu_a += dt * 0.05; var tr = s.truck_of(int(menu_a * 0.8) % 4); foc = (view.vpos(tr, a) if tr else Vector3.ZERO) + Vector3(0, 2, 0); y = menu_a; p = -0.28; d = 15.0; k = 3.0; side = 3.5
+	else:
+		var c := me
+		if not me.alive:
+			var ms := s.chrs.filter(func(q): return q.team == me.team and q.alive); if ms.size(): c = ms[posmod(watch, ms.size())]
+			hud.watching = c if c != me else null
+		else: hud.watching = null
+		if c.veh >= 0:
+			var v: Veh = s.vehs[c.veh]; var vp := view.vpos(v, a); var vy: float = lerp_angle(view.prev_v[v.id][1], v.yaw, a)
+			if c.seat == 1 and v.kind == "truck" and c == me:
+				var q := func(l: Vector3) -> Vector3: return vp + l.rotated(Vector3.UP, vy)
+				if view.has_meta("seat") and view.get_meta("seat") != 1: yaw = vy; pitch = 0.0
+				var off := clampf(wrapf(yaw - vy, -PI, PI), -0.7, 0.7); pos = q.call(Vector3(5.6, 3.0 - pitch * 1.5, 4.9 - off * 3)); foc = q.call(Vector3(1.6, 1.35, 0.9)); fixed = true; want = 58
+			elif c.seat == 2 and v.kind == "truck": foc = vp + Vector3(0, 5.0, 0) + Vector3(0, 0, 0.3).rotated(Vector3.UP, vy); d = 4.6; want = 72
+			else:
+				if look_t > 1.2 and v.speed() > 2 and c == me: yaw = lerp_angle(yaw, vy + (PI if v.vel.dot(v.fwd2()) < -3 else 0.0), 1 - exp(-2.6 * dt)); pitch = lerpf(pitch, -0.2, 1 - exp(-2 * dt))
+				if c != me: y = vy; p = -0.22
+				foc = vp + Vector3(0, 2.6 if v.kind == "truck" else 1.7, 0); d = 9.5 if v.kind in ["truck", "cool"] else 6.5; want = 72 + clampf(v.speed() * 0.6, 0, 16) + (8 if v.boosting else 0)
+			if c == me: view.set_meta("seat", c.seat)
+		else:
+			view.set_meta("seat", -1); foc = view.cpos(c, a) + Vector3(0, 1.62, 0); side = 0.62; d = 4.0
+			if c.held_by >= 0 or not c.alive: foc.y = maxf(foc.y, 1.8); d = 6
+			if me.aim and c == me: d = 2.5; side = 0.8; want = 52 if me.weapon != "rifle" else 26
+			elif c.speed() > 7 and c.vel.length() > 7: want = 76
+	if fixed: camfoc = camfoc.lerp(foc, 1 if snapcam else 1 - exp(-12 * dt)); campos = campos.lerp(pos, 1 if snapcam else 1 - exp(-9 * dt)); cam.global_position = campos; cam.look_at(camfoc); dist = 5
+	else:
+		var b := Basis.from_euler(Vector3(p, y, 0)); camfoc = foc if k > 20 else camfoc.lerp(foc, 1 if snapcam else 1 - exp(-k * dt)); if snapcam: dist = d
+		var sh := b.x * side; var sl := s.city.ray(camfoc, sh.normalized(), absf(side) + 0.25) - 0.25 if side != 0 else 0.0; var o := camfoc + sh.normalized() * clampf(sl, 0, absf(side)) if side != 0 else camfoc
+		var hit := s.city.ray(o, b.z, d + 0.3) - 0.3; var td := clampf(hit, 0.35, d); dist = lerpf(dist, td, 1 - exp(-(40.0 if td < dist else 7.0) * dt)); campos = o + b.z * dist; campos.y = maxf(campos.y, 0.25); cam.global_position = campos; cam.global_basis = b
+	snapcam = false
+	fov = lerpf(fov, want, 1 - exp(-10 * dt)); cam.fov = fov
+	var q := view.shake * view.shake * 0.5; if q > 0.001: var t := Time.get_ticks_msec() / 1000.0; cam.rotate_object_local(Vector3.RIGHT, sin(t * 61) * q * 0.06); cam.rotate_object_local(Vector3.UP, sin(t * 53 + 1) * q * 0.06); cam.rotate_object_local(Vector3.BACK, sin(t * 47 + 2) * q * 0.07)
+	if me and mode == "game": view.pup[me.id].visible = view.pup[me.id].visible and dist > 0.7

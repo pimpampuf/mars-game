@@ -1,0 +1,304 @@
+class_name Hud
+extends Control
+# Alle Anzeigen im Spiel. Fast alles wird direkt gezeichnet, nur Läden und Befehle sind echte Knöpfe.
+var main = null; var watching: Chr = null; var bigmap := false; var panel: Control = null; var pkeys: Array = []
+var toasts: Array = []; var feeds: Array = []; var hm := 0.0; var hmh := false; var dmg: Array = []; var red := 0.0; var kick_ := 0.0; var tut := {}; var hpv := 100.0; var moneyv := 0.0; var moneyb := 0.0; var t := 0.0; var popv := {}; var fin := 0.0; var shopi := -1; var pk := ""; var ibig := 0.0
+var s: Sim; var me: Chr; var F: Font; var B: Font
+const INK := Ui.INK; const CR := Ui.CREAM
+func _ready() -> void: Ui.fonts(); F = Ui.F; B = Ui.B; set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; process_mode = PROCESS_MODE_ALWAYS
+func start() -> void: toasts = []; feeds = []; dmg = []; red = 0; tut = {}; close_panel(); bigmap = false; fin = 0; watching = null; hpv = 100; for k in ["e"]: popv = {}
+func did(k: String) -> void: tut[k] = true
+func toast(m: String, c := Ui.CREAM) -> void:
+	if toasts.size() and toasts[-1][0] == m and toasts[-1][2] < 1.0: return
+	toasts.append([m, c, 0.0]); if toasts.size() > 4: toasts.pop_front()
+func feed(e: Array) -> void:
+	if s == null: return
+	var m := ""; var c := CR
+	match e[0]:
+		"die": var a: Chr = s.chrs[e[1]]; var b: Chr = s.chrs[e[2]] if e[2] >= 0 else null; m = "%s  %s  %s" % [b.name, {"scoop": "löffelt weg:", "car": "überfährt", "boom": "sprengt"}.get(e[3], "erwischt"), a.name] if b else "%s ist umgekippt" % a.name; c = D.COL[b.team].lightened(0.35) if b else CR
+		"boom":
+			var v: Veh = s.vehs[e[1]]
+			if v.kind != "truck" or v.team < 0 or v.team > 3: return
+			else: m = "Wagen der %s explodiert!" % D.TEAM[v.team].trim_prefix("Die "); c = D.COL[v.team].lightened(0.3)
+		"revive": var a: Chr = s.chrs[e[1]]; m = "%s steht wieder auf" % a.name; c = Ui.MINT
+	feeds.append([m, c, 0.0]); if feeds.size() > 6: feeds.pop_front()
+func hurt(p: Vector3, d: float) -> void: red = minf(1, red + 0.25 + d * 0.012); dmg.append([p, 1.0]); if dmg.size() > 5: dmg.pop_front()
+func hitmark(h: bool) -> void: hm = 1.0; hmh = h
+func kick(k: String) -> void: kick_ = minf(1.6, kick_ + 0.6); main.kick(k)
+func event(e: Array) -> void:
+	s = main.s; me = main.me; if me == null: return
+	var snd: Snd = main.snd; var T := me.team
+	match e[0]:
+		"msg": if e[1] == me.id: toast(e[2]); snd.ui("no", -8)
+		"msgt": if e[1] == T: toast(e[2], Ui.GOLD)
+		"safe": if e[1] == me.id: toast("In den ersten 3 Minuten sind Startviertel geschützt.")
+		"got": if e[1] == me.id: toast(e[2], Ui.MINT)
+		"out": toast("%s ist raus!" % D.TEAM[e[1]] if e[1] == 1 else "%s sind raus!" % D.TEAM[e[1]], D.COL[e[1]].lightened(0.3)); snd.ui("lost" if e[1] == T else "take", 0)
+		"wipe": toast("%s: alle drei umgekippt! %s geht verloren." % [D.TEAM[e[1]], D.DIST[e[2]]], D.COL[e[1]].lightened(0.3))
+		"take": toast("%s gehört jetzt euch!" % D.DIST[e[1]] if e[2] == T else "%s: %s übernimmt." % [D.DIST[e[1]], D.TEAM[e[2]]], Ui.MINT if e[2] == T else D.COL[e[2]].lightened(0.35)); snd.ui("take" if e[2] == T else "lost" if e[3] == T else "pick", 0)
+		"lost": if e[2] == T: toast("Ihr habt %s verloren!" % D.DIST[e[1]], Color("ff7a5a")); snd.ui("lost", 0)
+		"attack": if e[1] == T: toast("%s verkaufen Eis in eurem Viertel %s!" % [D.TEAM[e[3]], D.DIST[e[2]]], Color("ff9a5a")); snd.ui("warn", -2)
+		"alarm": if e[1] == T: toast("EINBRUCH in eurem Lager!", Color("ff5a4a")); snd.ui("warn", 2)
+		"broken": if e[1] == T: toast("Euer Tor ist auf! Drück J für die Falle.", Color("ff5a4a")); snd.ui("warn", 2)
+		"trap":
+			if e[1] == T: toast("Falle zugeschnappt! Holt sie euch.", Ui.MINT)
+			elif me.alive and s.city.in_lager(me.pos) == e[1]: toast("Eingesperrt! In 45 Sekunden geht das Tor auf.", Color("ff7a5a"))
+		"steal":
+			if e[2] == T: toast("%s haben euren Wagen geklaut!" % D.TEAM[e[1]], Color("ff5a4a")); snd.ui("lost", 0)
+			elif e[1] == T: toast("Der Wagen gehört jetzt euch!", Ui.MINT); snd.ui("take", 0)
+		"newtruck": if e[1] == T: toast("Ersatzwagen genommen. Eure Signature ist in 2 Minuten da.", Ui.MINT)
+		"sigback": if e[1] == T: toast("Eure Signature ist wieder im Wagen.", Ui.MINT)
+		"stopdone": var v: Veh = s.vehs[e[1]]; if v.team == T: toast("Alle 5 Kunden bedient. Weiter zum nächsten Platz!", Ui.GOLD)
+		"impatient": var k = main.view.cu.get(e[1]); if k and k.pos.distance_to(me.pos) < 12: toast("Dem Kunden hat es zu lange gedauert.", Color("ff9a5a"))
+		"police": toast("DIE POLIZEI KOMMT! Sie jagt alle.", Color("7aa8ff")); snd.ui("warn", 3)
+		"coolrob": toast("Kühllaster geknackt! Kübel liegen auf der Straße.", Color("9ae8ff"))
+		"open": if e[1] == me.id: open_panel(e[2], e[3])
+		"mount": if s.vehs[e[1]].team == T: toast("%s wird angebaut, 10 Sekunden." % D.nice(e[2]), Ui.MINT)
+		"vhit": s.vehs[e[1]].set_meta("hot", Time.get_ticks_msec() / 1000.0); if s.vehs[e[1]].team == T and me.veh == e[1]: red = maxf(red, 0.15)
+		"music": if s.vehs[e[1]].team == T: toast("Die Musik lockt Kunden an. Einer muss ans Fenster (Q).", Ui.GOLD) if me.veh == e[1] and me.seat != 1 and s.vehs[e[1]].seats[1] < 0 else null
+
+# ---- Läden
+func close_panel() -> void: if panel: panel.queue_free(); panel = null; pkeys = []
+func _frame(title: String, w := 760) -> VBoxContainer:
+	close_panel(); main.capture(false); panel = CenterContainer.new(); panel.set_anchors_and_offsets_preset(PRESET_FULL_RECT); add_child(panel); var p := Ui.panel(); p.custom_minimum_size.x = w; panel.add_child(p); var c := VBoxContainer.new(); c.add_theme_constant_override("separation", 12); p.add_child(c); c.add_child(Ui.label(title, 38, INK, true)); return c
+func open_panel(k: String, a) -> void:
+	pk = k; shopi = a if a != null else -1
+	if k == "truckmenu": _trunk(s.vehs[a]); return
+	var q: Dictionary = s.city.shops[a]; var o: int = s.owner[q.d]; var c := _frame({"markt": "Supermarkt", "dealer": "Schwarzmarkt", "werkstatt": "Werkstatt"}[q.kind])
+	var foe := o >= 0 and o != me.team; c.add_child(Ui.label("Feindliches Viertel: alles kostet die Hälfte mehr." if foe else {"markt": "Kübel gehen direkt in den Wagen, wenn er in der Nähe steht.", "dealer": "Ein Angebot je Viertel. Alle 5 Minuten neue Ware.", "werkstatt": "Baut so viel an, wie ihr wollt. Jedes Teil macht den Wagen schwerer."}[q.kind], 18, Color("c02a3a") if foe else Color("7a5a5a")))
+	var g := GridContainer.new(); g.columns = 3 if q.kind != "dealer" else 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); c.add_child(g); var i := 0
+	for it in s.stock(a):
+		var pr := s.cost(me.team, a, it); var txt := D.nice(it); if D.PARTS.has(it): var v := s.truck_of(me.team); txt += "  %d/%d" % [v.count(it) if v else 0, D.PARTS[it].max]
+		var b := Ui.button("%d  %s\n%d $" % [i + 1, txt, pr], D.FCOL[it.substr(4)] if it.begins_with("tub:") else Color("ffe3a8"), 19); b.custom_minimum_size = Vector2(236, 74); b.disabled = s.money[me.team] < pr; b.tooltip_text = D.PARTS[it].info if D.PARTS.has(it) else D.ITEMS[it].info if D.ITEMS.has(it) else ""
+		if D.PARTS.has(it): b.text += "\n" + D.PARTS[it].info; b.add_theme_font_size_override("font_size", 16); b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var f := func(): main.cmd(["buy", a, it]); _reopen()
+		b.pressed.connect(f); pkeys.append(f); g.add_child(b); i += 1
+	c.add_child(Ui.label("Zahl oder Klick kauft,  E schließt", 17, Color("7a5a5a")))
+func _reopen() -> void: await get_tree().create_timer(0.12 if s.host else 0.25).timeout; if panel and me.alive: open_panel(pk, shopi)
+func _trunk(v: Veh) -> void:
+	var c := _frame("Kofferraum", 620); c.add_child(Ui.label("Waffeln %d    Becher %d    Streusel %d" % [v.waffles, v.cups, v.spr], 20)); c.add_child(Ui.label("Waffenschrank", 24, INK, true)); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); c.add_child(g)
+	for i in v.arms.size(): _tb(g, "%d  %s nehmen" % [pkeys.size() + 1, D.nice(v.arms[i].k)], ["truck", "arm", i], Color("ffe3a8"))
+	if me.weapon != "pistol": _tb(g, "%d  %s ablegen" % [pkeys.size() + 1, D.nice(me.weapon)], ["truck", "put", 0], Color("e6d6c0"))
+	if v.arms.is_empty() and me.weapon == "pistol": g.add_child(Ui.label("leer", 18, Color("7a5a5a")))
+	c.add_child(Ui.label("Kübel herausnehmen", 24, INK, true)); var h := GridContainer.new(); h.columns = 2; h.add_theme_constant_override("h_separation", 10); h.add_theme_constant_override("v_separation", 10); c.add_child(h)
+	for i in v.tubs.size(): _tb(h, "%d  %s (%d)" % [pkeys.size() + 1, D.FLAV[v.tubs[i].f], v.tubs[i].n], ["truck", "tub", i], D.FCOL[v.tubs[i].f])
+	c.add_child(Ui.label("E schließt", 17, Color("7a5a5a")))
+func _tb(g: Control, txt: String, a: Array, c: Color) -> void:
+	var b := Ui.button(txt, c, 19); b.custom_minimum_size.x = 270
+	var f := func(): main.cmd(a); close_panel(); main.capture(true)
+	b.pressed.connect(f); pkeys.append(f); g.add_child(b)
+func panel_key(i: int) -> void: if i < pkeys.size(): pkeys[i].call()
+func orders() -> void:
+	pk = "orders"; var c := _frame("Befehl an deine Bots", 520)
+	for q in [["Folgt mir", "follow"], ["Los, fahrt ohne mich", "go"], ["Macht euer Ding", ""]]:
+		var b := Ui.button("%d  %s" % [pkeys.size() + 1, q[0]], Color("ffe3a8"), 24)
+		var f := func(): main.cmd(["order", q[1]]); toast("Befehl: " + q[0]); close_panel(); main.capture(true)
+		b.pressed.connect(f); pkeys.append(f); c.add_child(b)
+func finish() -> void:
+	main.snd.ui("take" if s.winner == me.team else "lost", 3); main.snd.play_music("menu", -9); await get_tree().create_timer(3.5).timeout
+	if main.mode != "game" or main.s != s: return
+	pk = "end"; var win: bool = s.winner == me.team; var c := _frame(("IHR HABT GEWONNEN!" if win else "%s gewinnt" % D.TEAM[s.winner]), 760); c.add_child(Ui.label("Runde: %d Minuten" % int(s.time / 60), 21)); var g := GridContainer.new(); g.columns = 5; g.add_theme_constant_override("h_separation", 30); c.add_child(g)
+	for h in ["Spieler", "Erwischt", "Umgekippt", "Gerettet", "Eis verkauft"]: g.add_child(Ui.label(h, 18, Color("7a5a5a")))
+	var l := s.chrs.filter(func(q): return q.team < 4); l.sort_custom(func(a, b): return a.kills * 3 + a.served + a.revives * 3 > b.kills * 3 + b.served + b.revives * 3)
+	for q in l.slice(0, 8): g.add_child(Ui.label(q.name, 21, D.COL[q.team].darkened(0.25))); for x in [q.kills, q.deaths, q.revives, q.served]: g.add_child(Ui.label(str(x), 21))
+	var b := Ui.button("Zurück ins Menü", Ui.PINK, 28); b.pressed.connect(func(): main.to_menu()); c.add_child(b)
+
+# ---- Zeichnen
+func txt(p: Vector2, m: String, sz: int, c := Ui.CREAM, al := 0, head := false, ol := 7) -> void:
+	var f := F if head else B; var w := f.get_string_size(m, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x; p.x -= [0.0, w / 2, w][al]
+	if ol: draw_string_outline(f, p, m, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, ol, Color(INK, c.a))
+	draw_string(f, p, m, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
+func rr(r: Rect2, c: Color, rad := 8, bw := 0, bc := Ui.INK) -> void: draw_style_box(Ui.box(c, rad, bw, bc, 0), r)
+func bar(r: Rect2, k: float, c: Color, bg := Color(0.17, 0.08, 0.13, 0.75)) -> void:
+	rr(r, bg, int(r.size.y / 2)); if k > 0.01: rr(Rect2(r.position + Vector2(3, 3), Vector2(maxf(r.size.y - 6, (r.size.x - 6) * minf(k, 1)), r.size.y - 6)), c, int(r.size.y / 2 - 3))
+func scr(p: Vector3) -> Vector2: return main.cam.unproject_position(p) * size / Vector2(get_viewport().get_visible_rect().size)
+func front(p: Vector3) -> bool: return (p - main.cam.global_position).dot(-main.cam.global_basis.z) > 0.3
+func _draw() -> void:
+	s = main.s; me = main.me; if s == null or me == null: return
+	var dt := get_process_delta_time(); t += dt; var W := size.x; var H := size.y; var T := me.team; var tc: Color = D.COL[T]
+	hm = maxf(0, hm - dt * 5); red = maxf(0, red - dt * 1.1); kick_ = maxf(0, kick_ - dt * 5); hpv = lerpf(hpv, me.hp, 1 - exp(-9 * dt))
+	if absf(moneyv - s.money[T]) > 0.6: moneyb = 1.0
+	moneyv = lerpf(moneyv, s.money[T], 1 - exp(-10 * dt)); moneyb = maxf(0, moneyb - dt * 3)
+	# Rand bei Treffern und wenig Leben
+	var lo := clampf(0.5 - me.hp / 100, 0, 0.5) * (0.7 + 0.3 * sin(t * 5)) if me.alive else 0.0; var ra := maxf(red * 0.55, lo)
+	if ra > 0.01:
+		for i in 14: var k := i / 14.0; draw_rect(Rect2(i * 9, i * 9, W - i * 18, H - i * 18), Color(0.9, 0.1, 0.2, ra * (1 - k) * (1 - k)), false, 9)
+	_markers(W, H, T)
+	if s.winner >= 0:
+		fin += dt; var k := minf(1, fin * 2); txt(Vector2(W / 2, H * 0.3), "GEWONNEN!" if s.winner == T else "VORBEI", int(130 * (1.4 - 0.4 * k)), Ui.GOLD if s.winner == T else CR, 1, true, 26); return
+	if panel: _toasts(W, dt); return
+	if me.alive: _cross(W, H)
+	else:
+		txt(Vector2(W / 2, H * 0.17), "Du bist umgekippt", 52, CR, 1, true, 14); var left := s.wipe[T] as float
+		txt(Vector2(W / 2, H * 0.17 + 36), "Zurück am Lager in %d s" % int(ceil(left)) if s.alive_n(T) == 0 and left > 0 else "Dein Team kann dich wiederbeleben." + ("  Du schaust %s zu, Klick wechselt." % watching.name if watching else ""), 23, CR, 1)
+	_top(W, T, dt); _map(W, H, T); _team(H, T); _gear(W, H); _toasts(W, dt); _feed(W, dt)
+	if me.alive: _prompts(W, H); _vehicle(W, H); _tut(W, H)
+	if bigmap: _bigmap(W, H, T)
+func _cross(W: float, H: float) -> void:
+	var c := Vector2(W, H) / 2; if me.veh >= 0 and not s.gunner(me): return
+	var g := 7.0 + kick_ * 14 + (0.0 if me.aim else 5.0) + (8.0 if not me.grounded else 0.0)
+	if me.carry.is_empty() and me.act.is_empty():
+		for a in 4: var d := Vector2.RIGHT.rotated(a * PI / 2); draw_line(c + d * g, c + d * (g + 9), INK, 5); draw_line(c + d * (g + 1), c + d * (g + 8), CR, 2.4)
+		draw_circle(c, 3, INK); draw_circle(c, 1.8, CR)
+	if hm > 0: for a in 4: var d := Vector2.RIGHT.rotated(a * PI / 2 + PI / 4); var q := 9 + (1 - hm) * 8; draw_line(c + d * q, c + d * (q + 12), INK, 6); draw_line(c + d * q, c + d * (q + 12), Ui.GOLD if hmh else CR, 3)
+	for q in dmg.duplicate():
+		q[1] -= get_process_delta_time() * 0.9; if q[1] <= 0: dmg.erase(q); continue
+		var d: Vector3 = q[0] - me.pos; var a: float = wrapf(D.yaw_of(d) - main.yaw, -PI, PI); draw_arc(c, 120, -PI / 2 - a - 0.28, -PI / 2 - a + 0.28, 12, Color(1, 0.25, 0.25, q[1]), 11)
+	var p: Puppet = main.view.pup[me.id]
+	if p.rel < 1: draw_arc(c, 30, -PI / 2, -PI / 2 + TAU * p.rel, 30, INK, 9); draw_arc(c, 30, -PI / 2, -PI / 2 + TAU * p.rel, 30, Ui.PINK, 5)
+	if not me.act.is_empty():
+		var k: float = me.act.t / maxf(0.01, me.act.d); draw_arc(c, 40, 0, TAU, 40, Color(INK, 0.6), 15); draw_arc(c, 40, -PI / 2, -PI / 2 + TAU * k, 40, Ui.GOLD, 9); txt(c + Vector2(0, 80), "%.1f" % maxf(0, me.act.d - me.act.t), 24, CR, 1, true)
+func _top(W: float, T: int, _dt: float) -> void:
+	# Uhr und Teams oben in der Mitte
+	var tm := int(s.time); txt(Vector2(W / 2, 40), "%d:%02d" % [tm / 60, tm % 60], 32, CR, 1, true, 10)
+	var ord := [0, 1, 2, 3]
+	for i in 4:
+		var q: int = ord[i]; var x = W / 2 + [-250.0, -140.0, 140.0, 250.0][i]; var o: bool = s.out[q]; rr(Rect2(x - 50, 10, 100, 42), D.COL[q] if not o else Color("6a5a5a"), 14, 5 if q == T else 3, CR if q == T else INK)
+		txt(Vector2(x, 41), "raus" if o else "%d" % s.districts(q), 28 if not o else 22, CR, 1, true, 8)
+		if not o: for j in 3: draw_circle(Vector2(x - 18 + j * 18, 60), 6, INK); draw_circle(Vector2(x - 18 + j * 18, 60), 4, CR if j < s.alive_n(q) else Color("7a4a55"))
+	if s.time < D.SAFE: txt(Vector2(W / 2, 92), "Startviertel geschützt: noch %d s" % int(D.SAFE - s.time), 19, Ui.MINT, 1)
+	elif s.time > D.POLICE_VOTE and not s.police: txt(Vector2(W / 2, 92), "P: für die Polizei stimmen" if not s.votes.has(T) else "Ihr seid für die Polizei", 19, Color("9ac0ff"), 1)
+	# Geld
+	txt(Vector2(W - 28, 56), "%d $" % int(round(moneyv)), int(46 + moneyb * 10), Ui.GOLD, 2, true, 12)
+	# Viertel, in dem man ist
+	var d := City.dist_at(me.pos if me.alive or watching == null else watching.pos); var o: int = s.owner[d]; var p := Vector2(W - 28, 92); txt(p, D.DIST[d], 26, CR, 2, true, 9); txt(p + Vector2(0, 25), "gehört niemandem" if o < 0 else "euer Viertel" if o == T else "gehört: " + D.TEAM[o], 18, CR if o < 0 else D.COL[o].lightened(0.35), 2)
+	var y := p.y + 38
+	for q in 4:
+		var v: float = popv.get([d, q], s.pop[d][q]); v = lerpf(v, s.pop[d][q], 0.08); popv[[d, q]] = v
+		if v > 0.5: bar(Rect2(W - 228, y, 200, 17), v / 100, D.COL[q]); if q == o: draw_line(Vector2(W - 128, y), Vector2(W - 128, y + 17), Color(CR, 0.5), 2)
+		if v > 0.5: y += 21
+	if o != T: txt(Vector2(W - 28, y + 18), "Beliebtheit 100 = euer Viertel", 15, Color(CR, 0.8), 2, false, 5)
+func mpt(p: Vector3, r: Rect2) -> Vector2: return r.position + (Vector2(p.x, p.z) + Vector2(188, 188)) / 376.0 * r.size
+func _mapbase(r: Rect2, big: bool, T: int) -> void:
+	rr(r.grow(6), INK, 16); var c := r.size.x * 120.0 / 376.0; var o0 := mpt(Vector3(-180, 0, -180), r); rr(r, Color("5b5660"), 10)
+	for d in 9:
+		var o: int = s.owner[d]; var q := o0 + Vector2(d % 3, d / 3) * c; var col: Color = D.COL[o] if o >= 0 else Color("cdbfae"); var at: bool = o == T and s.attack[d][1] >= 0 and s.attack[d][1] != T and s.time - s.attack[d][0] < 12
+		if at and fmod(t, 0.6) < 0.3: col = Color.WHITE
+		for bz in 2: for bx in 2: rr(Rect2(q + Vector2(bx, bz) * c / 2 + Vector2.ONE * c * 0.035, Vector2.ONE * c * 0.43), col, 3 if not big else 8)
+		if big:
+			var m := q + Vector2(c / 2, 30); txt(m, D.DIST[d], 21, CR, 1, true, 8); txt(m + Vector2(0, 22), "mag " + D.FLAV[D.DLIKE[d]], 14, CR, 1, false, 5); var y := q.y + c - 14; for k in 4: if s.pop[d][k] > 0.5: bar(Rect2(q.x + 16, y - 6, c - 32, 12), s.pop[d][k] / 100, D.COL[k].lightened(0.15)); y -= 14
+	for q in s.city.shops: var p := mpt(q.pos, r); var k := 1.9 if big else 1.0; draw_circle(p, 4.4 * k, INK); draw_circle(p, 3 * k, {"markt": Color("4fd0ff"), "dealer": Color("ff5ad0"), "werkstatt": Color("ffd23c")}[q.kind]); if big: txt(p + Vector2(0, -10), {"markt": "Markt", "dealer": "Schwarzmarkt", "werkstatt": "Werkstatt"}[q.kind], 13, CR, 1, false, 5)
+	for i in 4: var p := mpt(s.city.lager[i].pos, r); var k := 1.7 if big else 1.0; draw_rect(Rect2(p - Vector2(5, 5) * k, Vector2(10, 10) * k), INK); draw_rect(Rect2(p - Vector2(3.4, 3.4) * k, Vector2(6.8, 6.8) * k), D.COL[i].lightened(0.4)); if big: txt(p + Vector2(0, 24), "Lager", 13, CR, 1, false, 5)
+	var kk := 1.6 if big else 1.0
+	for v in s.vehs:
+		if v.dead: continue
+		if v.kind == "truck" and v.team == T: _arrow(mpt(v.pos, r), v.yaw, 9 * kk, D.COL[T].lightened(0.25), true)
+		elif v.kind == "truck" and v.team < 0: var p := mpt(v.pos, r); draw_circle(p, 3.5 * kk, INK); draw_circle(p, 2.3 * kk, Color("d8d0c8"))
+		elif v.kind == "cool": _arrow(mpt(v.pos, r), v.yaw, 7 * kk, Color("9ae8ff"), true)
+		elif not v.sell.is_empty() or (v.seats[0] >= 0 and s.spotted.has(v.seats[0])): _arrow(mpt(v.pos, r), v.yaw, 9 * kk, D.COL[clampi(v.team, 0, 4)], true)
+	for c2 in s.chrs:
+		if c2.team == T:
+			var p := mpt(c2.pos, r)
+			if c2.alive: _arrow(p, main.yaw if c2 == me else c2.yaw, (8 if c2 == me else 6) * kk, Color.WHITE if c2 == me else Ui.MINT, false)
+			else: txt(p + Vector2(0, 6), "X", int(17 * kk), Color("ff5a5a"), 1, true, 5)
+		elif c2.alive and c2.team < 5 and s.spotted.has(c2.id): var p := mpt(c2.pos, r); draw_circle(p, 5 * kk, INK); draw_circle(p, 3.4 * kk, D.COL[c2.team])
+func _arrow(p: Vector2, yaw: float, k: float, c: Color, box: bool) -> void:
+	var f := Vector2(-sin(yaw), -cos(yaw)); var r := Vector2(-f.y, f.x); var a := PackedVector2Array([p + f * k, p + r * k * 0.7 - f * k * 0.7, p - f * k * (0.7 if box else 0.35), p - r * k * 0.7 - f * k * 0.7]); var b := PackedVector2Array(); for q in a: b.append(p + (q - p) * 1.45)
+	draw_colored_polygon(b, INK); draw_colored_polygon(a, c)
+func _map(_W: float, _H: float, T: int) -> void: _mapbase(Rect2(24, 24, 220, 220), false, T); txt(Vector2(134, 270), "M  Karte", 15, Color(CR, 0.8), 1, false, 5)
+func _bigmap(W: float, H: float, T: int) -> void: draw_rect(Rect2(0, 0, W, H), Color(0.12, 0.04, 0.08, 0.6)); var q := minf(H - 120, 820); _mapbase(Rect2(W / 2 - q / 2, H / 2 - q / 2 + 10, q, q), true, T)
+func _team(H: float, T: int) -> void:
+	var y := H - 40.0; var w := 330.0; bar(Rect2(24, y - 12, w, 34), hpv / 100, Color("ff5a5a") if me.hp < 30 else Ui.MINT if me.hp > 60 else Ui.GOLD); draw_line(Vector2(24 + w / 2, y - 8), Vector2(24 + w / 2, y + 18), Color(INK, 0.5), 2); txt(Vector2(24 + w / 2, y + 14), "%d" % int(ceil(me.hp)), 24, CR, 1, true, 7); txt(Vector2(30, y - 22), me.name, 24, D.COL[T].lightened(0.4), 0, true)
+	var bx := 24.0
+	for k in me.boost: var nm: String = {"speed": "Tempo", "jump": "Sprung", "armor": "Schutz"}[k]; rr(Rect2(bx, y - 82, 84, 26), Ui.GOLD, 10, 3); txt(Vector2(bx + 42, y - 63), nm, 16, INK, 1, false, 0); bx += 92
+	y -= 100
+	for c in s.chrs:
+		if c.team != T or c == me: continue
+		txt(Vector2(30, y), c.name + ("" if c.peer else "  (Bot)"), 18, CR if c.alive else Color("ff8a8a")); if c.alive: bar(Rect2(28, y + 6, 170, 13), c.hp / 100, Ui.MINT)
+		else: txt(Vector2(30, y + 20), "umgekippt!" if c.held_by < 0 or s.chrs[c.held_by].team == T else "von %s geklaut" % D.TEAM[s.chrs[c.held_by].team], 15, Color("ff8a8a"), 0, false, 5)
+		y -= 50
+func _gear(W: float, H: float) -> void:
+	if not me.alive: return
+	var x := W - 28; var y := H - 34
+	if me.veh >= 0 and me.seat < 2 and s.vehs[me.veh].kind == "truck": pass
+	elif s.gunner(me): txt(Vector2(x, y), "Sahnekanone", 34, CR, 2, true, 10)
+	else:
+		var w: Dictionary = D.WEAPONS[me.weapon]; txt(Vector2(x, y), "%d" % me.mag, 58, CR if me.mag > w.mag * 0.25 else Color("ff7a5a"), 2, true, 12); txt(Vector2(x - 74, y), "∞ /" if me.weapon == "pistol" else "%d /" % me.res[me.weapon], 26, Color(CR, 0.85), 2, true); txt(Vector2(x, y - 58), w.name, 24, CR, 2, true)
+	if me.bombs > 0: txt(Vector2(x, y - 90), "G  Brausebombe x%d" % me.bombs, 18, Color("8fe8ff"), 2)
+	if not me.carry.is_empty(): txt(Vector2(W / 2, H - 165), "Du trägst: " + (D.FLAV[me.carry.a] if me.carry.k == "tub" else s.chrs[me.carry.a].name) + "   (X legt ab)", 21, Ui.GOLD, 1)
+	if me.veh >= 0 and me.seat < 2 and s.vehs[me.veh].kind == "truck": return
+	for i in 4:
+		var r := Rect2(W / 2 - 238 + i * 121, H - 58, 113, 42); var has := i < me.items.size(); rr(r, Color(CR, 0.95) if has else Color(INK, 0.35), 12, 3 if has else 2, INK); if has: txt(r.position + Vector2(9, 27), str(i + 1), 18, Ui.PINK, 0, true, 0); txt(r.position + Vector2(65, 27), {"pills": "Pillen", "medkit": "Medkit", "defi": "Defi", "repair": "Werkzeug", "pick": "Dietrich"}[me.items[i]], 17, INK, 1, false, 0)
+func _prompts(W: float, H: float) -> void:
+	if not me.act.is_empty():
+		var nm: String = {"revive": "Adrenalinspritze …", "break": "Tor wird geöffnet …", "steal": "Wagen wird geklaut …", "kick": "Raus da!", "loot": "Wühlen …"}.get(me.act.k, D.ITEMS[me.act.k].name if D.ITEMS.has(me.act.k) else ""); if nm != "": txt(Vector2(W / 2, H / 2 + 128), nm, 24, CR, 1, true)
+		return
+	var o := s.options(me); var y := H * 0.62; if me.veh >= 0: y = H - 128
+	for i in mini(2, o.size()):
+		var m: String = o[i].label; var w := B.get_string_size(m, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x + 70; var x := W / 2 - w / 2; if me.veh >= 0: x = W / 2 + (-w - 8 if i == 0 else 8)
+		rr(Rect2(x, y, w, 42), Color(INK, 0.82), 14); rr(Rect2(x + 6, y + 6, 32, 30), CR if i == 0 else Ui.GOLD, 8); txt(Vector2(x + 22, y + 30), "E" if i == 0 else "F", 23, INK, 1, true, 0); txt(Vector2(x + 50, y + 29), m, 23, CR, 0, false, 0); if me.veh < 0: y += 50
+func _vehicle(W: float, H: float) -> void:
+	if me.veh < 0: return
+	var v: Veh = s.vehs[me.veh]; var c := W / 2
+	if not (me.seat == 1 and v.kind == "truck"):
+		txt(Vector2(W - 28, H - 34), "%d" % int(v.speed() * 3.6), 58, CR, 2, true, 12); txt(Vector2(W - 28, H - 88), "km/h", 18, CR, 2)
+		if v.count("turbo"): bar(Rect2(W - 228, H - 132, 200, 18), v.nitro / (2.0 * v.count("turbo")), Color("ff9a3a")); txt(Vector2(W - 28, H - 138), "Turbo  Umschalt", 16, CR, 2)
+	bar(Rect2(c - 170, H - 58, 340, 26), v.hp / v.maxhp, Color("ff6a5a") if v.hp < v.maxhp * 0.3 else Color("8ac8ff")); txt(Vector2(c, H - 38), "Wagen %d" % int(v.hp), 18, CR, 1, true, 6)
+	txt(Vector2(c, H - 14), "Q Platz wechseln    H Hupe" + ("    Leertaste driften" if me.seat == 0 else ""), 16, Color(CR, 0.85), 1, false, 5)
+	if v.kind != "truck": return
+	if not v.sell.is_empty(): txt(Vector2(c, 128), "Noch %d Kunden kommen" % v.sell.left if v.sell.left > 0 else "Letzte Kunden", 24, Ui.GOLD, 1, true)
+	if me.seat == 1:
+		var l: Array = main.flavs(); var n := l.size(); var sel: int = posmod(main.flav, maxi(1, n)); var x := c - n * 66.0; var y := H - 262
+		var k := s.front_cust(v); var ww: String = k.want[0] if not k.is_empty() else ""
+		for i in n:
+			var r := Rect2(x + i * 132, y, 124, 74); var col: Color = D.FCOL[l[i][0]]; rr(r.grow(5 if i == sel else 0), col, 16, 6 if i == sel else 3, CR if i == sel else INK); var tc := INK if col.get_luminance() > 0.35 else CR; txt(r.position + Vector2(62, 32), D.FLAV[l[i][0]].replace("Stinkekäse", "Stinkekäse"), 17, tc, 1, false, 0); txt(r.position + Vector2(62, 60), "%d   " % (i + 1) + ("immer" if l[i][1] < 0 else "x%d" % l[i][1]), 19, tc, 1, true, 0)
+			if l[i][0] == ww and fmod(t, 0.7) < 0.45: draw_arc(r.position + Vector2(62, -16), 8, 0, TAU, 16, Ui.MINT, 6)
+		txt(Vector2(c, y + 106), "Linksklick Waffel (%d)     Rechtsklick Becher (%d)     + Umschalt: Streusel (%d)     B selbst essen" % [v.waffles, v.cups, v.spr], 19, CR, 1)
+		if v.sell.is_empty(): txt(Vector2(c, y - 26), "Musik an (F), dann kommen Kunden", 24, Ui.GOLD, 1, true)
+func _markers(W: float, H: float, T: int) -> void:
+	var cp: Vector3 = main.cam.global_position
+	for c in s.chrs:
+		if c == me or c.in_veh >= 0: continue
+		var d := cp.distance_to(c.pos)
+		if c.team == T:
+			var p: Vector3 = main.view.pup[c.id].global_position + Vector3(0, 2.45 if c.alive else 1.2, 0); var edge = not c.alive; if not front(p) or (c.alive and d > 90): if not edge: continue
+			var q := _edge(p, W, H) if edge else scr(p); txt(q, c.name if c.alive else "%s  %d m" % [c.name, int(d)], 17, Ui.MINT if c.alive else Color("ff7a7a"), 1)
+			if not c.alive: draw_circle(q + Vector2(0, -34), 15, Color("ff5a5a")); draw_rect(Rect2(q + Vector2(-3, -43), Vector2(6, 18)), CR); draw_rect(Rect2(q + Vector2(-9, -37), Vector2(18, 6)), CR)
+		elif c.alive and d < 32 and c.hp < 100 and c.hit_t < 5 and main.view.pup[c.id].visible and front(c.pos): var q := scr(main.view.pup[c.id].global_position + Vector3(0, 2.4, 0)); bar(Rect2(q.x - 34, q.y, 68, 11), c.hp / 100, Color("ff6a5a"))
+	var tr := s.truck_of(T)
+	if tr and me.veh != tr.id and me.roof != tr.id and me.alive:
+		var d := me.pos.distance_to(tr.pos)
+		if d > 14: var q := _edge(tr.pos + Vector3(0, 4.6, 0), W, H); _cone(q, D.FCOL[D.FAMS[T]], 1.0); txt(q + Vector2(0, 36), "%d m" % int(d), 16, CR, 1)
+	for k in s.cust:
+		if k.st != 1: continue
+		var cv = main.view.cu.get(k.id); if cv == null: continue
+		var p: Vector3 = cv.pos + Vector3(0, 2.7, 0); var d := cp.distance_to(p); if d > 28 or not front(p): continue
+		var v: Veh = s.vehs[k.veh]; if v.team != T and d > 14: continue
+		var q := scr(p); var z := clampf(9.0 / d, 0.6, 1.25); var kk: float = 1.0 - k.t / 26.0; var r := 40 * z; draw_colored_polygon(PackedVector2Array([q + Vector2(-10, r * 0.8), q + Vector2(10, r * 0.8), q + Vector2(0, r + 22 * z)]), INK); draw_circle(q, r + 5, INK); draw_circle(q, r, CR); draw_arc(q, r - 3, -PI / 2, -PI / 2 + TAU * kk, 40, Ui.MINT if kk > 0.5 else Ui.GOLD if kk > 0.25 else Color("ff5a4a"), 6)
+		_order(q, k.want, z); txt(q + Vector2(0, -r - 12), "%s, %s%s" % [D.FLAV[k.want[0]], "Becher" if k.want[1] else "Waffel", ", Streusel" if k.want[2] else ""], int(20 * minf(z, 1.0)), CR, 1)
+func _edge(p: Vector3, W: float, H: float) -> Vector2:
+	var q := scr(p); if not front(p): q = Vector2(W, H) - q; q.y = H if absf(q.x - W / 2) < W * 0.45 else q.y
+	return q.clamp(Vector2(270, 150), Vector2(W - 270, H - 210))
+func _cone(q: Vector2, c: Color, z: float) -> void: draw_colored_polygon(PackedVector2Array([q + Vector2(-13, 0) * z, q + Vector2(13, 0) * z, q + Vector2(0, 24) * z]), INK); draw_colored_polygon(PackedVector2Array([q + Vector2(-9, 1) * z, q + Vector2(9, 1) * z, q + Vector2(0, 18) * z]), Color("e8a848")); draw_circle(q + Vector2(0, -4) * z, 14 * z, INK); draw_circle(q + Vector2(0, -4) * z, 11 * z, c)
+func _order(q: Vector2, w: Array, z: float) -> void:
+	var c: Color = D.FCOL[w[0]]
+	if w[1] == 0: _cone(q + Vector2(0, -2) * z, c, 1.15 * z)
+	else: draw_circle(q + Vector2(0, -7) * z, 15 * z, INK); draw_circle(q + Vector2(0, -7) * z, 12 * z, c); draw_colored_polygon(PackedVector2Array([q + Vector2(-18, -4) * z, q + Vector2(18, -4) * z, q + Vector2(12, 20) * z, q + Vector2(-12, 20) * z]), INK); draw_colored_polygon(PackedVector2Array([q + Vector2(-14, -1) * z, q + Vector2(14, -1) * z, q + Vector2(9, 16) * z, q + Vector2(-9, 16) * z]), Color("ff8ab8"))
+	if w[2]: for i in 6: draw_line(q + Vector2(-9 + i * 3.6, -16 + (i % 3) * 5) * z, q + Vector2(-6 + i * 3.6, -13 + (i % 3) * 5) * z, [Color("ff3a6a"), Color("3a9aff"), Color("ffd23c")][i % 3], 3.5 * z)
+func _toasts(W: float, dt: float) -> void:
+	var y := 186.0
+	for q in toasts.duplicate():
+		q[2] += dt; if q[2] > 4.2: toasts.erase(q); continue
+		var k := minf(1, q[2] * 7); var a := 1 - smoothstep(3.6, 4.2, q[2]); var c: Color = q[1]; c.a = a; var w := F.get_string_size(q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x; rr(Rect2(W / 2 - w / 2 - 20, y - 30 - (1 - k) * 20, w + 40, 42), Color(INK, 0.78 * a), 16); txt(Vector2(W / 2, y - (1 - k) * 20), q[0], 27, c, 1, true, 0); y += 49 * a
+func _feed(W: float, dt: float) -> void:
+	var y := 300.0
+	for q in feeds.duplicate():
+		q[2] += dt; if q[2] > 7: feeds.erase(q); continue
+		var c: Color = q[1]; c.a = 1 - smoothstep(6, 7, q[2]); txt(Vector2(W - 28, y), q[0], 18, c, 2, false, 6); y += 25
+# Nächster Schritt für neue Spieler. Verschwindet nach dem ersten eigenen Viertel.
+func _tut(W: float, _H: float) -> void:
+	var m := ""; var T := me.team; var v := s.truck_of(T); var d := City.dist_at(me.pos)
+	if tut.has("done") or s.time > 900: return
+	if s.districts(T) >= 3: tut["done"] = true; return
+	if not tut.has("walk") and me.veh < 0: m = "Lauf mit W A S D, schau dich mit der Maus um."
+	elif v == null: m = "Euer Wagen ist weg. Holt euch einen Ersatzwagen (grauer Punkt auf der Karte)."
+	elif me.veh != v.id: m = "Geh zu eurem Eiswagen und steig mit E ein."
+	elif me.seat == 0:
+		if not v.sell.is_empty(): m = "Drück Q, bis du am Fenster stehst, und verkauf Eis."
+		elif s.owner[d] == T: m = "Fahr mit W A S D in ein Viertel, das noch keinem gehört (grau auf der Karte)."
+		elif v.speed() < 1.5: m = "Drück F: Die Musik lockt Kunden an." if s.sell_block(v) == "" else s.sell_block(v)
+		else: m = "Halt irgendwo am Straßenrand an."
+	elif me.seat == 1 and not v.sell.is_empty(): m = "Schau in die Blase: Sorte mit 1 bis %d wählen, Linksklick Waffel, Rechtsklick Becher." % main.flavs().size()
+	elif me.seat == 1: m = "Kein Kunde da. Mit Q ans Steuer und weiterfahren."
+	if m == "": return
+	var w := B.get_string_size(m, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x; rr(Rect2(W / 2 - w / 2 - 18, 104, w + 36, 38), Color(CR, 0.94), 13, 3); txt(Vector2(W / 2, 130), m, 21, INK, 1, false, 0)

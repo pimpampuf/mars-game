@@ -744,7 +744,12 @@ func _act_done(c: Chr, a: Dictionary) -> void:
 			elif v.tubs.size(): var t: Dictionary = v.tubs.pop_front(); c.carry = {"k": "tub", "a": t.f, "n": t.n}
 			ev(["grab", c.id])
 		"enter":
-			var v: Veh = vehs[a.a]; for i in v.seats.size(): if v.seats[i] < 0: enter(c, v, i); break
+			
+			var v: Veh = vehs[a.a]
+			for i in v.seats.size():
+				if v.seats[i] < 0: enter(c, v, i); break
+			# Menschen dürfen ans Steuer, der Bot rutscht weiter
+			if c.peer != 0 and c.veh == v.id and c.seat != 0 and v.seats[0] >= 0 and chrs[v.seats[0]].peer == 0: swap_seat(c, 0)
 		"gate": _gate(a.a, not lager[a.a].open); lager[a.a].by = -1
 		"store": lager[a.a].tubs.append({"f": c.carry.a, "n": c.carry.n}); c.carry = {}; ev(["loaded", -1])
 		"fetch", "raid":
