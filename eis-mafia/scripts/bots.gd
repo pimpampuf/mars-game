@@ -86,9 +86,9 @@ func _plan(t: int, q: T, v: Veh) -> void:
 			if ev_: q.tgt = ev_.id; _goal(q, "hunt", ev_.pos, 40); return
 			for m in s.chrs: if m.team == o and m.alive: _goal(q, "jagd", m.pos, 12); return
 	var stockn := v.tubs.size() + (1 if v.sig != "" else 0)
-	if v.tubs.size() < 2 or v.waffles < 5 or v.cups < 5 or (v.hp < v.maxhp * 0.45 and s.money[t] > 70):
+	if v.tubs.size() < 2 or v.waffles <= D.LOW or v.cups <= D.LOW or (v.hp < v.maxhp * 0.45 and s.money[t] > 70):
 		var mk := _shop(t, "markt", v.pos)   # nur hin, wenn das Geld dort auch für das reicht, was fehlt
-		if s.money[t] >= (30 if v.tubs.size() >= 2 else maxi(30, s.cost(t, mk, "tub:vanille"))): _goal(q, "shop", s.city.shops[mk].pos, 60); q.tgt = mk; return
+		if s.money[t] >= s.cost(t, mk, "waffles" if v.tubs.size() >= 2 else "tub:vanille"): _goal(q, "shop", s.city.shops[mk].pos, 60); q.tgt = mk; return
 	if (alarm.open and alarm.by >= 0) or alarm.alarm > s.time:
 		if v.pos.distance_to(s.city.lager[t].pos) < 200: _goal(q, "defend", s.city.lager[t].door, 30); return
 	var nparts := v.parts.size()
@@ -178,8 +178,8 @@ func _shopping(t: int, q: T, v: Veh) -> void:
 	var can := func(k): return s.money[t] >= s.cost(t, q.tgt, k)
 	if sh.kind == "markt":
 		if v.hp < v.maxhp * 0.6 and can.call("repair") and not c.items.has("repair"): s.buy(c, q.tgt, "repair"); return
-		if c.items.has("repair") and v.hp < v.maxhp * 0.6: s.money[t] += 0; c.items.erase("repair"); v.freeze = 6.0; v.hp = minf(v.maxhp, v.hp + v.maxhp * 0.5); q.until = s.time + 6; s.ev(["repaired", v.id]); return
-		for k in ["waffles", "cups"]: if v.get(k) < 12 and can.call(k): s.buy(c, q.tgt, k); return
+		if c.items.has("repair") and v.hp < v.maxhp * 0.6: s.money[t] += 0; c.use_up("repair"); v.freeze = 6.0; v.hp = minf(v.maxhp, v.hp + v.maxhp * 0.5); q.until = s.time + 6; s.ev(["repaired", v.id]); return
+		for k in ["waffles", "cups"]: if v.get(k) <= D.BASE_MAX - D.BASE_PACK and can.call(k): s.buy(c, q.tgt, k); return
 		if v.tubs.size() < v.cap() and can.call("tub:vanille"):
 			for f in D.NORMAL:
 				if not v.tubs.any(func(x): return x.f == f): s.buy(c, q.tgt, "tub:" + f); return
@@ -354,8 +354,8 @@ func _side(v: Veh, p: Vector3, z := 0.5) -> Vector3:
 func _decide(c: Chr, b: B) -> void:
 	var t := c.team; var v: Veh = s.truck_of(t) if t < D.N else null
 	if c.hp < 48 and c.hit_t > 1.2 and c.act.is_empty() and c.carry.is_empty() and not (c.veh >= 0 and c.seat == 0):
-		var i := c.items.find("medkit") if c.hit_t > 5 and c.veh < 0 else -1
-		if i < 0: i = c.items.find("pills")
+		var pk := c.pockets().map(func(x): return x[0]); var i := pk.find("medkit") if c.hit_t > 5 and c.veh < 0 else -1
+		if i < 0: i = pk.find("pills")
 		if i >= 0: s.use_item(c, i)
 	if t == D.POL: _police_bot(c, b); return
 	var q: T = teams[t]
@@ -402,7 +402,7 @@ func _decide(c: Chr, b: B) -> void:
 			b.carryt = 0.0; s.drop_held(c)
 			for g in s.ground: if g.pos.distance_to(c.pos) < 14: b.skip[g.id] = s.time + 120
 			return
-		if v and v.pos.distance_to(c.pos) < 90: _go(b, "ride", _side(v, c.pos), 1.0, ["loadtub"])
+		if v and v.pos.distance_to(c.pos) < 90 and (v.tubs.size() < v.cap() or (v.sig == "" and c.carry.a == D.FAMS[t])): _go(b, "ride", _side(v, c.pos), 1.0, ["loadtub"])
 		else: s.drop_held(c)
 		return
 	b.carryt = 0.0
@@ -535,7 +535,7 @@ func _decide_in(c: Chr, b: B, v: Veh, q: T) -> void:
 		return
 	if v.team != c.team: s.act(c, "exit"); return
 	if not c.carry.is_empty():
-		if c.carry.k == "tub" and (v.tubs.size() < v.cap() or v.sig == ""): s.act(c, "loadtub", v.id)
+		if c.carry.k == "tub" and (v.tubs.size() < v.cap() or (v.sig == "" and c.carry.a == D.FAMS[c.team])): s.act(c, "loadtub", v.id)
 		else: s.drop_held(c)
 		return
 	for id in v.corpses: if s.chrs[id].team == c.team and not _claimed(c.team, id, c):
@@ -691,5 +691,5 @@ func _serve(c: Chr, b: B, v: Veh, dt: float) -> void:
 	if b.errt > 0: return
 	b.errt = 2.0; var f: String = k.want[0]; var have: Array = v.tubs.map(func(x): return x.f)
 	if v.sig != "": have.append(v.sig)
-	if not have.has(f): s.send_away(c, k.id); return
+	if not have.has(f) or (v.cups if k.want[1] else v.waffles) <= 0: s.send_away(c, k.id); return
 	s.serve(c, f, k.want[1], k.want[2])

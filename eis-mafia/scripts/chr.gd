@@ -52,6 +52,20 @@ var jump := false
 var fire := false
 var thr := 0.0; var steer := 0.0; var hb := false; var nitro := false
 
+# Taschen: [Sache, Anzahl]. In items steht jede Sache einzeln, gleiche stapeln sich bis D.STACK
+func pockets() -> Array:
+	var o: Array = []
+	for k in items:
+		var hit := false
+		for q in o:
+			if q[0] == k and q[1] < D.STACK.get(k, 1): q[1] += 1; hit = true; break
+		if not hit: o.append([k, 1])
+	return o
+func can_hold(k: String) -> bool:
+	var o := pockets(); return o.size() < D.POCKETS or o.any(func(q): return q[0] == k and q[1] < D.STACK.get(k, 1))
+func use_up(k: String) -> void:   # die letzte zuerst, dann bleiben die Taschen in ihrer Reihenfolge
+	var i := items.rfind(k)
+	if i >= 0: items.remove_at(i)
 func inside() -> bool: return roof >= 0 and lp.y < 1.0   # läuft hinten im Eiswagen herum
 func at_window() -> bool: return veh >= 0 and seat in [1, 3]   # nur im Eiswagen gefragt: verkauft gerade
 func eye() -> Vector3: return pos + Vector3(0, 1.0 if duck else 1.55, 0)

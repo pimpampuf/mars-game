@@ -4,6 +4,7 @@ Eigenes Spiel neben dem Mars-Spiel, eigenes Godot-Projekt (4.7.2, Forward+). Meh
 freie Plätze spielen Bots. Regeln: Spielplan https://claude.ai/artifact/4evwQFYMvmCtgpmDSHTTGo
 
 - **Zahlen und Preise:** alle in `scripts/data.gd`.
+  Vorräte sind absichtlich knapp (`TUB_N`, `BASE_START`, `BASE_MAX`), damit man alle rund 3 Halte einkaufen muss. `STACK` sagt, was sich in den Taschen stapelt (`Chr.pockets()`).
 - **Aufbau:** `sim.gd` rechnet die Regeln (nur beim Gastgeber), `bots.gd` die Bots, `chr.gd`/`veh.gd` Laufen und Fahren,
   `view.gd` mit `puppet.gd`, `veh_view.gd`, `city_view.gd`, `fx.gd` zeigt alles, `hud.gd` und `menu.gd` Anzeigen,
   `net.gd` Mehrspieler (UDP 24870, Suche im WLAN 24871), `link.gd` der umgekehrte Weg (24872): Lässt der Mac des Gastgebers
@@ -15,7 +16,7 @@ freie Plätze spielen Bots. Regeln: Spielplan https://claude.ai/artifact/4evwQFY
 - **Stadt:** `city.gd` baut die runde Insel, `lager_plan.gd` das Lager innen, `karte.gd` die Karten, `quality.gd` die Schärfe.
 - **Modelle:** `tools/export.py` (Blender als Python-Modul), danach `tools/pack_models.gd`. Töne: `tools/make_sounds.py`.
 - **Prüfen:** `godot --path . -- --test=look --out=<Ordner>` macht Bilder (auch kampf, wagen, laden, rest, je mit 2 am Ende, innen bis innen4, stadt0 bis stadt5, karte),
-  `--test=net --role=host` und `--role=client` gleichzeitig prüft den Mehrspieler (mit `--kampf` Schießen, Nachladen, Werfen, Schlagen), `--test=item` (allein oder mit den Rollen) prüft Kaufen, Finden, Benutzen, Sprinten und das Extraleben, `tools/simtest.gd` lässt Bots ganze Runden spielen.
+  `--test=net --role=host` und `--role=client` gleichzeitig prüft den Mehrspieler (mit `--kampf` Schießen, Nachladen, Werfen, Schlagen), `--test=item` (allein oder mit den Rollen) prüft Kaufen, Finden, Benutzen, Sprinten und das Extraleben, `tools/vorrattest.gd` rechnet Vorräte und Taschen nach, `tools/simtest.gd` lässt Bots ganze Runden spielen.
 - **Mac-Fassung:** Einmal je Rechner `python -I tools/mac_uuid.py <Vorlagen>/macos.zip`, dann `godot --headless --path . --export-release Mac build/Eis-Mafia-Mac.zip`. Sie ist nicht bei Apple angemeldet,
   deshalb muss man sie beim ersten Mal in den Systemeinstellungen freigeben.
 - **Falle in GDScript:** Steht `if A: if B: ...` in einer Zeile, gehört ein `elif` oder `else` darunter zum inneren `if`. Innere Bedingung dann immer in eine eigene Zeile.

@@ -50,7 +50,15 @@ const REVIVE_DEFI := 3.0
 const REVIVE_HP := 25.0
 const POLICE_VOTE := 1800.0
 const POLICE_AUTO := 2400.0
-const TUB_N := 10
+# Vorräte: reichen für rund 3 Halte, dann muss man einkaufen. Je Kugel und Waffel kostet es so viel wie vorher
+const TUB_N := 6            # Kugeln je Kübel
+const BASE_START := 8       # Waffeln und Becher am Anfang, je
+const BASE_PACK := 10       # so viele sind in einer Packung
+const BASE_MAX := 20        # mehr passen nicht in den Wagen, je
+const COOL_PRICE := 11      # Kübel am Kühllaster, billiger als im Supermarkt
+const LOW := 3              # ab hier Warnung
+const POCKETS := 4
+const STACK := {"pills": 5}  # so viele passen in eine Tasche, sonst 1
 const PRICE_ICE := 12
 const INCOME := 4           # Geld je Viertel alle 10 Sekunden
 
@@ -96,8 +104,8 @@ const SLOTS := {
 	"freezer": [[Vector3(0.4, 3.12, 2.85), 0]],
 }
 const TRUCK_HP := 1000.0
-const PRICES := {"tub": 30, "waffles": 15, "cups": 15, "pills": 25, "medkit": 60, "repair": 70, "defi": 80, "pick": 90, "bomb": 40, "ammo": 30, "shotgun": 110, "smg": 130, "rifle": 170, "launcher": 190}
-const GOODS := {"waffles": "20 Waffeln", "cups": "20 Becher", "bomb": "Brausebombe", "ammo": "Munition"}
+const PRICES := {"tub": 18, "waffles": 8, "cups": 8, "pills": 25, "medkit": 60, "repair": 70, "defi": 80, "pick": 90, "bomb": 40, "ammo": 30, "shotgun": 110, "smg": 130, "rifle": 170, "launcher": 190}
+const GOODS := {"waffles": "10 Waffeln", "cups": "10 Becher", "bomb": "Brausebombe", "ammo": "Munition"}
 static func nice(k: String) -> String:
 	if k.begins_with("tub:"): return "Kübel " + FLAV[k.substr(4)]
 	if ITEMS.has(k): return ITEMS[k].name
