@@ -59,8 +59,24 @@ func _show(w: String, p: String) -> void:
 		cur[1] = p; for q in prop.get_children(): q.queue_free()
 		if p != "": D.mi(p, prop)
 
+# Nah wird alles berechnet und alles wirft Schatten. Weiter weg fallen erst Schatten der kleinen Teile, dann die Hände weg.
+var far_ := -1
+func _far(l: int) -> void:
+	far_ = l
+	for m in all: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l == 0 or (l == 1 and (m == torso or m == all[1])) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in 2: hd[i].transparency = 0.0; hd[i].layers = 1 if l < 2 else 0; op[i].layers = 1 if l < 2 else 0
 func update(dt: float) -> void:
 	dt = minf(dt, 0.05); t += dt; var s := st; global_position = s.pos
+	var cam := get_viewport().get_camera_3d()
+	if cam and not first:
+		var d2 := cam.global_position.distance_squared_to(s.pos); var l := 0 if d2 < 784 else 1 if d2 < 2500 else 2
+		if l != far_: _far(l)
+		if d2 > 150 and not hatfly and not cam.is_position_in_frustum(s.pos + Vector3(0, 1, 0)):
+			# Nicht im Bild: nur Zeiten und Schritte (Ton) weiterzählen, Haltung kommt beim nächsten Anblick von selbst
+			var sp0 := Vector2(s.vel.x, s.vel.z).length(); var o_ := ph; ph += sp0 * dt / lerpf(0.75, 1.75, clampf(sp0 / 9.0, 0, 1)) * PI; rotation.y = s.yaw; vy = s.vel.y; wasg = s.grounded; bs = 0
+			swing = 1.0; rel = minf(1, rel + dt / reld); give = 1.0; thro = 1.0; pain = 0.0; up = minf(1, up + dt / 0.75); fall = minf(1, fall + dt / 0.55) if s.dead else 0.0
+			if s.grounded and sp0 > 0.8 and stepcb.is_valid() and floorf(o_ / PI) != floorf(ph / PI): stepcb.call(self, clampf((sp0 - 3.5) / 4.0, 0, 1))
+			return
 	# ---- geglättete Größen
 	var plat := s.vel; v2 = v2.lerp(plat, 1 - exp(-14 * dt)); var loc := Vector3(v2.x, 0, v2.z).rotated(Vector3.UP, -s.yaw); var sp := loc.length()
 	if first: first = false; hip = s.yaw; rotation.y = s.yaw
