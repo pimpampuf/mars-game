@@ -25,6 +25,20 @@ const STOP_RADIUS := 34.0
 const POP_OK := 20.0        # ein voller Halt mit 5 Kunden reicht für ein freies Viertel, für ein fremdes rund zwei
 const POP_SPR := 27.0
 const POP_BAD := -8.0
+const POP_AWAY := -3.0       # Kunden wegschicken: ein bisschen, aber weniger als eine falsche Bestellung
+const AWAY_WAIT := 8.0      # so lange kommt danach niemand ans Fenster
+const TIP := 8              # Trinkgeld, wenn das Eis schnell kommt (voll bis TIP_FULL Sekunden, danach immer weniger bis TIP_END)
+const TIP_FULL := 5.0
+const TIP_END := 14.0
+const PATIENCE := 26.0
+# Verrückte Kunden: Anteil und was sie anders machen
+const ODD := 0.2
+const ODDS := {
+	"promi": {"name": "Promi", "pay": 3.0, "info": "zahlt dreifach"},
+	"fress": {"name": "Vielfraß", "more": 2, "info": "will noch eins"},
+	"eilig": {"name": "Hat es eilig", "wait": 11.0, "tip": 2.5, "info": "viel Trinkgeld"},
+	"wankel": {"name": "Unentschlossen", "change": 3.0, "info": "überlegt es sich anders"},
+	"wankel2": {"name": "Unentschlossen"}}
 const POP_FLOOR := 50.0
 const SIG_BACK := 120.0
 const REGEN_WAIT := 20.0

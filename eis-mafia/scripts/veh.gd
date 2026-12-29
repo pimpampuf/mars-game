@@ -3,7 +3,7 @@ extends RefCounted
 # Ein Fahrzeug: Zustand und Fahrphysik (gewollt übertrieben, mit Driften).
 var drt := 0.0; var push := 0.0      # Driftschub
 const KIND := {
-	"truck": {"hw": 1.28, "hl": 3.5, "top": 3.12, "m": 1.0, "vmax": 20.5, "acc": 14.0, "turn": 1.85, "hp": 1000.0, "seats": 3},
+	"truck": {"hw": 1.28, "hl": 3.5, "top": 3.12, "m": 1.0, "vmax": 20.5, "acc": 14.0, "turn": 1.85, "hp": 1000.0, "seats": 4},
 	"cool": {"hw": 1.3, "hl": 3.2, "top": 3.46, "m": 1.2, "vmax": 11.0, "acc": 7.0, "turn": 1.6, "hp": 700.0, "seats": 1},
 	"car": {"hw": 0.92, "hl": 1.98, "top": 1.8, "m": 0.55, "vmax": 25.0, "acc": 16.0, "turn": 2.1, "hp": 220.0, "seats": 3},
 	"police": {"hw": 0.92, "hl": 1.98, "top": 1.8, "m": 0.7, "vmax": 26.0, "acc": 14.0, "turn": 2.2, "hp": 420.0, "seats": 3},

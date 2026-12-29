@@ -4,24 +4,24 @@ extends Node3D
 var fam := ""; var hands: Array = []; var arms: Array = []; var hold := Node3D.new(); var gun := Node3D.new(); var cur := ["", ""]
 var t := 0.0; var rec := 0.0; var recv := 0.0; var swing := 1.0; var give := 1.0; var rel := 1.0; var reld := 1.0; var sway := Vector2.ZERO; var bob := 0.0; var aimk := 0.0; var raise := 0.0; var lasty := 0.0; var lastp := 0.0
 var h := [Vector3(0.3, -0.6, -0.4), Vector3(-0.3, -0.6, -0.4)]
-var wheel = null; var prop := ""; var col := Color.WHITE; var ball: MeshInstance3D
-const Z := 0.74; const TOP := {"i_cone": 0.24, "i_cup": 0.15}
+var wheel = null; var ice := Eis.new(); var out := Eis.new(); var sball: MeshInstance3D; var sp := Vector3(0.3, -0.34, -0.6)
+const Z := 0.74; const HEAD := Vector3(0, 0.05, -0.565)
 func setup(f: String) -> void:
 	if fam == f: return
 	fam = f; for q in hands + arms: q.queue_free()
 	hands = []; arms = []
 	for i in 2: arms.append(D.mi("p_%s_farm" % f, self)); hands.append(D.mi("p_hand_" + ("l" if i == 0 else "r"), self))
-	if gun.get_parent() == null: add_child(gun); add_child(hold)
+	if gun.get_parent() == null: add_child(gun); add_child(hold); add_child(ice); add_child(out); sball = D.mi("x_ball", self); sball.scale = Vector3.ONE * 0.062; sball.visible = false; _off(sball)
 func on_shot(k: String) -> void: recv += {"pistol": 3.2, "shotgun": 8.0, "smg": 1.8, "rifle": 7.0, "launcher": 7.0}.get(k, 3.0)
 func muzzle(k: String) -> Vector3: return gun.global_transform * Vector3(0, 0.02, {"pistol": -0.5, "shotgun": -0.85, "smg": -0.8, "rifle": -1.4, "launcher": -0.8}.get(k, -0.5))
 static func e(a: float, b: float, x: float) -> float: x = clampf((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x)
-func update(dt: float, me: Chr, on: bool, serving: bool, yaw: float, pitch: float, want: String) -> void:
+func update(dt: float, me: Chr, on: bool, serving: bool, yaw: float, pitch: float, th: Theke) -> void:
 	visible = on; if not on: raise = 0.0; lasty = yaw; lastp = pitch; return
-	dt = minf(dt, 0.05); t += dt; raise = minf(1, raise + dt * 3.5); swing = minf(1, swing + dt / 0.42); give = minf(1, give + dt / 0.55); rel = minf(1, rel + dt / reld)
+	dt = minf(dt, 0.05); t += dt; raise = minf(1, raise + dt * 3.5); swing = minf(1, swing + dt / 0.42); give = minf(1, give + dt / 0.5); rel = minf(1, rel + dt / reld)
 	sway = sway.lerp(Vector2(clampf(wrapf(yaw - lasty, -PI, PI) / maxf(dt, 0.001) * 0.012, -0.07, 0.07), clampf((pitch - lastp) / maxf(dt, 0.001) * 0.01, -0.05, 0.05)), 1 - exp(-10 * dt)); lasty = yaw; lastp = pitch
 	recv += (-rec * 240 - recv * 21) * dt; rec += recv * dt; var mv := me.mv.length() if me.inside() else 0.0; bob += dt * mv * 10.0; aimk = lerpf(aimk, 1.0 if me.aim else 0.0, 1 - exp(-14 * dt))
 	var off := Vector3(sin(bob) * 0.012 * mv, absf(cos(bob)) * 0.014 * mv - 0.4 * (1 - e(0, 1, raise)) + sin(t * 1.9) * 0.004, 0) + Vector3(sway.x, sway.y, 0)
-	var H := [Vector3(0.34, -0.62, -0.42), Vector3(-0.34, -0.62, -0.42)]; var rot := [Basis.IDENTITY, Basis.IDENTITY]; var w := ""; var p := ""; var pp := Vector3.ZERO; var pb := Basis.IDENTITY
+	var H := [Vector3(0.34, -0.62, -0.42), Vector3(-0.34, -0.62, -0.42)]; var rot := [Basis.IDENTITY, Basis.IDENTITY]; sball.visible = false; ice.visible = false; out.visible = false; var w := ""; var p := ""; var pp := Vector3.ZERO; var pb := Basis.IDENTITY
 	if wheel != null:
 		off = Vector3.ZERO; raise = 1.0; var inv := global_transform.affine_inverse() * (wheel as Transform3D)
 		for i in 2: H[i] = inv * Vector3(0.2 if i == 0 else -0.2, 0.03, 0.0); rot[i] = inv.basis * Basis(Vector3.RIGHT, -PI / 2) * Basis(Vector3.BACK, -0.5 if i == 0 else 0.5); h[i] = H[i]
@@ -31,8 +31,23 @@ func update(dt: float, me: Chr, on: bool, serving: bool, yaw: float, pitch: floa
 		var q := t * 11; H = [Vector3(0.2, -0.27 + 0.05 * sin(q), -0.6 + 0.05 * cos(q)), Vector3(-0.2, -0.27 + 0.05 * sin(q + 2.4), -0.6 + 0.05 * cos(q + 2.4))]
 		if me.act.k == "revive": p = "i_syringe"; var c := e(0, 0.45, fposmod(t * 0.9, 1.0)) - e(0.55, 0.66, fposmod(t * 0.9, 1.0)); H[0] = Vector3(0.14, -0.38 + 0.25 * c, -0.6); pp = H[0]; pb = Basis(Vector3.RIGHT, PI)
 	elif serving:
-		# linke Hand hält Waffel oder Becher bereit, beim Verkaufen reicht man es hinaus
-		var k := e(0, 0.35, give) - e(0.75, 1, give); p = prop if give < 0.7 and prop != "" else want; var l := Vector3(0.25, -0.29, -0.55).lerp(Vector3(0.05, -0.2, -1.05), k); H[0] = l; pp = l + Vector3(0, 0.03, -0.02); H[1] = Vector3(-0.3, -0.42, -0.55); pb = Basis.from_euler(Vector3(-0.25 * k, 0, -0.12))
+		# links Waffel oder Becher, rechts die Kelle oder die Streuseldose. Beim Verkaufen reicht die linke Hand das Eis hinaus
+		var g := e(0, 0.4, give) - e(0.7, 1, give); var L := Vector3(-0.24, -0.27, -0.56); H[1] = L.lerp(Vector3(-0.04, -0.16, -1.05), g); var tilt := Basis.from_euler(Vector3(-0.2 * g, 0, 0.1))
+		if give < 0.7 and out.cur >= 0: out.visible = true; out.transform = Transform3D(tilt.scaled(Vector3.ONE * 1.05), H[1] + Vector3(0, 0.0, -0.03) + off)
+		var up := L + Vector3(0.0, 0.3, 0.02); var goal := Vector3.ZERO; var sb := Basis.from_euler(Vector3(0.25, 0.35, 0))
+		if give >= 0.7 and th.base >= 0:
+			var full := th.ready(); var kk := e(0.86, 1.0, th.k); var sh := absf(sin(t * 30)) * 0.02 if th.doing == "shake" else 0.0
+			ice.put(th.base, th.f if full else th.kf, 1.0 if full else kk, th.spr or th.sk > 0.5); ice.transform = Transform3D(tilt.scaled(Vector3.ONE * 1.05), H[1] + Vector3(0, -sh * 0.4, -0.03) + off)
+		if th.doing == "scoop":
+			# einstechen, drehen, hochheben, aufsetzen
+			var T_ := global_transform.affine_inverse() * th.tubp; var q := th.k; var dig := T_ + Vector3(cos(q * 15) * 0.05, 0.05 - 0.05 * sin(q * 7), sin(q * 15) * 0.04); goal = dig.lerp(up, e(0.58, 0.86, q)); var o := e(0.5, 0.8, q); sb = Basis.from_euler(Vector3(-0.5 + 0.35 * o, 0.95, sin(q * 15) * 0.3)); p = "w_scoop"
+			sp = sp.lerp(goal, 1 - exp(-22 * dt)); H[0] = sp - sb * HEAD * Z; pp = H[0]; pb = sb
+			# die Kelle hat eine Kugel im Modell, darüber sitzt die in der richtigen Farbe
+			sball.visible = true; D.tint(sball, [D.FCOL[th.kf]]); sball.position = sp + off; sball.scale = Vector3.ONE * 0.128 * Z
+		elif th.doing == "shake":
+			p = "i_sprinkles"; goal = up + Vector3(0.05, 0.16 + 0.035 * sin(t * 38), 0); sp = sp.lerp(goal, 1 - exp(-20 * dt)); pp = sp; pb = Basis(Vector3.BACK, 2.5); H[0] = sp + Vector3(0.1, -0.06, 0.03)
+		else: goal = Vector3(0.34, -0.5, -0.5); sp = sp.lerp(goal, 1 - exp(-12 * dt)); H[0] = sp
+		rot[0] = pb if p == "w_scoop" else Basis.IDENTITY
 	else:
 		w = me.weapon; var two: bool = D.WEAPONS[w].two; var g := Vector3(0.27, -0.25, -0.62 if not two else -0.45).lerp(Vector3(0.0, -0.155, -0.46 if not two else -0.3), aimk); var gb := Basis.from_euler(Vector3(rec * 0.5, 0.03 * (1 - aimk), 0)); g += Vector3(0, rec * 0.05, rec * 0.22)
 		if rel < 1: var q := sin(rel * PI); gb = gb * Basis.from_euler(Vector3(0.55 * q, 0.2 * q, 0.7 * q)); g.y -= 0.07 * q
@@ -49,9 +64,7 @@ func update(dt: float, me: Chr, on: bool, serving: bool, yaw: float, pitch: floa
 	if cur[1] != p:
 		cur[1] = p; for q in hold.get_children(): q.queue_free()
 		if p != "": _off(D.mi(p, hold))
-		if p in ["i_cone", "i_cup"]: ball = D.mi("x_ball", hold, Vector3(0, TOP[p], 0)); ball.scale = Vector3.ONE * 0.088; _off(ball)
-	if p in ["i_cone", "i_cup"]: D.tint(ball, [col])
-	hold.transform = Transform3D(pb.scaled(Vector3.ONE * (Z if p in ["i_cone", "i_cup", "w_scoop", "i_syringe"] else 0.9)), pp + off)
+	hold.transform = Transform3D(pb.scaled(Vector3.ONE * (Z if p in ["w_scoop", "i_syringe"] else 0.9)), pp + off)
 	for i in 2:
 		h[i] = h[i].lerp(H[i], 1 - exp(-26 * dt)); if w != "" and swing >= 1 and (i == 0 or H[1].y > -0.5): h[i] = H[i]
 		if p != "" and i == 0: h[0] = H[0]

@@ -126,7 +126,7 @@ func tick(dt: float) -> void:
 			if loot[k] == "": loot[k] = _roll_loot(city.loot[k].rich)
 	if t300 >= 300.0: t300 = 0; _restock()
 func seat_pos(v: Veh, i: int) -> Vector3:
-	if v.kind == "truck": return [Vector3(-0.54, 0.62, -1.15), Vector3(0.44, 0.78, 0.6), Vector3(0, 3.12, 0.25)][i]
+	if v.kind == "truck": return [Vector3(-0.54, 0.62, -1.15), Vector3(0.44, 0.78, 0.6 if sellers(v) < 2 else 0.12), Vector3(0, 3.12, 0.25), Vector3(0.44, 0.78, 1.18)][i]
 	if v.kind == "moped": return [Vector3(0, 0.42, 0.3), Vector3(0, 0.45, 0.75)][i]
 	if v.kind == "cool": return Vector3(-0.5, 0.5, -1.6)
 	return [Vector3(-0.42, 0.1, 0.1), Vector3(0.42, 0.1, 0.1), Vector3(0, 0.1, 0.8)][i]
@@ -300,7 +300,7 @@ func reload(c: Chr) -> void:
 	var w: Dictionary = D.WEAPONS[c.weapon]
 	if c.reload_t > 0 or c.mag >= w.mag or (c.weapon != "pistol" and c.res[c.weapon] <= 0) or not c.alive: return
 	c.reload_t = w.reload; ev(["reload", c.id])
-func can_fire(c: Chr) -> bool: return c.alive and c.cool <= 0 and c.reload_t <= 0 and c.mag > 0 and c.act.is_empty() and c.carry.is_empty() and c.roll <= 0 and not (c.veh >= 0 and c.seat < 2 and vehs[c.veh].kind in ["truck", "cool"]) and not (c.veh >= 0 and c.seat == 0)
+func can_fire(c: Chr) -> bool: return c.alive and c.cool <= 0 and c.reload_t <= 0 and c.mag > 0 and c.act.is_empty() and c.carry.is_empty() and c.roll <= 0 and not (c.veh >= 0 and c.seat != 2 and vehs[c.veh].kind in ["truck", "cool"]) and not (c.veh >= 0 and c.seat == 0)
 func gunner(c: Chr) -> bool: return c.alive and c.veh >= 0 and c.seat == 2 and vehs[c.veh].kind == "truck" and vehs[c.veh].count("cannon") > 0
 func muzzle(c: Chr) -> Vector3:
 	var a := c.aimdir()
@@ -364,7 +364,7 @@ func trace(o: Vector3, d: Vector3, maxd: float, by: Chr) -> Dictionary:
 		var cb := box_of(c)
 		if cb >= 0:
 			if not into.has(cb): continue
-		elif c.veh >= 0 and (c.seat < 2 or vehs[c.veh].kind != "truck") and vehs[c.veh].kind != "moped": continue
+		elif c.veh >= 0 and (c.seat != 2 or vehs[c.veh].kind != "truck") and vehs[c.veh].kind != "moped": continue
 		if c.team == by.team: continue
 		var rel: Vector3 = c.pos + Vector3(0, 0.95, 0) - o; var along := rel.dot(d)
 		if along < 0 or along > best + 0.5: continue
@@ -375,7 +375,7 @@ func trace(o: Vector3, d: Vector3, maxd: float, by: Chr) -> Dictionary:
 	r.d = best; r.p = o + d * best; return r
 # In welchem Eiswagen steckt die Figur drin? (-1 = draußen oder auf dem Dach)
 func box_of(c: Chr) -> int:
-	if c.veh >= 0: return c.veh if c.seat < 2 and vehs[c.veh].kind == "truck" else -1
+	if c.veh >= 0: return c.veh if c.seat != 2 and vehs[c.veh].kind == "truck" else -1
 	return c.roof if c.inside() else -1
 func _exit(o: Vector3, d: Vector3) -> float:
 	var f := 1e9; var a := Vector3(-1.14, 0.78, -2.5); var b := Vector3(1.14, 2.86, 3.3)
@@ -428,7 +428,7 @@ func hurt(c: Chr, dmg: float, by: Chr, how: String, head := false) -> void:
 	if c.boost.has("armor"): dmg *= 0.65
 	if c.roll > 0: dmg *= 0.5
 	if owner[City.dist_at(c.pos)] == c.team: dmg *= 0.88
-	if c.veh >= 0 and c.seat < 2: dmg *= 0.7
+	if c.veh >= 0 and c.seat != 2: dmg *= 0.7
 	c.hp -= dmg; c.hit_t = 0.0
 	ev(["hit", c.id, by.id if by else -1, dmg, head])
 	if c.hp <= 0: die(c, by, how)
@@ -521,7 +521,7 @@ func _veh_rules(v: Veh, dt: float) -> void:
 		if v.speed() > 1.5 or v.pos.distance_to(v.sell.stop) > 5: stop_sell(v)
 		elif v.sell.left > 0 and time > v.sell.next:
 			var waiting := cust.filter(func(k): return k.veh == v.id and k.st < 2).size()
-			if waiting < 2: _spawn_cust(v); v.sell.left -= 1; v.sell.next = time + rng.randf_range(8, 11) * pow(0.72, v.count("waffle"))
+			if waiting <= sellers(v): _spawn_cust(v); v.sell.left -= 1; v.sell.next = time + rng.randf_range(8, 11) * pow(0.72, v.count("waffle")) * (0.6 if sellers(v) > 1 else 1.0)
 			else: v.sell.next = time + 1.0
 		elif v.sell.left <= 0 and cust.filter(func(k): return k.veh == v.id and k.st < 2).is_empty():
 			stops.append({"p": v.sell.stop, "until": time + D.STOP_COOLDOWN}); ev(["stopdone", v.id]); v.sell = {}
@@ -596,9 +596,12 @@ func enter(c: Chr, v: Veh, s: int) -> void:
 		for i in v.seats.size(): if v.seats[i] >= 0 and chrs[v.seats[i]].team != c.team: leave(chrs[v.seats[i]])
 		if lost >= 0 and lost < D.N: safe_sig[lost] = true
 func swap_seat(c: Chr, s := -1) -> void:
+	# Steht ein Mitspieler schon am Fenster, stellt man sich daneben
+	var tv: Veh = vehs[c.roof] if c.inside() else vehs[c.veh] if c.veh >= 0 else null
+	if s == 1 and tv and tv.kind == "truck" and tv.seats[1] >= 0 and tv.seats[1] != c.id and chrs[tv.seats[1]].peer != 0 and chrs[tv.seats[1]].team == c.team: s = 3
 	if c.inside():
 		var w: Veh = vehs[c.roof]
-		if w.team == c.team: take_seat(c, w, clampi(s, 0, 2) if s >= 0 else maxi(0, w.seats.find(-1)))
+		if w.team == c.team: take_seat(c, w, clampi(s, 0, 3) if s >= 0 else maxi(0, w.seats.find(-1)))
 		return
 	if c.veh < 0: return
 	var v: Veh = vehs[c.veh]
@@ -659,16 +662,22 @@ func _spawn_cust(v: Veh) -> void:
 	var have: Array = v.tubs.map(func(t): return t.f)
 	if v.sig != "": have.append(v.sig)
 	if not have.has(f) and rng.randf() < 0.75 and have.size(): f = have[rng.randi() % have.size()]
-	cust.append({"id": nid(), "p": city.push(p, 0.4, 0, 1.5), "st": 0, "want": [f, rng.randi() % 2, rng.randf() < 0.3], "look": rng.randi(), "t": 0.0, "veh": v.id, "y": 0.0, "q": -1})
+	# höchstens ein verrückter Kunde je Halt
+	var odd := ""; if rng.randf() < D.ODD and not v.sell.get("odd", false): odd = ["promi", "fress", "eilig", "wankel"][rng.randi() % 4]; v.sell.odd = true
+	cust.append({"id": nid(), "p": city.push(p, 0.4, 0, 1.5), "st": 0, "want": [f, rng.randi() % 2, rng.randf() < 0.3], "look": rng.randi(), "t": 0.0, "veh": v.id, "y": 0.0, "q": -1, "odd": odd, "more": D.ODDS[odd].get("more", 1) - 1 if odd != "" else 0})
+# Wie viele gerade am Fenster stehen, mindestens einer
+func sellers(v: Veh) -> int: return 2 if v.seats.size() > 3 and v.seats[1] >= 0 and v.seats[3] >= 0 else 1
+static func patience(k: Dictionary) -> float: return D.ODDS[k.odd].get("wait", D.PATIENCE) if k.get("odd", "") != "" else D.PATIENCE
 func queue_pos(v: Veh, i: int) -> Vector3: return v.to_world(Vector3(2.5 + i * 0.15, 0, 0.6 + i * 1.25))
 # Plätze der Schlange vor dem Fenster. Steht dort eine Laterne oder ein Auto, rückt der Platz daneben
 var _queues := {}
 func _queue(v: Veh, i: int) -> Vector3:
 	var q: Dictionary = _queues.get(v.id, {})
-	if q.is_empty() or q.stop.distance_to(v.pos) > 0.3:
-		q = {"stop": v.pos, "l": []}; _queues[v.id] = q
+	var two := sellers(v) > 1
+	if q.is_empty() or q.stop.distance_to(v.pos) > 0.3 or q.two != two:
+		q = {"stop": v.pos, "l": [], "two": two}; _queues[v.id] = q
 		for n in 4:
-			var best := queue_pos(v, n); var found := false
+			var best := queue_pos(v, n) if not two else v.to_world(Vector3(2.5 + maxi(0, n - 1) * 0.15, 0, [0.0, 1.2, 2.45, 3.7][n])); var found := false
 			for x: float in [0.0, 0.5, 1.0, -0.3]:
 				for z: float in [0.0, 0.5, -0.5, 1.0, -1.0, -1.6, -2.4, -3.2]:
 					var p := best + v.to_world(Vector3(x, 0, z)) - v.pos
@@ -712,25 +721,41 @@ func _cust_push(k: Dictionary, old: Vector3) -> void:
 		if p != q and shove(p, 0.3) != p: p = free_spot(p, 0.36)
 	k.p = p
 func _customers(dt: float) -> void:
+	# Plätze am Fenster: Wer schon bestellt hat, behält seinen. Nach dem Wegschicken bleibt es kurz leer
 	var idx := {}
+	for k in cust:
+		if k.st >= 2: continue
+		if not idx.has(k.veh): idx[k.veh] = {}
+		if k.st == 1 and k.q >= 0 and k.q < sellers(vehs[k.veh]) and not idx[k.veh].has(k.q): idx[k.veh][k.q] = k.id
 	for k in cust.duplicate():
 		k.t += dt; var sp := 3.2; var goal: Vector3 = k.p
 		if k.st < 2:
 			var v: Veh = vehs[k.veh]
 			if v.dead or v.sell.is_empty(): k.st = 3; k.t = 0.0; continue
-			var i: int = idx.get(k.veh, 0); idx[k.veh] = i + 1; k.q = i; goal = _queue(v, i); var reach := k.p.distance_to(goal) as float
+			var i := 0; var used: Dictionary = idx[k.veh]; var n := sellers(v)
+			if k.st == 1 and used.get(k.q, -1) == k.id: i = k.q
+			else:
+				i = n if time < v.sell.get("pause", 0.0) else 0
+				while used.has(i): i += 1
+				used[i] = k.id
+			k.q = i; goal = _queue(v, i); var reach := k.p.distance_to(goal) as float
 			if reach < 0.35 or (reach < 1.1 and k.get("slow", 0.0) > 0.7):
-				if k.st == 0 and i == 0: k.st = 1; k.t = 0.0; ev(["order", k.id])
+				if k.st == 0 and i < n: k.st = 1; k.t = 0.0; ev(["order", k.id])
 				k.y = lerp_angle(k.y, v.yaw + PI / 2, 1 - exp(-10 * dt)); k.wait = 0.0; _cust_push(k, k.p)
 				if reach < 0.35: continue
-			elif k.st == 1 and i > 0: k.st = 0
-			if k.st == 1 and k.t > 26.0: k.st = 3; k.t = 0.0; ev(["impatient", k.id])
+			elif k.st == 1 and i >= n: k.st = 0
+			if k.st == 1 and k.odd == "wankel" and k.t > D.ODDS.wankel.change:
+				# sieht etwas Besseres in der Auslage
+				k.odd = "wankel2"; var l: Array = v.tubs.map(func(t): return t.f).filter(func(f): return f != k.want[0]); if v.sig != "" and v.sig != k.want[0]: l.append(v.sig)
+				if l.size(): k.want = [l[rng.randi() % l.size()], k.want[1], k.want[2]]; ev(["change", k.id])
+			if k.st == 1 and k.t > patience(k): k.st = 4; k.t = 0.0; ev(["impatient", k.id])
 			# Weg ganz versperrt: Kunde gibt auf, dafür kommt ein anderer
 			k.wait = k.get("wait", 0.0) + dt
 			if k.st == 0 and k.wait > 20.0: k.st = 3; k.t = 0.0; notkunde += 1; if v.sell.get("neu", 0) < 2: v.sell.neu = v.sell.get("neu", 0) + 1; v.sell.left += 1; v.sell.next = maxf(v.sell.next, time + 2.0)
 		else:
-			sp = 2.4 if k.st == 2 else 5.5
-			if k.t > 7.0: cust.erase(k); continue
+			sp = 2.4 if k.st == 2 else 2.9 if k.st == 4 else 5.5
+			if k.t < (1.0 if k.st == 2 else 0.8 if k.st == 4 else 0.0): k.y = lerp_angle(k.y, vehs[k.veh].yaw + PI / 2, 1 - exp(-10 * dt)); _cust_push(k, k.p); continue   # kurz stehen: nehmen und kosten, oder schimpfen
+			if k.t > 8.0: cust.erase(k); continue
 			if not k.has("away"):
 				# weg vom Wagen, irgendwohin, wo man auch hinkommt
 				var a: Vector3 = k.p - vehs[k.veh].pos; a.y = 0; a = a.normalized(); k.away = k.p; k.re = 0.0
@@ -742,9 +767,19 @@ func _customers(dt: float) -> void:
 func front_cust(v: Veh) -> Dictionary:
 	for k in cust: if k.veh == v.id and k.st == 1: return k
 	return {}
-func serve(c: Chr, f: String, cupp: int, spr: bool) -> void:
-	if c.veh < 0 or c.seat != 1 or vehs[c.veh].kind != "truck" or c.cool > 0: return
+func at_front(v: Veh) -> Array: return cust.filter(func(k): return k.veh == v.id and k.st == 1)
+# Kunden wegschicken: kein Geld, etwas weniger beliebt, zählt als bedient. Der Nächste kommt erst im normalen Abstand
+func send_away(c: Chr, kid := -1) -> void:
+	if not c.at_window() or vehs[c.veh].kind != "truck" or c.cool > 0: return
+	var v: Veh = vehs[c.veh]
+	for k in at_front(v):
+		if kid >= 0 and k.id != kid: continue
+		c.cool = 0.5; k.st = 4; k.t = 0.0; v.sell.pause = time + D.AWAY_WAIT; v.sell.next = maxf(v.sell.next, time + D.AWAY_WAIT - 3.0)
+		popular(City.dist_at(v.pos), v.team, D.POP_AWAY); ev(["away", c.id, k.id]); return
+func serve(c: Chr, f: String, cupp: int, spr: bool, kid := -1) -> void:
+	if not c.at_window() or vehs[c.veh].kind != "truck" or c.cool > 0: return
 	var v: Veh = vehs[c.veh]; var k := front_cust(v)
+	if kid >= 0: k = {}; for q in at_front(v): if q.id == kid: k = q
 	if k.is_empty(): return
 	var tub := {}
 	for t in v.tubs: if t.f == f: tub = t; break
@@ -759,12 +794,18 @@ func serve(c: Chr, f: String, cupp: int, spr: bool) -> void:
 	c.cool = 0.5
 	var right: bool = f == k.want[0] and cupp == k.want[1]; var d := City.dist_at(v.pos); var tm := v.team
 	if right:
-		var fast := clampf(1.0 - k.t / 12.0, 0, 1); var pay := int(D.PRICE_ICE + fast * 6 + (8 if spr and k.want[2] else 0) + (4 if f in D.FAMS else 0)); money[tm] += pay
+		var o: Dictionary = D.ODDS.get(k.odd, {}); var tip := roundi(D.TIP * clampf((D.TIP_END - k.t) / (D.TIP_END - D.TIP_FULL), 0, 1) * o.get("tip", 1.0) * o.get("pay", 1.0))
+		var pay := roundi((D.PRICE_ICE + (8 if spr and k.want[2] else 0) + (4 if f in D.FAMS else 0)) * o.get("pay", 1.0)) + tip; money[tm] += pay
 		var p := D.POP_SPR if spr and k.want[2] else (0.0 if k.want[2] else D.POP_OK)
 		if owner[d] >= 0 and owner[d] != tm and f == D.FAMS[owner[d]]: p *= 2.0
-		k.st = 2; k.t = 0.0; c.served += 1; stats.served += 1; ev(["serve", c.id, k.id, f, cupp, spr, pay, true]); popular(d, tm, p)
+		if k.more > 0:
+			# Vielfraß: schlingt es runter und bestellt gleich noch eins
+			k.more -= 1; k.t = -1.2; var l: Array = v.tubs.map(func(t): return t.f); if v.sig != "": l.append(v.sig)
+			if l.size(): k.want = [l[rng.randi() % l.size()], rng.randi() % 2, rng.randf() < 0.3]
+			ev(["serve", c.id, k.id, f, cupp, spr, pay, true, tip, true]); return
+		k.st = 2; k.t = 0.0; c.served += 1; stats.served += 1; ev(["serve", c.id, k.id, f, cupp, spr, pay, true, tip, false]); popular(d, tm, p)
 	else:
-		money[tm] += 2; k.st = 3; k.t = 0.0; ev(["serve", c.id, k.id, f, cupp, spr, 2, false]); popular(d, tm, D.POP_BAD)
+		money[tm] += 2; k.st = 4; k.t = 0.0; ev(["serve", c.id, k.id, f, cupp, spr, 2, false, 0, false]); popular(d, tm, D.POP_BAD)
 func popular(d: int, t: int, p: float) -> void:
 	var o: int = owner[d]
 	if p <= 0: pop[d][t] = maxf(D.POP_FLOOR if o == t else 0.0, pop[d][t] + p); return
@@ -837,13 +878,12 @@ func options(c: Chr) -> Array:
 	if not c.alive or winner >= 0: return o
 	if c.veh >= 0:
 		var v: Veh = vehs[c.veh]
-		if v.kind == "truck" and c.seat == 1 and c.peer != 0:
-			# Am Fenster geben E und F das Eis raus. „hide“ zeigt keinen Knopf an, W A S D führt vom Fenster weg
-			if not front_cust(v).is_empty(): o.append({"k": "give", "a": 0, "label": "Waffel geben", "d": 0.0}); o.append({"k": "give", "a": 1, "label": "Becher geben", "d": 0.0})
+		if v.kind == "truck" and c.at_window() and c.peer != 0:
+			# Eis macht man mit Hinschauen und Maustaste (theke.gd). „hide“ zeigt keinen Knopf an, W A S D führt vom Fenster weg
 			o.append({"k": "back", "label": "Vom Fenster weg", "d": 0.0, "hide": not v.sell.is_empty()})
 			if v.sell.is_empty(): o.append({"k": "music", "label": "Musik an, Eis verkaufen", "d": 0.0})
 			return o
-		if v.kind == "truck" and c.peer != 0 and not v.sell.is_empty() and (v.seats[1] < 0 or chrs[v.seats[1]].peer == 0): o.append({"k": "window", "label": "Ans Fenster, Eis verkaufen", "d": 0.0})
+		if v.kind == "truck" and c.peer != 0 and not v.sell.is_empty() and not c.at_window() and (v.seats[1] < 0 or v.seats[3] < 0): o.append({"k": "window", "label": "Ans Fenster, Eis verkaufen", "d": 0.0})
 		else: o.append({"k": "leave", "label": "Aussteigen" if c.seat != 2 else "Aufs Dach", "d": 0.0})
 		if v.kind == "truck":
 			var sh := near_shop(v.pos, 6.0)
@@ -1181,7 +1221,8 @@ func command(c: Chr, a: Array) -> void:
 		"cancel": cancel(c)
 		"item": use_item(c, int(a[1]))
 		"seat": swap_seat(c, int(a[1]))
-		"serve": if D.FLAV.has(a[1]): serve(c, a[1], int(a[2]), bool(a[3]))
+		"serve": if D.FLAV.has(a[1]): serve(c, a[1], int(a[2]), bool(a[3]), int(a[4]) if a.size() > 4 else -1)
+		"away": send_away(c, int(a[1]))
 		"eat": eat(c, str(a[1]))
 		"buy": buy(c, int(a[1]), str(a[2]))
 		"truck": truck_do(c, str(a[1]), int(a[2]))

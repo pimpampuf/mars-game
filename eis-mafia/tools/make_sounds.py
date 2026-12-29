@@ -51,6 +51,8 @@ save('crash',mix((boomer(.4)*.8,0),(bell(410,.4,3)*.5,.01),(bell(733,.3,3)*.4,.0
 save('coin',mix((bell(1319,.12),0),(bell(1976,.4),.07)),.6); save('wrong',mix((tone(185,.16,(1,.8,.6,.5)),0),(tone(147,.3,(1,.8,.6,.5)),.17)),.6); save('order',mix((bell(990,.18),0),(bell(1320,.25),.08)),.5)
 save('door',mix((swp(.12,170,70)*env(.12),0),(ck(1100),.01),(ck(700),.05)),.7); save('step',mix((swp(.06,190,80)*env(.06)*.8,0),(bp(nz(.06),500,2400)*env(.06)*.6,0)),.6)
 save('horn',(tone(349,.55,(1,.7,.6,.5,.3),.02,.3)+tone(440,.55,(1,.7,.6,.5,.3),.02,.3)),.7); save('wrench',mix(*[(ck(2200+i*150),i*.045) for i in range(9)],(bell(700,.3,2)*.5,.45)),.6)
+save('kugel',bp(nz(.8),500,2600)*(.35+.65*np.abs(np.sin(2*np.pi*2.2*T(.8))))*np.minimum(T(.8)/.05,1)*np.minimum((.8-T(.8))/.1,1),.4); save('plopp',mix((swp(.14,280,760,5)*env(.14,.004,5),0),(bp(nz(.08),400,2000)*env(.08)*.5,0)),.6)
+save('streusel',mix(*[(hp(nz(.03),4500)*env(.03,.001,6)*(.5+.5*R.random()),i*.045+R.random()*.02) for i in range(9)]),.4); save('schleck',mix(*[(bp(nz(.13),700,2400)*np.sin(np.pi*T(.13)/.13)**2+swp(.13,420,700,2)*np.sin(np.pi*T(.13)/.13)**2*.5,i*.24) for i in range(3)]),.35)
 save('buy',mix((ck(3000)*.6,0),(bell(1568,.1),.02),(bell(2093,.35),.09)),.6); save('pick',mix((bell(880,.08),0),(bell(1318,.16),.05)),.5); save('no',mix((tone(220,.09),0),(tone(196,.14),.1)),.5)
 save('gate',mix(*[(bp(nz(.07),200,1800)*env(.07),i*.055) for i in range(14)],(swp(.2,120,50)*env(.2)*1.6,.8)),.85)
 save('take',mix(*[(tone(f,.5 if i>2 else .16,(1,.6,.5,.3,.2),.01,.8),i*.13) for i,f in enumerate((392,523,659,784))],*[(bell(f*2,.4)*.4,i*.13) for i,f in enumerate((392,523,659,784))],(tone(523,.6)*.6,.39),(tone(659,.6)*.6,.39)),.75)

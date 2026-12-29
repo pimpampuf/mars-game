@@ -687,5 +687,5 @@ func _serve(c: Chr, b: B, v: Veh, dt: float) -> void:
 	if b.errt > 0: return
 	b.errt = 2.0; var f: String = k.want[0]; var have: Array = v.tubs.map(func(x): return x.f)
 	if v.sig != "": have.append(v.sig)
-	if not have.has(f): k.st = 3; k.t = 0.0; s.ev(["impatient", k.id]); return
+	if not have.has(f): s.send_away(c, k.id); return
 	s.serve(c, f, k.want[1], k.want[2])

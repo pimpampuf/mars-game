@@ -54,10 +54,18 @@ func _guns() -> void: pass
 # ---- Innenraum: nur in der Nähe sichtbar
 var inside: MeshInstance3D; var store := Node3D.new(); var doors: Array = []; var steer: MeshInstance3D; var glow: OmniLight3D; var dk := 0.0; var close := false; var ego := false
 func _inner() -> void:
-	inside = D.mi("t_inside", body); body.add_child(store); doors = [D.mi("t_door_l", body, Vector3(-0.42, 0.78, 3.36)), D.mi("t_door_r", body, Vector3(0.66, 0.78, 3.36))]; steer = D.mi("t_steer", body, Vector3(-0.54, 1.93, -1.93))
+	inside = D.mi("t_inside", body); body.add_child(store); _counter(); doors = [D.mi("t_door_l", body, Vector3(-0.42, 0.78, 3.36)), D.mi("t_door_r", body, Vector3(0.66, 0.78, 3.36))]; steer = D.mi("t_steer", body, Vector3(-0.54, 1.93, -1.93))
 	glow = OmniLight3D.new(); glow.position = Vector3(0, 2.6, 0.5); glow.omni_range = 5.5; glow.light_color = Color("ffe2b0"); glow.light_energy = 1.3; body.add_child(glow)
+# Auf dem Fensterbrett: Waffeln, Becher und Streuseldose zum Greifen
+var shelf := {}
+func _counter() -> void:
+	for q in [["w", "i_cone", Theke.CONES], ["c", "i_cup", Theke.CUPS], ["s", "i_sprinkles", Theke.SHAKER]]:
+		var n := Node3D.new(); n.position = q[2]; store.add_child(n); shelf[q[0]] = n
+		if q[0] == "s": D.mi(q[1], n).scale = Vector3.ONE * 1.1; continue
+		for i in 5: var m := D.mi(q[1], n, Vector3(0, 0.2 + i * 0.045 if q[0] == "w" else i * 0.05, 0), i * 0.7); if q[0] == "w": m.rotation.x = PI
 func _in(dt: float, open: bool) -> void:
-	inside.visible = close; store.visible = close; steer.visible = close; glow.visible = ego
+	inside.visible = close; store.visible = close; if close: shelf.w.visible = v.waffles > 0; shelf.c.visible = v.cups > 0; shelf.s.visible = v.spr > 0
+	steer.visible = close; glow.visible = ego
 	dk = lerpf(dk, 1.0 if open else 0.0, 1 - exp(-(11.0 if open else 6.0) * dt)); doors[0].rotation.y = -1.9 * dk; doors[1].rotation.y = 1.9 * dk
 	steer.basis = Basis(Vector3.RIGHT, 1.1) * Basis(Vector3.UP, -v.st * 0.9)
 # Lage des wackelnden Wagens, ohne Stauchung

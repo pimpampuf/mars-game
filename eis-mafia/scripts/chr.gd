@@ -50,6 +50,7 @@ var fire := false
 var thr := 0.0; var steer := 0.0; var hb := false; var nitro := false
 
 func inside() -> bool: return roof >= 0 and lp.y < 1.0   # läuft hinten im Eiswagen herum
+func at_window() -> bool: return veh >= 0 and seat in [1, 3]   # nur im Eiswagen gefragt: verkauft gerade
 func eye() -> Vector3: return pos + Vector3(0, 1.55, 0)
 func aimdir() -> Vector3: return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
 func speed() -> float:
@@ -166,7 +167,7 @@ func _crowd(s) -> bool:
 		var dx: float = pos.x - o.pos.x
 		if dx > BODY or dx < -BODY or o == self or not o.alive: continue
 		var dz: float = pos.z - o.pos.z; var l := dx * dx + dz * dz
-		if l >= BODY * BODY or absf(o.pos.y - pos.y) > 1.6 or (o.veh >= 0 and (o.seat < 2 or s.vehs[o.veh].kind != "truck")) or o.inside(): continue
+		if l >= BODY * BODY or absf(o.pos.y - pos.y) > 1.6 or (o.veh >= 0 and (o.seat != 2 or s.vehs[o.veh].kind != "truck")) or o.inside(): continue
 		var k := _yield(o); if k == 0.0: continue
 		l = sqrt(l); var d := Vector2(dx, dz) / l if l > 0.01 else Vector2.from_angle(id * 2.4); var p := (BODY - l) * k
 		pos.x += d.x * p - d.y * p * 0.5; pos.z += d.y * p + d.x * p * 0.5; hit = true

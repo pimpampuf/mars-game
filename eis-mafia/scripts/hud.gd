@@ -59,6 +59,7 @@ func event(e: Array) -> void:
 		"open": if e[1] == me.id: open_panel(e[2], e[3])
 		"mount": if s.vehs[e[1]].team == T: toast("%s wird angebaut, 10 Sekunden." % D.nice(e[2]), Ui.MINT)
 		"vhit": s.vehs[e[1]].set_meta("hot", Time.get_ticks_msec() / 1000.0); if s.vehs[e[1]].team == T and me.veh == e[1]: red = maxf(red, 0.15)
+		"away": if s.chrs[e[1]].team == T: toast("Weggeschickt. Die Beliebtheit sinkt ein bisschen.", Color("ff9a5a"))
 		"music": if s.vehs[e[1]].team == T: toast("Die Musik lockt Kunden an!", Ui.GOLD)
 
 # ---- Läden
@@ -209,13 +210,13 @@ func _team(H: float, T: int) -> void:
 func _gear(W: float, H: float) -> void:
 	if not me.alive: return
 	var x := W - 28; var y := H - 34
-	if me.veh >= 0 and (me.seat == 0 or (me.seat < 2 and s.vehs[me.veh].kind == "truck")): return
+	if me.veh >= 0 and (me.seat == 0 or (me.seat != 2 and s.vehs[me.veh].kind == "truck")): return
 	elif s.gunner(me): txt(Vector2(x, y), "Sahnekanone", 34, CR, 2, true, 10)
 	else:
 		var w: Dictionary = D.WEAPONS[me.weapon]; txt(Vector2(x, y), "%d" % me.mag, 58, CR if me.mag > w.mag * 0.25 else Color("ff7a5a"), 2, true, 12); txt(Vector2(x - 74, y), "∞ /" if me.weapon == "pistol" else "%d /" % me.res[me.weapon], 26, Color(CR, 0.85), 2, true); txt(Vector2(x, y - 58), w.name, 24, CR, 2, true)
 	if me.bombs > 0: txt(Vector2(x, y - 90), "G  Brausebombe x%d" % me.bombs, 18, Color("8fe8ff"), 2)
 	if not me.carry.is_empty(): txt(Vector2(W / 2, H - 165), "Du trägst: " + (D.FLAV[me.carry.a] if me.carry.k == "tub" else s.chrs[me.carry.a].name) + "   (X legt ab)", 21, Ui.GOLD, 1)
-	if me.veh >= 0 and me.seat < 2 and s.vehs[me.veh].kind == "truck": return
+	if me.veh >= 0 and me.seat != 2 and s.vehs[me.veh].kind == "truck": return
 	if me.veh >= 0: return
 	for i in 4:
 		var r := Rect2(W / 2 - 238 + i * 121, H - 58, 113, 42); var has := i < me.items.size(); rr(r, Color(CR, 0.95) if has else Color(INK, 0.35), 12, 3 if has else 2, INK); if has: txt(r.position + Vector2(9, 27), str(i + 1), 18, Ui.PINK, 0, true, 0); txt(r.position + Vector2(65, 27), {"pills": "Pillen", "medkit": "Medkit", "defi": "Defi", "repair": "Werkzeug", "pick": "Dietrich"}[me.items[i]], 17, INK, 1, false, 0)
@@ -238,32 +239,34 @@ func _vehicle(W: float, H: float) -> void:
 		txt(Vector2(W - 28, H - 34), "%d" % int(v.speed() * 3.6), 58, CR, 2, true, 12); txt(Vector2(W - 28, H - 88), "km/h", 18, CR, 2)
 		if v.count("turbo"): bar(Rect2(W - 228, H - 132, 200, 18), v.nitro / (2.0 * v.count("turbo")), Color("ff9a3a")); txt(Vector2(W - 28, H - 138), "Turbo  Umschalt", 16, CR, 2)
 	bar(Rect2(c - 170, H - 58, 340, 26), v.hp / v.maxhp, Color("ff6a5a") if v.hp < v.maxhp * 0.3 else Color("8ac8ff")); txt(Vector2(c, H - 38), "Wagen %d" % int(v.hp), 18, CR, 1, true, 6)
-	txt(Vector2(c, H - 14), ("Q Platz wechseln" if v.kind != "truck" else "Q ans Steuer" if me.seat == 1 else "Q aufstehen, nach hinten") + "    H Hupe" + ("    Leertaste driften" if me.seat == 0 else "") + ("    C nach hinten schauen    V Sicht" if s.box_of(me) >= 0 else ""), 16, Color(CR, 0.85), 1, false, 5)
+	txt(Vector2(c, H - 14), ("Q Platz wechseln" if v.kind != "truck" else "Q ans Steuer" if me.at_window() else "Q aufstehen, nach hinten") + "    H Hupe" + ("    Leertaste driften" if me.seat == 0 else "") + ("    C nach hinten schauen" if s.box_of(me) >= 0 else "") + ("    V Sicht" if s.box_of(me) >= 0 and not me.at_window() else ""), 16, Color(CR, 0.85), 1, false, 5)
 	if v.kind != "truck": return
 	if not v.sell.is_empty(): txt(Vector2(c, 128), "Noch %d Kunden kommen" % v.sell.left if v.sell.left > 0 else "Letzte Kunden", 24, Ui.GOLD, 1, true)
-	if me.seat == 1:
-		var l: Array = main.flavs(); var n := l.size(); var sel: int = posmod(main.flav, maxi(1, n)); var x := c - n * 66.0; var y := H - 262
-		var k := s.front_cust(v); var ww: String = k.want[0] if not k.is_empty() else ""
-		for i in n:
-			var r := Rect2(x + i * 132, y, 124, 74); var col: Color = D.FCOL[l[i][0]]; rr(r.grow(5 if i == sel else 0), col, 16, 6 if i == sel else 3, CR if i == sel else INK); var tc := INK if col.get_luminance() > 0.35 else CR; txt(r.position + Vector2(62, 32), D.FLAV[l[i][0]].replace("Stinkekäse", "Stinkekäse"), 17, tc, 1, false, 0); txt(r.position + Vector2(62, 60), "%d   " % (i + 1) + ("immer" if l[i][1] < 0 else "x%d" % l[i][1]), 19, tc, 1, true, 0)
-			if l[i][0] == ww and fmod(t, 0.7) < 0.45: draw_arc(r.position + Vector2(62, -16), 8, 0, TAU, 16, Ui.MINT, 6)
-		txt(Vector2(c, y + 106), "Waffeln %d     Becher %d     Streusel %d     B selbst essen     W A S D vom Fenster weg" % [v.waffles, v.cups, v.spr], 19, CR, 1)
-		_sellhelp(c, y - 74, v, k, l, sel)
-# Was als Nächstes zu drücken ist, groß über den Sorten: erst die Sorte, dann Waffel oder Becher
-func _sellhelp(c: float, y: float, v: Veh, k: Dictionary, l: Array, sel: int) -> void:
-	var key := ""; var m := ""; var plus := false
-	if v.sell.is_empty(): key = "F"; m = "Musik an, dann kommen Kunden"
-	elif k.is_empty(): m = "Gleich kommt jemand ans Fenster …"
-	else:
-		var i := -1; for j in l.size(): if l[j][0] == k.want[0]: i = j
-		if i < 0: m = "%s habt ihr nicht im Wagen. Wartet auf den Nächsten." % D.FLAV[k.want[0]]
-		elif i != sel: key = str(i + 1); m = "%s nehmen" % D.FLAV[k.want[0]]
-		else: plus = k.want[2] and v.spr > 0; key = "F" if k.want[1] else "E"; m = ("Becher" if k.want[1] else "Waffel") + (" mit Streuseln geben" if plus else " geben")
-	var pre := "Umschalt" if plus else ""; var pw := tw(F, pre, 24) + 56 if plus else 0.0; var kw := 48.0 if key != "" else 0.0
-	var w := tw(F, m, 27) + pw + kw + 44; var x := c - w / 2; rr(Rect2(x, y, w, 56), Color(CR, 0.96), 16, 4); x += 22
-	if plus: rr(Rect2(x, y + 9, pw - 32, 38), Ui.GOLD, 9, 3); txt(Vector2(x + (pw - 32) / 2, y + 37), pre, 24, INK, 1, true, 0); txt(Vector2(x + pw - 18, y + 38), "+", 27, INK, 1, true, 0); x += pw
-	if key != "": rr(Rect2(x - 4, y + 9, 38, 38), Ui.GOLD, 9, 3); txt(Vector2(x + 15, y + 38), key, 27, INK, 1, true, 0); x += kw
-	txt(Vector2(x, y + 38), m, 27, INK, 0, true, 0)
+	if me.at_window(): _theke(W, H, v)
+# Am Verkaufsfenster: kleine Schilder an den Kübeln, in der Mitte der Punkt mit Ring, sonst nichts vor dem Kunden
+func _theke(W: float, H: float, v: Veh) -> void:
+	var th: Theke = main.theke; var fr: Transform3D = main.view.vv[v.id].frame(); var c := Vector2(W, H) / 2; var g := th.tgt; var fl: Array = main.flavs()
+	for i in fl.size():
+		var p: Vector3 = fr * (Theke.tub_at(i) + Vector3(-0.09, 0.02, 0)); if not front(p): continue
+		var q := scr(p); if q.y > H - 118: continue
+		var on: bool = g.get("k", "") == "tub" and g.a == fl[i][0]; var m: String = D.FLAV[fl[i][0]] + ("" if fl[i][1] < 0 else "  %d" % fl[i][1]); var sz := 22 if on else 17; var w := tw(B, m, sz) + 22
+		rr(Rect2(q.x - w / 2, q.y - 15, w, sz + 12), Color(CR, 0.96 if on else 0.8), 10, 4 if on else 2, INK); txt(q + Vector2(0, sz * 0.36 + 0.5 * (sz - 14)), m, sz, INK, 1, false, 0)
+	var pr := th.k if th.k > 0 else th.sk
+	draw_circle(c, 7, INK); draw_circle(c, 4.5, CR if g.is_empty() else Ui.GOLD)
+	if pr > 0: draw_arc(c, 30, 0, TAU, 40, Color(INK, 0.6), 13); draw_arc(c, 30, -PI / 2, -PI / 2 + TAU * pr, 40, D.FCOL[th.kf] if th.k > 0 else Ui.GOLD, 8)
+	elif g.get("k", "") in ["base", "spr"]: txt(c + Vector2(0, 44), "%s  %d" % [g.name, v.spr if g.k == "spr" else v.cups if g.a else v.waffles], 22, CR, 1, true)
+	elif g.get("k", "") == "cust" and th.ready(): txt(c + Vector2(0, 44), "Geben", 24, Ui.MINT, 1, true)
+	var k := s.at_front(v); var need := ""
+	if v.sell.is_empty(): need = ""
+	elif k.is_empty(): need = "Gleich kommt jemand. Du kannst schon ein Eis vorbereiten." if me.served < 4 else ""
+	elif me.served < 4:
+		# nur bei den ersten Kunden: sagen, wie es geht
+		if th.base < 0: need = "Schau auf die Waffeln oder Becher und klick"
+		elif not th.ready(): need = "Schau auf den Kübel und halte die Maustaste gedrückt"
+		elif k[0].want[2] and v.spr > 0 and not th.spr: need = "Halte die Maustaste auf der Streuseldose, dann gib das Eis dem Kunden"
+		else: need = "Schau den Kunden an und klick"
+	if need != "": var w := tw(B, need, 21) + 36; rr(Rect2(W / 2 - w / 2, 142, w, 38), Color(CR, 0.94), 13, 3); txt(Vector2(W / 2, 168), need, 21, INK, 1, false, 0)
+	txt(Vector2(W / 2, H - 78), ("R Kunden wegschicken    " if k.size() else "") + ("X Eis wegwerfen    B selbst essen    " if th.base >= 0 else "") + "1 bis %d zum Kübel schauen" % maxi(1, fl.size()), 17, Color(CR, 0.9), 1, false, 5)
 func _markers(W: float, H: float, T: int) -> void:
 	var cp: Vector3 = main.cam.global_position
 	for c in s.chrs:
@@ -284,9 +287,10 @@ func _markers(W: float, H: float, T: int) -> void:
 		var p: Vector3 = cv.pos + Vector3(0, 2.7, 0); var d := cp.distance_to(p); if d > 28 or not front(p): continue
 		var v: Veh = s.vehs[k.veh]; if v.team != T and d > 14: continue
 		var q := scr(p); var z := clampf(9.0 / d, 0.6, 1.25)
-		if main.ego >= 0 and me.seat == 1: z = 1.35; q = scr(p + Vector3(0, -1.0, 0)) + Vector2(210, -40); q = q.clamp(Vector2(330, 260), Vector2(W - 200, H - 360))
-		var kk: float = 1.0 - k.t / 26.0; var r := 40 * z; draw_colored_polygon(PackedVector2Array([q + Vector2(-10, r * 0.8), q + Vector2(10, r * 0.8), q + Vector2(0, r + 22 * z)]), INK); draw_circle(q, r + 5, INK); draw_circle(q, r, CR); draw_arc(q, r - 3, -PI / 2, -PI / 2 + TAU * kk, 40, Ui.MINT if kk > 0.5 else Ui.GOLD if kk > 0.25 else Color("ff5a4a"), 6)
+		if main.ego >= 0 and me.at_window(): z = 1.35; q = scr(p + Vector3(0, -1.0, 0)) + Vector2(240 if s.sellers(v) < 2 or v.to_local(k.p).z > 0.6 else -240, -60); q = q.clamp(Vector2(330, 316), Vector2(W - 200, H - 360))
+		var kk: float = clampf(1.0 - k.t / Sim.patience(k), 0, 1); var r := 40 * z; draw_colored_polygon(PackedVector2Array([q + Vector2(-10, r * 0.8), q + Vector2(10, r * 0.8), q + Vector2(0, r + 22 * z)]), INK); draw_circle(q, r + 5, INK); draw_circle(q, r, CR); draw_arc(q, r - 3, -PI / 2, -PI / 2 + TAU * kk, 40, Ui.MINT if kk > 0.5 else Ui.GOLD if kk > 0.25 else Color("ff5a4a"), 6)
 		_order(q, k.want, z); txt(q + Vector2(0, -r - 12), "%s, %s%s" % [D.FLAV[k.want[0]], "Becher" if k.want[1] else "Waffel", ", Streusel" if k.want[2] else ""], int(20 * minf(z, 1.0)), CR, 1)
+		if k.odd != "": var od: Dictionary = D.ODDS.get(k.odd.trim_suffix("2"), {}); txt(q + Vector2(0, -r - 38), od.name, int(24 * minf(z, 1.0)), Ui.GOLD, 1, true)
 func _edge(p: Vector3, W: float, H: float) -> Vector2:
 	var q := scr(p); if not front(p): q = Vector2(W, H) - q; q.y = H if absf(q.x - W / 2) < W * 0.45 else q.y
 	return q.clamp(Vector2(270, 150), Vector2(W - 270, H - 210))
@@ -322,6 +326,6 @@ func _tut(W: float, _H: float) -> void:
 		elif s.owner[d] == T: m = "Fahr mit W A S D zum Marktplatz in der Mitte. Der gehört noch keinem (grau auf der Karte)."
 		elif v.speed() < 1.5: m = "Drück F: Die Musik lockt Kunden an." if s.sell_block(v) == "" else s.sell_block(v)
 		else: m = "Halt irgendwo am Straßenrand an."
-	elif me.seat == 1 and v.sell.is_empty() and s.sell_block(v) != "": m = "Hier seid ihr fertig. Mit Q ans Steuer und ein Stück weiterfahren."
+	elif me.at_window() and v.sell.is_empty() and s.sell_block(v) != "": m = "Hier seid ihr fertig. Mit Q ans Steuer und ein Stück weiterfahren."
 	if m == "": return
 	var w := tw(B, m, 21); rr(Rect2(W / 2 - w / 2 - 18, 104, w + 36, 38), Color(CR, 0.94), 13, 3); txt(Vector2(W / 2, 130), m, 21, INK, 1, false, 0)

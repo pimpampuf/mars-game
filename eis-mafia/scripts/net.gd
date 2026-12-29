@@ -187,7 +187,7 @@ func _gone(id: int) -> void:
 func cst(c: Chr) -> Array: return [c.peer, c.name, c.team, c.slot, ceilf(c.hp), c.alive, c.weapon, c.mag, c.res.duplicate(), c.bombs, c.items.duplicate(), c.carry.duplicate(), {} if c.act.is_empty() else {"k": c.act.k, "a": c.act.a, "d": c.act.d}, c.boost.keys(), c.held_by, c.in_veh, c.veh, c.seat, c.kills, c.deaths, c.revives, c.served, c.hit_t > 8]
 func vst(v: Veh) -> Array: return [v.kind, v.team, v.look, ceilf(v.hp), v.maxhp, v.dead, v.seats.duplicate(), v.parts.map(func(p): return [p.t, p.s]), v.tubs.map(func(t): return [t.f, t.n]), v.sig, v.waffles, v.cups, v.spr, v.arms.duplicate(true), v.corpses.duplicate(), {} if v.sell.is_empty() else {"left": v.sell.left, "stop": v.sell.stop}, v.freeze > 0, v.driver_peer, v.door > s.time]
 func state() -> Dictionary:
-	var o := {"g": s.ground.map(func(g): return [g.id, g.k, g.n, g.pos]), "loot": s.loot.duplicate(), "money": s.money.duplicate(), "owner": s.owner.duplicate(), "pop": s.pop.map(func(p): return p.map(func(x): return roundf(x))), "out": s.out.duplicate(), "dealer": s.dealer.duplicate(true), "safe": s.safe_sig.duplicate(), "wipe": s.wipe.duplicate(), "extra": s.extra.duplicate(), "misc": [s.police, s.winner, s.votes.duplicate()], "stops": s.stops.map(func(q): return q.p), "spot": s.spotted.keys(), "att": s.attack.duplicate(true), "cu": s.cust.map(func(k): return [k.id, k.want, k.look, k.veh])}
+	var o := {"g": s.ground.map(func(g): return [g.id, g.k, g.n, g.pos]), "loot": s.loot.duplicate(), "money": s.money.duplicate(), "owner": s.owner.duplicate(), "pop": s.pop.map(func(p): return p.map(func(x): return roundf(x))), "out": s.out.duplicate(), "dealer": s.dealer.duplicate(true), "safe": s.safe_sig.duplicate(), "wipe": s.wipe.duplicate(), "extra": s.extra.duplicate(), "misc": [s.police, s.winner, s.votes.duplicate()], "stops": s.stops.map(func(q): return q.p), "spot": s.spotted.keys(), "att": s.attack.duplicate(true), "cu": s.cust.map(func(k): return [k.id, k.want, k.look, k.veh, k.odd])}
 	for t in D.N: var L: Dictionary = s.lager[t]; o["l%d" % t] = [L.tubs.duplicate(true), L.open, L.by, L.taken, L.trap, L.cd, L.rest, L.since]
 	for c in s.chrs: o["c%d" % c.id] = cst(c)
 	for v in s.vehs: o["v%d" % v.id] = vst(v)
@@ -215,13 +215,14 @@ func apply(o: Dictionary) -> void:
 			"att": s.attack = a
 			"cu":
 				var old := {}; for q in s.cust: old[q.id] = q
-				s.cust = a.map(func(q): return old[q[0]] if old.has(q[0]) else {"id": q[0], "want": q[1], "look": q[2], "veh": q[3], "p": s.vehs[q[3]].pos + Vector3(14, 0, 0), "st": 0, "t": 0.0, "y": 0.0, "q": -1, "new": true})
+				s.cust = a.map(func(q): return _want(old[q[0]], q) if old.has(q[0]) else {"odd": q[4], "id": q[0], "want": q[1], "look": q[2], "veh": q[3], "p": s.vehs[q[3]].pos + Vector3(14, 0, 0), "st": 0, "t": 0.0, "y": 0.0, "q": -1, "new": true})
 			_:
 				if k[0] == "c": _apc(int(k.substr(1)), a)
 				elif k[0] == "v": _apv(int(k.substr(1)), a)
 				elif k[0] == "l":
 					var L: Dictionary = s.lager[int(k.substr(1))]; if L.open != a[1]: s.city.set_gate(int(k.substr(1)), a[1])
 					L.tubs = a[0]; L.open = a[1]; L.by = a[2]; L.taken = a[3]; L.trap = a[4]; L.cd = a[5]; L.rest = a[6]; L.since = a[7]
+func _want(k: Dictionary, q: Array) -> Dictionary: k.want = q[1]; k.odd = q[4]; return k
 func _apc(i: int, a: Array) -> void:
 	while s.chrs.size() <= i: var n := Chr.new(); n.id = s.chrs.size(); n.team = a[2]; s.chrs.append(n)
 	var c: Chr = s.chrs[i]; c.peer = a[0]; c.name = a[1]; c.team = a[2]; c.slot = a[3]; c.hp = a[4]; c.alive = a[5]; c.weapon = a[6]; c.mag = a[7]; c.res = a[8]; c.bombs = a[9]; c.items = a[10]; c.carry = a[11]

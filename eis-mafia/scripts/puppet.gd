@@ -165,10 +165,12 @@ func update(dt: float) -> void:
 	elif s.sit == "ride": bp.y = 0.42; feet = [Vector3(0.17, 0.12, -0.45), Vector3(-0.17, 0.12, -0.45)]; frot = [0.4, 0.4]
 	elif s.sit == "serve":
 		showgun = false; var w := t * 3; H = [Vector3(0.24, 0.34 + 0.02 * sin(w), -0.45), Vector3(-0.24, 0.34 + 0.02 * cos(w), -0.45)]; hx.x = -0.1
-		if give < 1: var k := e(0, 0.3, give) - e(0.7, 1, give); H[0] = H[0].lerp(Vector3(0.08, 0.5, -0.78), k); brot.x -= 0.25 * k; pr = st_prop; ps = H[0] + Vector3(0, 0.02, -0.02)
+		if give < 1: var k := e(0, 0.3, give) - e(0.7, 1, give); H[0] = H[0].lerp(Vector3(0.08, 0.5, -0.78), k); brot.x -= 0.25 * k; if ice: ice.visible = true; ice.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 1.1), H[0] + Vector3(0, 0.02, -0.02))
+		elif ice: ice.visible = false
 	elif s.sit == "gun": showgun = false; H = [Vector3(0.12, 0.42, -0.5), Vector3(-0.12, 0.42, -0.5)]; brot.x += rec * 1.2; feet = [Vector3(0.28, 0.1, 0.1), Vector3(-0.28, 0.1, -0.1)]
 	if s.climb: H = [Vector3(0.28, 1.05, -0.35), Vector3(-0.28, 0.9 + 0.1 * sin(t * 20), -0.35)]; feet = [Vector3(0.2, 0.35 + 0.15 * sin(t * 18), -0.2), Vector3(-0.2, 0.35 - 0.15 * sin(t * 18), -0.2)]; brot.x -= 0.25
 	if s.scared: H = [Vector3(0.4, 0.98 + 0.12 * sin(t * 19), -0.05), Vector3(-0.4, 0.98 + 0.12 * cos(t * 21), -0.05)]; open = [true, true]; showgun = false
+	if mood != "" and not s.scared and not s.dead: var mo := _mood(H, open, feet, dt); bp.y += mo[0]; brot += mo[1]; hx += mo[2]; showgun = false
 	brot.x += pain * 0.22 * sin(pain * 9); brot.z += pain * 0.1
 	# ---- Rolle, Umfallen, Aufspringen
 	var whole := Transform3D.IDENTITY
@@ -190,10 +192,34 @@ func update(dt: float) -> void:
 		var sx := 1.0 if i == 0 else -1.0; h0[i] = h0[i].lerp(H[i], hk); if gun.get_child_count() and (i == 0 or s.two) and rel >= 1: h0[i] = H[i]
 		var shd := Vector3(sx * 0.27 * fat, 0.55, 0); var hp: Vector3 = h0[i]; var dd := hp - shd
 		if dd.length() > 0.66: hp = shd + dd.normalized() * 0.66
+		if i == 0 and ice and ice.visible and s.sit == "": ice.transform = Transform3D(Basis.from_euler(Vector3(0.15, 0, 0)).scaled(Vector3.ONE * 1.25), hp + Vector3(-0.01, 0.0, -0.05))
 		_limb(ua[i], fa[i], shd, hp, UA, FA, pole[i]); var h: Node3D = op[i] if open[i] else hd[i]; hd[i].visible = far_ < 2 and not open[i]; op[i].visible = far_ < 2 and open[i]
 		var bb: Basis = hrot[i]; h.transform = Transform3D(bb if not open[i] else (fa[i].transform.basis as Basis).orthonormalized(), hp)
 		# Beine hängen an der Hüfte des Körpers
 		var hipp: Vector3 = body.transform * Vector3(sx * 0.16, 0.02, 0); var fp: Vector3 = whole * feet[i]; var fd := fp - hipp
 		if fd.length() > TH + SH: fp = hipp + fd.normalized() * (TH + SH)
 		_limb(th[i], sh[i], hipp, fp, TH, SH, whole.basis * Vector3(sx * 0.25, 0.1, -1)); ft[i].transform = Transform3D(whole.basis * Basis.from_euler(Vector3(frot[i], -sx * 0.18 + (0.0), 0)), fp)
-var st_prop := ""
+var ice: Eis = null; var mood := ""; var moodt := 0.0; var hurryk := 0.0      # Kunden: Eis in der Hand, Laune
+func set_mood(m: String) -> void: if mood != m: mood = m; moodt = 0.0
+# Kunden am Eiswagen: warten, nehmen und schlecken, schimpfen. Gibt [Körper hoch, Körper drehen, Kopf] zurück
+func _mood(H: Array, open: Array, feet: Array, dt: float) -> Array:
+	moodt += dt; var up_ := 0.0; var rot := Vector3.ZERO; var hd_ := Vector3.ZERO; var m := moodt
+	match mood:
+		"warten":
+			var im := clampf((hurryk - 0.45) / 0.4, 0, 1); feet[0].y += maxf(0, sin(t * 13)) * 0.09 * im; hd_ = Vector3(0.12, sin(t * 1.3) * 0.25 + sin(t * 5) * 0.12 * im, 0)
+			if im > 0.3: H[0] = Vector3(0.3, 0.72 + 0.07 * sin(t * 11), -0.36); open[0] = true
+		"eilig": up_ = absf(sin(t * 11)) * 0.07; for i in 2: feet[i].y += maxf(0, sin(t * 11 + i * PI)) * 0.16
+		"nimmt":
+			# erst greifen, dann schlecken und wippen
+			var g := e(0, 0.16, m) * (1 - e(0.34, 0.6, m)); var l := maxf(0, m - 0.5); H[0] = Vector3(0.12, 0.56 + 0.05 * sin(l * 8), -0.42).lerp(Vector3(0.02, 0.8, -0.62), g); hd_ = Vector3(0.12 * g - (0.16 + 0.12 * sin(l * 8)) * (1 - g), 0, 0.08 * sin(l * 4)); up_ = absf(sin(l * 8)) * 0.045
+			if m > 0.5 and m < 1.5: H[1] = Vector3(-0.42, 1.0 + 0.08 * sin(m * 22), -0.1); open[1] = true
+		"schlingt": H[0] = Vector3(0.08, 0.66, -0.42 + 0.04 * sin(m * 30)); hd_ = Vector3(0.1 * sin(m * 30), 0, 0); up_ = 0.03 * absf(sin(m * 30))
+		"sauer": H[0] = Vector3(0.36, 0.95 + 0.12 * sin(m * 20), -0.28); H[1] = Vector3(-0.4, 0.14, 0.06); rot = Vector3(-0.1, 0, 0); hd_ = Vector3(0, 0.4 * sin(m * 11), 0); if m < 0.8: feet[1].y += maxf(0, sin(m * 24)) * 0.14
+		"traurig": rot = Vector3(-0.2, 0, 0); hd_ = Vector3(-0.45, 0.2 * sin(m * 6), 0)
+	return [up_, rot, hd_]
+# Eis zeigen oder wegnehmen (cupp -1)
+func hold_ice(cupp: int, f := "", k := 1.0, spr := false) -> void:
+	if ice == null:
+		if cupp < 0: return
+		ice = Eis.new(); body.add_child(ice)
+	ice.put(cupp, f, k, spr)
