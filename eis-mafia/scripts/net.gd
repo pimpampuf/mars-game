@@ -14,22 +14,46 @@ var target := {}             # Mitspieler: Ziel-Orte
 var vtarget := {}
 var udp: PacketPeerUDP = null; var beacon := 0.0
 var found := {}              # ip -> {name, n, t}
-var code := ""; var code_state := ""
+var code := ""; var code_netz := ""; var code_state := ""   # Code fürs WLAN, Code fürs Internet
+var upnp_t := 0.0; var trying := -1.0; var ask := 0.0; var scan := 0.0; var searching := 0.0
 var upnp_thread: Thread = null; var upnp: UPNP = null
 var evq: Array = []
+const NO_LINK := "Keine Verbindung. Ist das Spiel beim Gastgeber noch offen, und stimmt der Code? Auf beiden Macs muss Eis-Mafia ins lokale Netzwerk dürfen: Systemeinstellungen, Datenschutz & Sicherheit, Lokales Netzwerk."
 func online() -> bool: return multiplayer.multiplayer_peer is ENetMultiplayerPeer
 func _ready() -> void:
-	multiplayer.peer_disconnected.connect(_gone); multiplayer.connected_to_server.connect(func(): _hello.rpc_id(1, main.my_name, main.my_team, VERSION))
-	multiplayer.connection_failed.connect(func(): stop(); main.fail("Keine Verbindung. Stimmt der Code, und ist das Spiel des Gastgebers offen?")); multiplayer.server_disconnected.connect(func(): stop(); main.fail("Der Gastgeber hat das Spiel beendet."))
+	multiplayer.peer_disconnected.connect(_gone); multiplayer.connected_to_server.connect(func(): trying = -1.0; _hello.rpc_id(1, main.my_name, main.my_team, VERSION))
+	multiplayer.connection_failed.connect(func(): stop(); main.fail(NO_LINK)); multiplayer.server_disconnected.connect(func(): stop(); main.fail("Der Gastgeber hat das Spiel beendet."))
 func host() -> bool:
 	var p := ENetMultiplayerPeer.new()
 	if p.create_server(PORT, 11) != OK: return false
 	p.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
-	multiplayer.multiplayer_peer = p; peers = {}; sent = {}; udp = PacketPeerUDP.new(); udp.set_broadcast_enabled(true); udp.set_dest_address("255.255.255.255", FIND); code = encode(local_ip()); code_state = "heim"
-	upnp_thread = Thread.new(); upnp_thread.start(_upnp); return true
+	multiplayer.multiplayer_peer = p; peers = {}; sent = {}; _open_udp(); beacon = 0; code = encode(local_ip()); code_netz = ""; code_state = "heim"; upnp_t = 0.0
+	if upnp_thread == null: upnp_thread = Thread.new(); upnp_thread.start(_upnp)
+	return true
+# Suche im WLAN: Der Gastgeber ruft jede Sekunde, Suchende fragen selbst nach. Manche Router schlucken Rundrufe,
+# deshalb fragt der Suchende zusätzlich jede Adresse im eigenen Netz einzeln
+func _open_udp() -> void:
+	if udp: udp.close()
+	udp = PacketPeerUDP.new(); udp.set_broadcast_enabled(true)
+	if udp.bind(FIND, "0.0.0.0") != OK:
+		udp = PacketPeerUDP.new(); udp.set_broadcast_enabled(true)
+		if udp.bind(0, "0.0.0.0") != OK: udp = null
+static func private_ip(a: String) -> bool: return a.begins_with("192.168.") or a.begins_with("10.") or (a.begins_with("172.") and int(a.split(".")[1]) in range(16, 32))
+# Adressen im Heimnetz, die wahrscheinlichste zuerst (auf dem Mac en0, en1 …), VPN und virtuelle Karten zuletzt
+static func local_ips() -> Array:
+	var l: Array = []
+	for i in IP.get_local_interfaces():
+		var n: String = i.name; var r := 0 if n.begins_with("en") or n.begins_with("eth") or n.begins_with("wl") else 1
+		for k in ["utun", "tun", "tap", "bridge", "vmnet", "docker", "veth", "ppp", "ipsec"]: if n.begins_with(k): r = 2
+		for a in i.addresses: if private_ip(a): l.append([r, 0 if a.begins_with("192.168.") else 1, n, a])
+	l.sort(); return l.map(func(x): return x[3])
 static func local_ip() -> String:
-	for a in IP.get_local_addresses(): if a.begins_with("192.168.") or a.begins_with("10.") or (a.begins_with("172.") and int(a.split(".")[1]) in range(16, 32)): return a
-	return "127.0.0.1"
+	var l := local_ips(); return l[0] if l.size() else "127.0.0.1"
+func _send(ip: String, port: int, t: String) -> void: udp.set_dest_address(ip, port); udp.put_packet(t.to_utf8_buffer())
+func _shout(t: String) -> void:
+	_send("255.255.255.255", FIND, t); _send("127.0.0.1", FIND, t)
+	for a in local_ips(): _send(a.substr(0, a.rfind(".")) + ".255", FIND, t)
+func _here() -> String: return "EISMAFIA|%s|%d" % [main.my_name.replace("|", " "), peers.size() + 1]
 func _upnp() -> void:
 	# fragt nur den eigenen Router, ob er das Spiel nach außen freigibt
 	var u := UPNP.new(); var ok := u.discover(2500, 2, "InternetGatewayDevice") == UPNP.UPNP_RESULT_SUCCESS and u.get_gateway() and u.get_gateway().is_valid_gateway()
@@ -39,7 +63,7 @@ func _upnp() -> void:
 func _upnp_done(u: UPNP, ip: String) -> void:
 	if upnp_thread: upnp_thread.wait_to_finish(); upnp_thread = null
 	if not online(): if ip != "": u.delete_port_mapping(PORT, "UDP")
-	elif ip.is_valid_ip_address() and not ip.begins_with("10.") and not ip.begins_with("192.168.") and not ip.begins_with("100."): upnp = u; code = encode(ip); code_state = "netz"
+	elif ip.is_valid_ip_address() and not ip.begins_with("10.") and not ip.begins_with("192.168.") and not ip.begins_with("100."): upnp = u; code_netz = encode(ip); code_state = "netz"
 	else: code_state = "nurheim"
 const ABC := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 static func encode(ip: String) -> String:
@@ -60,30 +84,43 @@ static func decode(t: String) -> String:
 func join(ip: String) -> bool:
 	var p := ENetMultiplayerPeer.new()
 	if p.create_client(ip, PORT) != OK: return false
-	p.host.compress(ENetConnection.COMPRESS_RANGE_CODER); multiplayer.multiplayer_peer = p; return true
+	p.host.compress(ENetConnection.COMPRESS_RANGE_CODER); multiplayer.multiplayer_peer = p; trying = 10.0; return true
 func stop() -> void:
+	trying = -1.0
 	if upnp: upnp.delete_port_mapping(PORT, "UDP"); upnp = null
 	if online(): multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new(); s = null; peers = {}; target = {}; vtarget = {}; if udp: udp.close(); udp = null
 func listen() -> void:
-	found = {}
-	if udp: udp.close()
-	udp = PacketPeerUDP.new()
-	if udp.bind(FIND) != OK: udp = null
+	found = {}; ask = 0; scan = 0; searching = 0; _open_udp()
 func _process(dt: float) -> void:
+	if trying > 0:
+		trying -= dt
+		if trying <= 0: stop(); main.fail(NO_LINK); return
+	if code_state == "heim":
+		upnp_t += dt
+		if upnp_t > 12: code_state = "nurheim"   # manche Router antworten nie
 	if udp == null: return
 	if online():
 		if multiplayer.is_server():
 			beacon -= dt
-			if beacon <= 0: beacon = 1.0; udp.put_packet(("EISMAFIA|%s|%d" % [main.my_name.replace("|", " "), peers.size() + 1]).to_utf8_buffer())
+			if beacon <= 0: beacon = 1.0; _shout(_here())
+			while udp and udp.get_available_packet_count() > 0:
+				if udp.get_packet().get_string_from_utf8() == "EISMAFIA?": _send(udp.get_packet_ip(), udp.get_packet_port(), _here())
 	else:
+		# nur fragen, solange jemand auf „Beitreten“ steht
+		if main.menu.visible and main.menu.page == "join":
+			ask -= dt; scan -= dt; searching += dt
+			if ask <= 0: ask = 1.5; _shout("EISMAFIA?")
+			if scan <= 0:
+				scan = 6.0
+				for a in local_ips().slice(0, 2): for i in range(1, 255): _send(a.substr(0, a.rfind(".") + 1) + str(i), FIND, "EISMAFIA?")
 		while udp.get_available_packet_count() > 0:
 			var q := udp.get_packet().get_string_from_utf8().split("|")
 			if q.size() == 3 and q[0] == "EISMAFIA": found[udp.get_packet_ip()] = {"name": q[1].left(18), "n": int(q[2]), "t": Time.get_ticks_msec()}
 		for k in found.keys(): if Time.get_ticks_msec() - found[k].t > 4000: found.erase(k)
 func _exit_tree() -> void:
 	if upnp: upnp.delete_port_mapping(PORT, "UDP")
-	if upnp_thread: upnp_thread.wait_to_finish()
+	if upnp_thread and not upnp_thread.is_alive(): upnp_thread.wait_to_finish()
 
 # ---- Anmelden
 @rpc("any_peer", "reliable") func _hello(nm: String, team: int, ver: String) -> void:

@@ -18,7 +18,7 @@ func _ready() -> void:
 	snd = Snd.new(); add_child(snd); apply_cfg(); to_menu()
 	var a := OS.get_cmdline_user_args()
 	for q in a: if q.begins_with("--"): var kv := q.substr(2).split("="); autotest[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "perf": "perftest", "karte": "kartentest"}.get(autotest.test, "playtest")).new())
+	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "find": "findtest", "perf": "perftest", "karte": "kartentest"}.get(autotest.test, "playtest")).new())
 func load_cfg() -> void:
 	var c := ConfigFile.new(); if c.load("user://einstellungen.cfg") != OK: return
 	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); fill = c.get_value("a", "auffuellen", true); sens = c.get_value("a", "sens", 1.0); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "grafik", 1); quality.show_fps = c.get_value("a", "fps", true); quality.r.h = c.get_value("a", "hoehe", 1080.0)
@@ -37,6 +37,11 @@ func play(online := false) -> void:
 	_clear(); var q := Sim.new(); q.my_peer = 1; var pl: Array = [{"peer": 1, "name": my_name, "team": my_team}]; if online: pl.append_array(net.lobby_players())
 	q.start(randi(), pl, skill, fill); _world(q); me = s.chrs.filter(func(c): return c.peer == 1)[0]; _begin(); net.s = null
 	if online: net.begin(s)
+# Aus einer Runde allein ein Spiel machen, dem Freunde beitreten können
+func open_online() -> void:
+	if s == null or not s.host or net.online(): return
+	if net.host(): net.begin(s); paused = false; menu.open("pause")
+	else: hud.toast("Das Spiel konnte nicht geöffnet werden.", Color("ffd23c")); resume()
 func start_client(sk: int, id: int, pos: Vector3, st: Dictionary, tm: float) -> void:
 	_clear(); var q := Sim.new(); q.host = false; q.my_peer = multiplayer.get_unique_id(); q.start(1, [], sk); q.chrs.resize(st.keys().filter(func(k): return k.length() > 1 and k[0] == "c" and k.substr(1).is_valid_int()).size()); q.send_fn = net.cmd; q.time = tm; net.s = q; net.apply(st); _world(q); me = s.chrs[id]; me.pos = pos; _begin()
 func _begin() -> void:

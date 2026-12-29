@@ -1,7 +1,7 @@
 extends Node
 # Zwei Spiele über das Netz: --test=net --role=host | client. Prüft, ob beide dasselbe sehen.
 var m; var role := ""; var err := 0; var t0 := 0
-func _ready() -> void: m = get_parent(); role = m.autotest.role; m.my_name = role; run()
+func _ready() -> void: m = get_parent(); role = m.autotest.role; m.my_name = role; m.my_team = 0; run()
 func w(x: float) -> void: await get_tree().create_timer(x).timeout
 func ok(b: bool, t: String) -> void: print(role, " ", "ok     " if b else "FEHLER ", t); err += 0 if b else 1
 func until(f: Callable, sec: float) -> bool:

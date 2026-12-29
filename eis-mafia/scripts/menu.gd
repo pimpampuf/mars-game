@@ -1,11 +1,11 @@
 class_name Menu
 extends Control
 # Hauptmenü, Beitreten, Pause, Einstellungen, Hilfe.
-var main = null; var box: Control; var lob: VBoxContainer; var gl: VBoxContainer; var page := ""; var gt := 0.0; var codel: Label; var from := "main"
+var main = null; var box: Control; var lob: VBoxContainer; var gl: VBoxContainer; var page := ""; var gt := 0.0; var codel: Label; var codeb: Label; var waitl: Label; var from := "main"
 const HELP := [["Laufen", "W A S D,  Umschalt rennt,  C rollt"], ["Springen, aufs Wagendach", "Leertaste"], ["Schießen / Zielen", "Linke / rechte Maustaste (Alt-Taste zielt auch)"], ["Nachladen, Eislöffel, Brausebombe", "R,  V,  G"], ["Benutzen, was du anschaust", "E,  zweite Möglichkeit F"], ["Sachen benutzen", "1 bis 4"], ["Platz im Wagen wechseln", "Q"], ["Im Eiswagen", "C halten: nach hinten schauen,  V: Sicht von außen,  W A S D geht vom Fenster weg"], ["Driften, Turbo, Hupe", "Leertaste halten und lenken, loslassen gibt Schub,  Umschalt,  H"], ["Eis verkaufen", "Sorte mit 1 bis 6 oder Mausrad,  links Waffel,  rechts Becher,  mit Umschalt Streusel,  B isst selbst"], ["Bots befehlen", "T"], ["Karte", "M oder Tab"], ["Lagerfalle, Ablegen", "J,  X"]]
 func _ready() -> void: set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_STOP
 func open(p: String, msg := "") -> void:
-	visible = true; page = p; lob = null; gl = null; codel = null
+	visible = true; page = p; lob = null; gl = null; codel = null; codeb = null; waitl = null
 	if box: box.queue_free()
 	box = Control.new(); box.set_anchors_and_offsets_preset(PRESET_FULL_RECT); add_child(box)
 	if p in ["pause", "main"]: from = p
@@ -24,16 +24,16 @@ func open(p: String, msg := "") -> void:
 			for i in 3: var b := Ui.button(["Leicht", "Mittel", "Schwer"][i], Ui.GOLD if i == main.skill else Color("e6d6c0"), 18); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): main.skill = i; main.save_cfg(); open("main")); sk.add_child(b)
 			var fi := HBoxContainer.new(); fi.add_theme_constant_override("separation", 8); c.add_child(fi); fi.add_child(Ui.label("Euer Team ", 20))
 			for i in 2: var b := Ui.button(["Mit Bots auffüllen", "Nur wir"][i], Ui.GOLD if (i == 0) == main.fill else Color("e6d6c0"), 18); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): main.fill = i == 0; main.save_cfg(); open("main")); fi.add_child(b)
-			_b(c, "Losspielen", func(): main.play(), Ui.PINK, 34)
+			_b(c, "Allein losspielen", func(): main.play(), Ui.PINK, 34)
 			var fr := HBoxContainer.new(); fr.add_theme_constant_override("separation", 10); c.add_child(fr)
 			for z in [["Mit Freunden: Spiel öffnen", func(): _host()], ["Einem Freund beitreten", func(): open("join")]]: var b := Ui.button(z[0], Ui.MINT, 22); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): main.snd.ui("pick", -6); z[1].call()); fr.add_child(b)
 			var q := HBoxContainer.new(); q.add_theme_constant_override("separation", 8); c.add_child(q)
 			for z in [["Steuerung", "help"], ["Einstellungen", "settings"]]: var b := Ui.button(z[0], Ui.CREAM, 19); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): open(z[1])); q.add_child(b)
 			var e := Ui.button("Beenden", Ui.CREAM, 19); e.pressed.connect(func(): get_tree().quit()); q.add_child(e)
 		"host":
-			c.add_child(Ui.label("Warte auf Freunde", 38, Ui.INK, true)); codel = Ui.label("", 21); codel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; codel.custom_minimum_size.x = 500; c.add_child(codel)
+			c.add_child(Ui.label("Warte auf Freunde", 38, Ui.INK, true)); _code(c)
 			lob = VBoxContainer.new(); c.add_child(lob); _b(c, "Runde starten", func(): main.play(true), Ui.PINK, 32); c.add_child(Ui.label("Freunde können auch später noch dazukommen.", 17, Color("7a5a5a"))); _b(c, "Zurück", func(): main.to_menu())
-		"wait": c.add_child(Ui.label("Du bist dabei", 38, Ui.INK, true)); c.add_child(Ui.label("Der Gastgeber startet gleich die Runde.", 21)); lob = VBoxContainer.new(); c.add_child(lob); _b(c, "Zurück", func(): main.to_menu())
+		"wait": waitl = Ui.label("Verbinde …", 38, Ui.INK, true); c.add_child(waitl); lob = VBoxContainer.new(); c.add_child(lob); _b(c, "Zurück", func(): main.to_menu())
 		"join":
 			c.add_child(Ui.label("Beitreten", 38, Ui.INK, true)); c.add_child(Ui.label("Spiele in deinem WLAN", 21)); gl = VBoxContainer.new(); c.add_child(gl); c.add_child(Ui.label("Oder Code vom Gastgeber eingeben", 21))
 			var n := LineEdit.new(); n.placeholder_text = "ABCD-EFGH"; _edit(n); n.add_theme_font_size_override("font_size", 32); n.alignment = HORIZONTAL_ALIGNMENT_CENTER; c.add_child(n); var err := Ui.label("", 18, Color("c02a3a"))
@@ -41,8 +41,10 @@ func open(p: String, msg := "") -> void:
 			else: _join(ip)
 			n.text_submitted.connect(func(_t): go.call()); _b(c, "Verbinden", go, Ui.PINK); c.add_child(err); _b(c, "Zurück", func(): open("main"))
 		"pause":
-			c.add_child(Ui.label("Pause", 42, Ui.INK, true)); if main.net.online() and main.s and main.s.host: codel = Ui.label("", 20); codel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; codel.custom_minimum_size.x = 500; c.add_child(codel)
-			_b(c, "Weiter", func(): main.resume(), Ui.PINK, 32); _b(c, "Steuerung", func(): open("help")); _b(c, "Einstellungen", func(): open("settings")); _b(c, "Runde verlassen", func(): main.to_menu())
+			c.add_child(Ui.label("Pause", 42, Ui.INK, true)); if main.net.online() and main.s and main.s.host: _code(c)
+			_b(c, "Weiter", func(): main.resume(), Ui.PINK, 32)
+			if not main.net.online(): _b(c, "Freunde dazuholen", func(): main.open_online(), Ui.MINT)
+			_b(c, "Steuerung", func(): open("help")); _b(c, "Einstellungen", func(): open("settings")); _b(c, "Runde verlassen", func(): main.to_menu())
 		"help":
 			c.add_child(Ui.label("Steuerung", 38, Ui.INK, true)); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 26); g.add_theme_constant_override("v_separation", 7); c.add_child(g)
 			for z in HELP: g.add_child(Ui.label(z[0], 19)); var l := Ui.label(z[1], 19, Color("a0305a")); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 450; g.add_child(l)
@@ -66,18 +68,26 @@ func _host() -> void:
 	else: open("main", "Das Spiel konnte nicht geöffnet werden. Läuft Eis-Mafia schon einmal auf diesem Mac?")
 func _join(ip: String) -> void: main.net.stop(); if main.net.join(ip): open("wait")
 func close() -> void: visible = false; if box: box.queue_free(); box = null
+func _code(c: Control) -> void:
+	c.add_child(Ui.label("Dein Code für Freunde im gleichen WLAN", 20)); codeb = Ui.label("", 62, Ui.PINK, true); codeb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; c.add_child(codeb)
+	codel = Ui.label("", 18); codel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; codel.custom_minimum_size.x = 540; c.add_child(codel)
 func lobby(l: Array) -> void:
+	if waitl: waitl.text = "Du bist dabei!"
 	if lob == null: return
 	for q in lob.get_children(): q.queue_free()
 	for q in l: var b := Ui.label("●  %s  (%s)" % [q[0], D.TEAM[q[1]]], 23, D.COLD[q[1]]); lob.add_child(b)
+	if page == "wait": lob.add_child(Ui.label("Der Gastgeber startet gleich die Runde.", 21)); return
 	lob.add_child(Ui.label("Alle freien Plätze spielen Bots." if main.fill else "Euer Team bleibt ohne Bots. Die Gegner sind immer zu dritt.", 17, Color("7a5a5a")))
 func _process(dt: float) -> void:
 	if not visible: return
-	if codel: codel.text = "Im gleichen WLAN: Dein Freund sieht das Spiel von selbst unter „Einem Freund beitreten“.\n\n" + ({"heim": "Ich frage gerade deinen Router, ob es auch übers Internet geht …", "netz": "Übers Internet: Schick deinem Freund diesen Code:  %s" % main.net.code, "nurheim": "Übers Internet geht es mit deinem Router leider nicht direkt. Code für dieses WLAN:  %s" % main.net.code}.get(main.net.code_state, ""))
+	if codeb: codeb.text = main.net.code
+	if codel: codel.text = "Dein Freund klickt auf „Einem Freund beitreten“ und wählt dein Spiel oder tippt den Code ein.\n" + ({"heim": "Übers Internet: Ich frage gerade deinen Router …", "netz": "Nicht im gleichen WLAN? Dann gilt dieser Code:  %s" % main.net.code_netz, "nurheim": "Übers Internet geht es mit deinem Router leider nicht, nur im gleichen WLAN."}.get(main.net.code_state, ""))
 	if gl:
 		gt -= dt
 		if gt <= 0:
 			gt = 1.0; for q in gl.get_children(): q.queue_free()
 			var f: Dictionary = main.net.found
 			for ip in f: var b := Ui.button("Spiel von %s  (%d dabei)" % [f[ip].name, f[ip].n], Ui.MINT, 24); b.pressed.connect(func(): _join(ip)); gl.add_child(b)
-			if f.is_empty(): gl.add_child(Ui.label("Suche …", 19, Color("7a5a5a")))
+			if f.is_empty():
+				gl.add_child(Ui.label("Suche …", 19, Color("7a5a5a")))
+				if main.net.searching > 6: var l := Ui.label("Noch nichts gefunden. Der Gastgeber muss „Mit Freunden: Spiel öffnen“ geklickt haben, und ihr müsst im gleichen WLAN sein. Fragt der Mac nach dem lokalen Netzwerk, klickt beide auf „Erlauben“.", 17, Color("a0305a")); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 500; gl.add_child(l)
