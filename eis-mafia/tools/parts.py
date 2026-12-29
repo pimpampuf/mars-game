@@ -7,7 +7,7 @@ FAM=dict(
  cheese=dict(name='KÄSEBARONE',main='#f2c21a',dark='#8a5c0c',line='#fff0a0',shirt='#fffbe8',tie='#6aa32a',ice='#f7d42c',skin='#f2c39a',hair='#c98a2a'),
  atom=dict(name='DIE STRAHLENDEN',main='#2f9e3f',dark='#123d22',line='#b8ff4a',shirt='#e6ffe0',tie='#b8ff2a',ice='#7dff2a',skin='#d9b592',hair='#e8ffe0'))
 steel=lambda:mat('#aab2bd',.28,.9); dsteel=lambda:mat('#4a505c',.35,.85); brass=lambda:mat('#d9a441',.25,.9); rub=lambda:mat('#23222a',.7); tape=lambda:mat('#c9c4b4',.5)
-rust=lambda:noisy('#8a4a2a','#6d6a6c',14,.6); wood=lambda:noisy('#9a5a2c','#7e4520',6,.55); ice=lambda:mat('#a9e6ff',.08,0,0,.55,.5)
+rust=lambda:noisy('#8a4a2a','#6d6a6c',14,.6); wood=lambda:noisy('#9a5a2c','#8d5127',3,.55); ice=lambda:mat('#a9e6ff',.08,0,0,.55,.5)
 def signature(p,fam,r,loc=(0,0,0)):
     """Kugel der Signature-Sorte, Radius r"""
     f=FAM[fam]; g=grp(p,loc,s=r)
@@ -46,7 +46,7 @@ def pistol(p,**k):
     tp=grp(g,(.26,0,.05)); tapes(tp,0,.037)
     lathe(g,[(.05,0),(.075,.02),(.08,.13),(.055,.16)],mat('#ffffff',.03,0,0,.95),(.06,0,.08)); cyl(g,.06,.035,mat('#e8391c',.4),(.06,0,.25))
     R=random.Random(4)
-    for i in range(110):
+    for i in range(int(110*min(1,kit.Q))):
         a=R.random()*6.28; r=.066*R.random()**.5; sweep(g,[(-.011,0,0),(.011,0,0)],.0052,mat(R.choice(['#ff4f8b','#ffd23b','#38c6ff','#7be04a','#ffffff','#ff7a1c']),.4),(.06+r*cos(a),r*sin(a),.095+R.random()*.1),(R.random()*3,R.random()*3,R.random()*3),seg=6,n=1)
     return g
 def shotgun(p,**k):
@@ -170,11 +170,11 @@ def bowler(h,f):
     g=grp(h,(0,.02,.24),(-.08,.08,0)); lathe(g,[(.2,.02),(.32,0),(.38,.05),(.36,.065),(.2,.04)],mat(f['main'],.6),sm=2); lathe(g,[(.27,.02),(.28,.12),(.22,.24),(.1,.29),(0,.3)],mat(f['main'],.6),sm=4); cyl(g,.283,.06,mat('#8dff2a',.3,0,1.6),(0,0,.06))
 # ---------- Eiswagen, fährt nach +x, Verkaufsluke auf -y
 def wheel(p,loc,r=.42,spin=0):
-    g=grp(p,loc,(pi/2,0,0)); lathe(g,[(r*.5,-.14),(r*.9,-.15),(r,-.1),(r,.1),(r*.9,.15),(r*.5,.14)],rub()); 
+    g=grp(p,loc,(pi/2,0,0)); lathe(g,[(r*.5,-.14),(r*.9,-.15),(r,-.1),(r,.1),(r*.9,.15),(r*.5,.14)],rub(),seg=30); 
     for s in(-1,1):
-        cyl(g,r*.62,.04,mat('#fffaf0',.4),(0,0,s*.135)); cyl(g,r*.5,.05,steel(),(0,0,s*.14),bev=.02); ball(g,r*.2,brass(),(0,0,s*.16),(1,1,.5))
+        cyl(g,r*.62,.04,mat('#fffaf0',.4),(0,0,s*.135),seg=24); cyl(g,r*.5,.05,steel(),(0,0,s*.14),bev=.02,seg=20); ball(g,r*.2,brass(),(0,0,s*.16),(1,1,.5))
         for i in range(5): a=i*1.257; ball(g,.03,dsteel(),(cos(a)*r*.35,sin(a)*r*.35,s*.165))
-    for i in range(20): a=i*pi/10; box(g,(.05,.09,.27),rub(),(cos(a)*r,sin(a)*r,0),(0,0,a),bev=.012,seg=1)
+    for i in range(20): a=i*pi/10; box(g,(.05,.09,.27),rub(),(cos(a)*r,sin(a)*r,0),(0,0,a),bev=0)
 def truck(p,fam,yaw=0,pitch=.05,roll=0,steer=0,gun=True,armor=True,plate='EIS-1',**k):
     f=FAM[fam]; r0=grp(p,**k); g=grp(r0,rot=(roll,0,0)); main=mat(f['main'],.22,0,0,0,1); dk=mat(f['dark'],.35,0,0,0,.6); cr=mat(CREAM,.28,0,0,0,.8); W=2.1
     prof=[(-2.35,.5),(-2.35,2.5),(1.25,2.5),(1.75,1.62),(2.4,1.42),(2.5,1.1),(2.5,.5)]
@@ -238,9 +238,9 @@ def truck(p,fam,yaw=0,pitch=.05,roll=0,steer=0,gun=True,armor=True,plate='EIS-1'
     return r0
 # ---------- Stadt
 def win(p,loc,rz,w=.9,h=1.3,sh=None,lit=False):
-    g=grp(p,loc,(0,0,rz)); box(g,(w+.2,.12,h+.2),mat('#fffaf0',.6),bev=.03,seg=1); box(g,(w,.14,h),mat('#ffd98a',.3,0,1) if lit else mat('#3b7f9f',.06,0,0,0,1),bev=.01,seg=1); box(g,(.05,.17,h),mat('#fffaf0',.6),bev=0); box(g,(w,.17,.05),mat('#fffaf0',.6),bev=0); box(g,(w+.35,.3,.1),mat('#fffaf0',.6),(0,-.08,-h/2-.1),bev=.02,seg=1)
+    g=grp(p,loc,(0,0,rz)); box(g,(w+.2,.12,h+.2),mat('#fffaf0',.6),bev=0); box(g,(w,.14,h),mat('#ffd98a',.3,0,1) if lit else mat('#3b7f9f',.06,0,0,0,1),bev=0); box(g,(.05,.17,h),mat('#fffaf0',.6),bev=0); box(g,(w,.17,.05),mat('#fffaf0',.6),bev=0); box(g,(w+.35,.3,.1),mat('#fffaf0',.6),(0,-.08,-h/2-.1),bev=0)
     if sh:
-        for s in(-1,1): box(g,(w*.45,.08,h+.1),mat(sh,.6),(s*(w*.73+.08),-.05,0),bev=.02,seg=1)
+        for s in(-1,1): box(g,(w*.45,.08,h+.1),mat(sh,.6),(s*(w*.73+.08),-.05,0),bev=0)
 def house(p,loc,rz,w,d,fl,col,roof='#d8553a',kind='gable',sh='#3f7f8f',shop=None,seed=0,back=True):
     g=grp(p,loc,(0,0,rz)); R=random.Random(seed); H=fl*2.9+.4; m=mat(col,.8); box(g,(w,d,H),m,(0,0,H/2),bev=.08,seg=2); box(g,(w+.12,d+.12,.5),mat('#cdbfae',.8),(0,0,.25),bev=.05,seg=1)
     rm=stripes(roof,'#%02x%02x%02x'%tuple(int(int(roof[i:i+2],16)*.72) for i in(1,3,5)),1.6,.25,1,'Object',.7)
@@ -276,7 +276,7 @@ def palm(p,loc,s=1,rz=0):
     for i in range(8): a=i*pi/4; c,q=cos(a),sin(a); sweep(g,[(1.1,0,4.4),(1.1+c*.8,q*.8,4.85),(1.1+c*1.7,q*1.7,4.55),(1.1+c*2.2,q*2.2,3.8)],[.1,.32,.26,.02],mat('#3f9e3c',.7),flat=1,seg=6,n=3).scale=(1,1,1)
     for a in(0,2,4): ball(g,.17,mat('#7a4a24',.6),(1.1+cos(a)*.22,sin(a)*.22,4.25))
 def lamp(p,loc,rz=0):
-    g=grp(p,loc,(0,0,rz)); cyl(g,.16,.4,INKM(),(0,0,.2)); sweep(g,[(0,0,0),(0,0,3.6),(0,-.35,4.1),(0,-.8,4.1)],.06,INKM()); ball(g,.22,mat('#fff0c0',.2,0,1.5),(0,-.85,3.95)); lathe(g,[(.32,0),(.1,.25),(0,.27)],INKM(),(0,-.85,3.98))
+    g=grp(p,loc,(0,0,rz)); cyl(g,.16,.4,INKM(),(0,0,.2),seg=14); sweep(g,[(0,0,0),(0,0,3.6),(0,-.35,4.1),(0,-.8,4.1)],.06,INKM(),seg=10,n=3); ball(g,.22,mat('#fff0c0',.2,0,1.5),(0,-.85,3.95),u=16,v=10); lathe(g,[(.32,0),(.1,.25),(0,.27)],INKM(),(0,-.85,3.98),seg=18)
 def car(p,loc,rz,c):
     g=grp(p,loc,(0,0,rz)); prism(g,[(-1.7,.35),(-1.75,.95),(-1.3,1.05),(1.0,1.05),(1.7,.92),(1.75,.35)],1.6,mat(c,.25,0,0,0,1),bev=.12); prism(g,[(-1.25,1),(-1.0,1.6),(.35,1.6),(.85,1)],1.4,mat('#16323f',.05,0,0,0,1),bev=.08); box(g,(1.35,1.42,.12),mat(c,.25,0,0,0,1),(-.33,0,1.62),bev=.05)
     for x in(-1.1,1.1):

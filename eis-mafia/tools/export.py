@@ -134,43 +134,9 @@ def civ_head(kind):
     return b
 # ------------------------------------------------------------------ Wagen
 TM=lambda:kit.tint(0,.25); TD=lambda:kit.tint(1,.35)
-def truck_body(r):
-    g=grp(r); main=TM(); dk=TD(); cr=mat(CREAM,.28,0,0,0,.8); W=2.1
-    prof=[(-2.35,.5),(-2.35,2.5),(1.25,2.5),(1.75,1.62),(2.4,1.42),(2.5,1.1),(2.5,.5)]
-    b=prism(g,prof,W,cr,bev=.14,seg=4)
-    cut(b,prism(g,[(-2.22,.62),(-2.22,2.38),(1.2,2.38),(1.62,1.62),(1.62,.62)],W-.2,cr,bev=0))
-    cut(b,box(g,(1.75,.6,.92),cr,(-.75,-1.05,1.78),bev=0)); 
-    for y in(-1,1): cut(b,box(g,(.6,.5,.6),cr,(.75,y*1.05,1.86),bev=0))
-    cut(b,box(g,(.9,1.6,.66),cr,(1.5,0,2.02),bev=0))
-    for sx in(1.5,-1.45):
-        for sy in(-1,1): cut(b,cyl(g,.52,.6,dk,(sx,sy*1.0,.5),(pi/2,0,0),bev=0)); torus(g,.53,.06,main,(sx,sy*1.05,.5),(pi/2,0,0),a0=-.05,a1=pi+.05)
-    box(g,(4.3,1.35,.25),INKM(),(0,0,.5)); box(g,(3.8,1.9,.03),mat('#8a93a0',.5),(-.3,0,.64),bev=0); box(g,(.86,W+.03,.32),main,(.02,0,.72),bev=.05)
-    for y in(-1,1): sweep(g,[(-2.2,y*1.055,1.12),(2.35,y*1.055,1.12)],.03,brass(),n=1)
-    prism(g,[(-2.42,2.42),(-2.42,2.6),(1.22,2.6),(1.36,2.42)],W+.14,main,bev=.075,seg=4); R=random.Random(3); x=-2.25
-    while x<1.15:
-        w=R.uniform(.09,.15); l=R.uniform(.08,.42)
-        for y in(-1,1): L=l if(y>0 or x<-1.8 or x>.3) else min(l,.14); sweep(g,[(x,y*1.075,2.5),(x,y*1.085,2.42-L*.6),(x,y*1.085,2.4-L)],[w,w*.62,w*.72],main,seg=12,n=4)
-        x+=w*1.75
-    for i in range(8): l=R.uniform(.05,.3); y=-.9+i*.257; sweep(g,[(-2.385,y,2.5),(-2.39,y,2.42-l*.6),(-2.39,y,2.4-l)],[.13,.08,.09],main,seg=12)
-    a=math.atan2(.88,.5); gl=mat('#9fd8f0',.05,0,0,.95); fr=grp(g,(1.52,0,2.08),(0,a-pi/2,0))
-    for z in(-.36,.32): box(fr,(.06,1.76,.07),INKM(),(0,0,z))
-    for y in(-.86,.86): box(fr,(.06,.07,.72),INKM(),(0,y,-.02))
-    box(fr,(.02,1.66,.62),gl,(0,0,-.02),bev=0)
-    for y in(-1,1): box(g,(.6,.02,.6),gl,(.75,y*1.0,1.86),bev=0); sweep(g,[(1.35,y*1.05,1.75),(1.45,y*1.3,1.8)],.02,steel(),n=1); box(g,(.06,.2,.3),main,(1.45,y*1.36,1.86),bev=.025); box(g,(.13,.03,.035),steel(),(.52,y*1.07,1.38),bev=.01); sweep(g,[(.38,y*1.052,2.2),(.38,y*1.052,.7),(1.1,y*1.052,.7),(1.1,y*1.052,2.2)],.01,INKM(),n=1)
-    for y in(-1,1): cyl(g,.22,.12,steel(),(2.5,y*.72,1.12),(0,pi/2,0),bev=.03); ball(g,.18,mat('#fff3b0',.1,0,2.5),(2.54,y*.72,1.12),(.45,1,1)); prism(g,[(-.27,0),(.27,0),(.27,.17),(-.27,.17)],.16,main,(2.56,y*.72,1.2),(y*-.38,0,pi/2),bev=.03); ball(g,.07,mat('#ff8a1c',.2,0,1),(2.5,y*.95,.85),(.5,1,1)); box(g,(.05,.2,.12),mat('#ff2a1c',.3,0,1.2),(-2.37,y*.85,.95))
-    box(g,(.08,1.0,.42),INKM(),(2.5,0,1.0),bev=.03)
-    for i in range(6): y=-.4+i*.16; lathe(g,[(.075,0),(.05,.12),(0,.2)],waffle(6,3),(2.54,y,1.19),(pi,0,0),seg=12); lathe(g,[(.075,0),(.05,.1),(0,.16)],waffle(6,3),(2.54,y+.08 if i<5 else 0,.8),(0,0,0),seg=12)
-    box(g,(.2,2.2,.2),steel(),(2.6,0,.55),bev=.07); box(g,(.2,2.1,.18),steel(),(-2.45,0,.55),bev=.06)
-    box(g,(1.95,.4,.07),wood(),(-.75,-1.2,1.31),bev=.025); aw=grp(g,(-.75,-1.05,2.3),(.42,0,0)); n=9
-    for i in range(n): x=-.95+(i+.5)*1.9/n; m=main if i%2==0 else mat('#fffaf0',.5); box(aw,(1.9/n+.002,.75,.035),m,(x,-.36,0),bev=.01); cyl(aw,.95/n,.036,m,(x,-.74,0),bev=.008,seg=16)
-    box(g,(1.7,.35,.1),steel(),(-.75,-.78,1.28),bev=.02); box(g,(1.7,.33,.6),mat('#e8eef2',.4),(-.75,-.78,.95),bev=.02)
-    box(g,(.5,.5,.12),mat('#7a2f2a',.6),(.75,.45,1.0)); box(g,(.12,.5,.6),mat('#7a2f2a',.6),(.5,.45,1.3)); torus(g,.17,.022,INKM(),(1.28,.45,1.42),(0,-1.1,0)); sweep(g,[(1.3,.45,1.4),(1.55,.45,1.25)],.025,INKM(),n=1)
-    box(g,(.8,.03,.34),wood(),(-.75,-1.07,.95),bev=.01); box(g,(1.4,.03,.34),wood(),(-.75,-1.075,.95),bev=.01); text(g,'EIS-MAFIA',mat('#fffaf0',.4,0,.3),.24,(-.75,-1.1,.95),ext=.01); text(g,'EIS-MAFIA',mat('#fffaf0',.4,0,.3),.42,(-.6,1.07,1.6),(pi/2,0,pi),ext=.012); box(g,(2.7,.03,.6),TM(),(-.6,1.055,1.6),bev=.012)
-    # Hecktür mit Leiter
-    sweep(g,[(-2.38,0,2.3),(-2.38,0,.7)],.012,INKM(),n=1)
-    for y in(.45,.85): sweep(g,[(-2.46,y,2.62),(-2.46,y,.75)],.025,steel(),n=1)
-    for i in range(6): sweep(g,[(-2.46,.45,.9+i*.32),(-2.46,.85,.9+i*.32)],.02,steel(),n=1)
+from innen import *
 def horns(r):
+    r=grp(r,(.25,0,0))
     for y in(-.62,.62): lathe(r,[(.03,0),(.06,.12),(.2,.35),(.21,.35),(.08,.12)],brass(),(1.0,y,2.78),(0,pi/2,0)); box(r,(.08,.08,.2),dsteel(),(1.02,y,2.67))
 def plate(r):
     box(r,(1.1,.06,.62),dsteel(),bev=.015); box(r,(.6,.05,.4),rust(),(.15,-.03,.02),(0,.12,0),bev=.012)
@@ -263,15 +229,6 @@ def hydrant(r): cyl(r,.16,.6,mat('#e8391c',.35),(0,0,.3)); ball(r,.17,mat('#e839
 def container(c): return lambda r:(box(r,(6,2.4,2.5),mat(c,.5),(0,0,1.25),bev=.05),[box(r,(.12,2.46,2.3),mat(c,.6),(-2.7+i*.45,0,1.25),bev=.02) for i in range(13)])
 def garageb(r):
     box(r,(4.4,5,2.9),kit.tint(0),(0,0,1.45),bev=.06); box(r,(4.8,5.4,.3),mat('#8a4a3a',.7),(0,0,3.0),bev=.06); box(r,(3.4,.12,2.3),mat('#e6ebef',.5),(0,-2.5,1.15)); [box(r,(3.3,.15,.05),mat('#b8c0c8',.5),(0,-2.52,.3+i*.42),bev=0) for i in range(5)]
-def lagerb(r):
-    c=kit.tint(0); W,D,H=14,12,5.5
-    box(r,(W,.4,H),c,(0,D/2-.2,H/2)); [box(r,(.4,D,H),c,(s*(W/2-.2),0,H/2)) for s in(-1,1)]; [box(r,((W-5)/2,.4,H),c,(s*(5/2+(W-5)/4),-D/2+.2,H/2)) for s in(-1,1)]; box(r,(5,.4,H-3.8),c,(0,-D/2+.2,H-(H-3.8)/2))
-    box(r,(W+.6,D+.6,.35),mat('#5a5560',.7),(0,0,H+.1),bev=.08); box(r,(W-.4,D-.4,.06),mat('#b8b2a8',.8),(0,0,.03),bev=0)
-    box(r,(8.6,.3,1.1),TD(),(0,-D/2-.1,4.7),bev=.06); text(r,'LAGER',mat('#fffaf0',.4,0,1),.8,(0,-D/2-.27,4.7),ext=.04)
-    f=grp(r,(-4.6,D/2-1.0,0)); box(f,(3.6,1.1,2.3),mat('#dff3ff',.25),(0,0,1.15),bev=.08); [box(f,(1.0,.1,1.9),mat('#9fd8f0',.08,0,.4),(-1.15+i*1.15,-.55,1.15),bev=.04) for i in range(3)]
-    s=grp(r,(4.9,D/2-1.0,0)); box(s,(1.4,1.2,1.6),mat('#3f4654',.35,.8),(0,0,.8),bev=.08); cyl(s,.28,.12,brass(),(0,-.62,.9),(pi/2,0,0)); [sweep(s,[(0,-.7,.9),(cos(a)*.35,-.7,.9+sin(a)*.35)],.03,brass(),n=1) for a in(0,2.1,4.2)]
-    w=grp(r,(1.0,D/2-.6,0)); box(w,(2.6,.3,1.9),wood(),(0,0,1.2)); [box(w,(.1,.3,.1),dsteel(),(x,-.2,z)) for x in(-.8,.8) for z in(.8,1.5)]
-    [crate(grp(r,(x,y,z),(0,0,a))) for x,y,z,a in((-5.6,0,0,.2),(-5.7,.1,.5,.5),(-5.5,-1.6,0,0),(5.7,.5,0,1.3))]
 def gate(r): [box(r,(5,.12,.36),mat('#c9ced6',.4,.7),(0,0,.2+i*.38),bev=.03) for i in range(10)]; box(r,(1.6,.14,.5),mat('#ffd21a',.4),(0,-.02,1.5))
 def werkstatt(r):
     W,D,H=14,10,6; c=mat('#ffb04a',.7); box(r,(W,D*.45,H),c,(0,D*.275,H/2),bev=.08); [box(r,(.6,D*.55,H),c,(x,-D*.225,H/2),bev=.05) for x in(-6.7,6.7)]; box(r,(W+.5,D+.5,.4),mat('#4a4654',.7),(0,0,H+.1),bev=.08); box(r,(W,.3,1.6),mat('#1b1420',.5),(0,-D/2,H-.9),bev=.05); text(r,'WERKSTATT',mat('#ffb01f',.4,0,2),1.15,(0,-D/2-.2,H-.92),ext=.06)
@@ -331,7 +288,7 @@ if __name__=='__main__':
     for k in 'mfk': bake('p_civ%s_torso'%k,civ_torso(k)); bake('p_civ%s_head'%k,civ_head(k))
     for w,fn in WEAP.items(): bake('w_'+w,lambda r,fn=fn:fn(r),rz=-pi/2 if w!='bomb' else 0,scale=1.35,q=.6)
     H=-pi/2; T=1.2
-    bake('t_body',truck_body,H,T); bake('t_horns',horns,H,T); bake('t_wheel',wheel_b(.42),H,T)
+    bake('t_body',truck_body,H,T,q=.62); bake('t_inside',truck_inside,H,T,q=.6); bake('t_door_l',truck_door(1),H,T,q=.6); bake('t_door_r',truck_door(-1),H,T,q=.6); bake('t_steer',steer,H,T,q=1.4); bake('t_horns',horns,H,T); bake('t_wheel',wheel_b(.42),H,T)
     for k in FAM: bake('t_cone_'+k,lambda r,k=k:cone(r,k,.95),H,T)
     for n,b in(('plate',plate),('ram',ram),('motor',motor),('turbo',turbo),('waffle',bigwaffle),('freezer',freezer),('cannon_base',cannon_base),('cannon_gun',cannon_gun)): bake('u_'+n,b,H,T)
     bake('v_car',tintcar(None),H); bake('v_police',tintcar('#f4f6fa'),H); bake('v_moped',moped,H); bake('v_cool',cooltruck,H,1.1); bake('v_wheel',wheel_b(.36),H)
@@ -340,7 +297,7 @@ if __name__=='__main__':
     for i,(w,d,fl,kd) in enumerate([(8,8,2,'gable'),(8.6,8,3,'gable'),(9,8.5,2,'flat'),(8.6,8,4,'flat'),(8,8,3,'flat')]): bake('h_%d'%i,tint_house(w,d,fl,kd,None,i),q=.5)
     for i,(t,c) in enumerate([('BÄCKEREI','#d8553a'),('CAFÉ MARE','#2f8f7a'),('FISCH','#3a6fb0'),('BLUMEN','#c04d90'),('BARBIER','#3a3a6a')]): bake('h_s%d'%i,tint_house(8.6,8,2+i%3,'gable' if i%2 else 'flat',(t,c),20+i),q=.5)
     bake('h_villa',tint_house(12,10,2,'gable',None,77),q=.5)
-    for n,b in dict(garage=garageb,lager=lagerb,gate=gate,werkstatt=werkstatt,supermarkt=supermarkt,stand=stand,rad=riesenrad,rad_rad=riesenrad_rad,zelt=zelt,fabrik=fabrik,halle=halle,kran=kran,turm=turm,bahnhof=bahnhof,huette=huette,boot=boot,brunnen=brunnen,silo=silo).items(): bake('b_'+n,b,q=.5)
+    for n,b in dict(garage=garageb,lager=lagerb,lager_in=lager_in,gate=gate,werkstatt=werkstatt,supermarkt=supermarkt,stand=stand,rad=riesenrad,rad_rad=riesenrad_rad,zelt=zelt,fabrik=fabrik,halle=halle,kran=kran,turm=turm,bahnhof=bahnhof,huette=huette,boot=boot,brunnen=brunnen,silo=silo).items(): bake('b_'+n,b,q=.5)
     for i,c in enumerate(['#ff5a8a','#ffd23b','#38c6ff']): bake('b_gondel%d'%i,gondel(c),q=.5)
     for i,c in enumerate(['#d8553a','#38a6d8','#4fae5a']): bake('d_container%d'%i,container(c),q=.5)
     for n,b in dict(tree=tree_b('#4fa83a'),tree2=tree_b('#7ab83a'),palm=lambda r:palm(r,(0,0,0)),lamp=lambda r:lamp(r,(0,0,0)),umbrella=umbrella,bench=bench,hedge=hedge,fence=fence,trash=trash,hydrant=hydrant).items(): bake('d_'+n,b,q=.5)

@@ -156,7 +156,7 @@ def prism(p,poly,d,m,loc=(0,0,0),rot=(0,0,0),bev=.02,seg=3,s=1,ang=40):
     return add(fin(bm),m,p,loc,rot,s,ang)
 _f={}
 def text(p,t,m,size=.3,loc=(0,0,0),rot=(pi/2,0,0),ext=.012,font='/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf',s=1):
-    c=bpy.data.curves.new('t','FONT'); c.body=t; c.size=size; c.extrude=ext; c.bevel_depth=ext*.3; c.align_x='CENTER'; c.align_y='CENTER'
+    c=bpy.data.curves.new('t','FONT'); c.body=t; c.size=size; c.extrude=ext; c.bevel_depth=ext*.3 if Q>=1 else 0; c.resolution_u=12 if Q>=1 else (4 if Q>.55 else 1 if size<.2 else 2); c.align_x='CENTER'; c.align_y='CENTER'
     if font not in _f or _f[font] not in list(bpy.data.fonts): _f[font]=bpy.data.fonts.load(font)
     c.font=_f[font]; c.materials.append(m); o=bpy.data.objects.new('t',c); C.objects.link(o); o.parent=p; o.location=loc; o.rotation_euler=rot
     o.scale=(s,s,s) if isinstance(s,(int,float)) else s; return o
