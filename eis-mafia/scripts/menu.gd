@@ -66,7 +66,7 @@ func _sl(c: Control, t: String, a: float, b: float, v: float, f: Callable) -> vo
 func _host() -> void:
 	main.net.stop(); if main.net.host(): open("host"); main.net.lobby()
 	else: open("main", "Das Spiel konnte nicht geöffnet werden. Läuft Eis-Mafia schon einmal auf diesem Mac?")
-func _join(ip: String) -> void: main.net.stop(); if main.net.join(ip): open("wait")
+func _join(ip: String) -> void: main.net.stop(true); if main.net.join(ip): open("wait")
 func close() -> void: visible = false; if box: box.queue_free(); box = null
 func _code(c: Control) -> void:
 	c.add_child(Ui.label("Dein Code für Freunde im gleichen WLAN", 20)); codeb = Ui.label("", 62, Ui.PINK, true); codeb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; c.add_child(codeb)
