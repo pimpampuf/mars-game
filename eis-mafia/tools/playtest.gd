@@ -7,7 +7,7 @@ func shot(nm: String) -> void:
 	get_viewport().disable_3d = false; for i in 2: await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	_save(nm); get_viewport().disable_3d = true
-func _save(nm: String) -> void: print(nm, " ", Time.get_ticks_msec()); get_viewport().get_texture().get_image().save_jpg("%s/%02d_%s.jpg" % [out, n, nm], 0.88); n += 1
+func _save(nm: String) -> void: print(nm, " ", Time.get_ticks_msec(), "  Aufrufe ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " Dreiecke ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)); get_viewport().get_texture().get_image().save_jpg("%s/%02d_%s.jpg" % [out, n, nm], 0.88); n += 1
 func w(x: float) -> void: await get_tree().create_timer(x).timeout
 func inp(d: Dictionary) -> void: m.set_meta("bot_in", d)
 func skip(sec: float) -> void:   # Zeit vorspulen

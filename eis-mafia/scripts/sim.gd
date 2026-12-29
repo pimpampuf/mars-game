@@ -109,7 +109,7 @@ func tick(dt: float) -> void:
 			if loot[k] == "": loot[k] = _roll_loot(city.loot[k].rich)
 	if t300 >= 300.0: t300 = 0; _restock()
 func seat_pos(v: Veh, i: int) -> Vector3:
-	if v.kind == "truck": return [Vector3(-0.54, 0.62, -1.15), Vector3(0.28, 0.78, 0.6), Vector3(0, 3.12, 0.25)][i]
+	if v.kind == "truck": return [Vector3(-0.54, 0.62, -1.15), Vector3(0.44, 0.78, 0.6), Vector3(0, 3.12, 0.25)][i]
 	if v.kind == "moped": return [Vector3(0, 0.42, 0.3), Vector3(0, 0.45, 0.75)][i]
 	if v.kind == "cool": return Vector3(-0.5, 0.5, -1.6)
 	return [Vector3(-0.42, 0.1, 0.1), Vector3(0.42, 0.1, 0.1), Vector3(0, 0.1, 0.8)][i]
@@ -687,7 +687,8 @@ func options(c: Chr) -> Array:
 	if c.inside(): _inside_opts(c, vehs[c.roof], o, held); return o
 	if held == "corpse" and chrs[c.carry.a].team == c.team: o.append({"k": "revive", "a": c.carry.a, "label": "%s wiederbeleben" % chrs[c.carry.a].name, "d": D.REVIVE_DEFI if c.items.has("defi") else D.REVIVE})
 	if held == "":
-		for q in chrs:
+		# eigene Leute zuerst
+		for q in chrs.filter(func(x): return x.team == c.team) + chrs.filter(func(x): return x.team != c.team):
 			if q.alive or q.held_by >= 0 or q.team == 4: continue
 			var near: bool = q.pos.distance_to(c.pos) < 2.4 or (q.in_veh >= 0 and near_veh(c) == vehs[q.in_veh])
 			if not near: continue

@@ -75,7 +75,12 @@ func step(dt: float, s) -> void:
 		var v = s.vehs[roof]
 		if v.dead: roof = -1; grounded = false; return
 		if inside():
-			lp = Veh.room(lp + want.limit_length(3.6).rotated(Vector3.UP, -v.yaw) * dt); pos = v.to_world(lp); vel = v.vel3() + want.limit_length(3.6); grounded = true; jump = false; roll = 0.0
+			lp = Veh.room(lp + want.limit_length(3.6).rotated(Vector3.UP, -v.yaw) * dt)
+			for o in s.chrs:
+				# an anderen im Gang vorbeischieben
+				if o == self or not o.alive or s.box_of(o) != v.id or o.seat == 0: continue
+				var ol: Vector3 = v.to_local(o.pos); var dx := lp.x - ol.x; if absf(lp.z - ol.z) < 0.6 and absf(dx) < 0.75: lp = Veh.room(lp + Vector3((1.0 if dx > 0.05 or ol.x < -0.2 else -1.0) * 2.5 * dt, 0, 0))
+			pos = v.to_world(lp); vel = v.vel3() + want.limit_length(3.6); grounded = true; jump = false; roll = 0.0
 			return
 		var l: Vector3 = lp + want.rotated(Vector3.UP, -v.yaw) * dt
 		var h: float = v.top_at(l)

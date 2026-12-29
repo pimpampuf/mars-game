@@ -328,6 +328,9 @@ func _decide(c: Chr, b: B) -> void:
 	if c.veh >= 0:
 		var cv: Veh = s.vehs[c.veh]
 		if cv.kind != "truck": s.leave(c); return
+		if cv.team != t and c.seat >= 0:
+			# Wagen gehört uns nicht mehr (Mitspieler haben einen anderen genommen)
+			s.leave(c); return
 		if _intruder(cv) and (c.seat > 0 or cv.speed() < 6):
 			if b.skip.get("wehr", 0.0) == 0.0: b.skip["wehr"] = s.time + REACT[s.skill] + 0.3
 			elif s.time > b.skip["wehr"]: b.skip.erase("wehr"); s.go_in(c, cv, Vector3(0.0, 0, -0.4 if c.seat == 0 else 0.3)); b.think = 0
@@ -378,9 +381,9 @@ func _decide(c: Chr, b: B) -> void:
 	if q.goal == "hunt" and s.vehs[q.tgt].pos.distance_to(c.pos) < 32 and not s.vehs[q.tgt].dead and s.vehs[q.tgt].speed() < 5 and s.vehs[q.tgt].team != t and s.vehs[q.tgt].team >= 0:
 		var e: Veh = s.vehs[q.tgt]; var hinten := e.to_world(Vector3(0.12, 0, e.hl + 0.75))
 		if s.city.clear(hinten, 0.35) and c.slot != 0: _go(b, "raid", hinten, 0.7, ["board", e.id])
-		else: _go(b, "raid", _side(e, c.pos, -1.4), 1.1, ["steal" if e.seats[0] < 0 else "kick", e.id])
+		else: _go(b, "raid", _side(e, c.pos, -1.4), 1.1, ["steal" if e.seats[0] < 0 and _want_truck(t) else "kick", e.id])
 		return
-	if q.goal == "heist" and s.time < q.until:
+	if q.goal == "heist" and s.time < q.until and s.city.lager[q.tgt].pos.distance_to(c.pos) < 40:
 		var L: Dictionary = s.lager[q.tgt]; var P: Dictionary = s.city.lager[q.tgt]
 		if L.open and L.taken < 2 and L.tubs.size() and s.time - L.since < 20: _go(b, "heist", P.fridge, 1.4, ["raid", q.tgt]); return
 		if not L.open and s.time > L.rest and L.trap <= 0: _go(b, "heist", P.door, 1.6, ["break", q.tgt]); return
@@ -390,7 +393,10 @@ func _decide(c: Chr, b: B) -> void:
 	if v.speed() < 4 or v.pos.distance_to(c.pos) > 20: _go(b, "ride", _side(v, c.pos), 1.1, ["enter", v.id])
 func _raid_ok(t: int, q: T) -> bool:
 	if q.goal != "hunt" or q.tgt < 0: return false
-	var e: Veh = s.vehs[q.tgt]; return not e.dead and e.team >= 0 and e.team != t and e.speed() < 4 and s.time > D.SAFE
+	var e: Veh = s.vehs[q.tgt]; return not e.dead and e.team >= 0 and e.team != t and e.speed() < 4 and s.time > D.SAFE and (e.sig != "" or e.tubs.size() > 0 or e.seats[0] >= 0)
+# Einen ganzen Wagen klauen Bots nur, wenn der eigene weg ist oder leer herumsteht
+func _want_truck(t: int) -> bool:
+	var o := s.truck_of(t); return o == null or (o.seats.all(func(x): return x < 0) and humans(t).is_empty())
 func _intruder(v: Veh) -> bool:
 	for e in s.chrs: if e.alive and e.team != v.team and e.inside() and e.roof == v.id: return true
 	return false
@@ -401,8 +407,8 @@ func _decide_in(c: Chr, b: B, v: Veh, q: T) -> void:
 	if foe:
 		if not c.carry.is_empty(): s.act(c, "exit"); return
 		if v.sig != "" and s.rng.randf() < 0.7: s.act(c, "robsig", v.id)
-		elif v.seats[0] < 0: s.act(c, "steal", v.id)
-		elif s.rng.randf() < 0.6: s.act(c, "kick", v.id)
+		elif v.seats[0] < 0 and _want_truck(c.team): s.act(c, "steal", v.id)
+		elif v.seats[0] >= 0 and s.rng.randf() < 0.6: s.act(c, "kick", v.id)
 		elif v.tubs.size(): s.act(c, "robtub", v.id)
 		else: s.act(c, "exit")
 		return
@@ -435,13 +441,44 @@ func _police_bot(c: Chr, b: B) -> void:
 	var best: Chr = null; var bd := 1e9
 	for e in s.chrs: if e.alive and e.team < 4 and e.pos.distance_to(c.pos) < bd: bd = e.pos.distance_to(c.pos); best = e
 	if best: _go(b, "hunt", best.pos, 8.0)
+# Um stehende Fahrzeuge herumgehen: Das Wegenetz kennt nur Häuser
+func _around(c: Chr, q: Vector3) -> Vector3:
+	for v in s.vehs:
+		if v.kind == "moped" or v.pos.distance_squared_to(c.pos) > 100 or v.speed() > 3: continue
+		var a: Vector3 = v.to_local(c.pos); var g: Vector3 = v.to_local(q); a.y = 0; g.y = 0; var hx: float = v.hw + 0.35; var hz: float = v.hl + 0.35
+		if not _cuts(a, g, hx, hz): continue
+		var best := q; var bd := 1e9
+		for sx: float in [-1.0, 1.0]:
+			for sz: float in [-1.0, 1.0]:
+				var k := Vector3(sx * (v.hw + 0.8), 0, sz * (v.hl + 0.8)); var w: Vector3 = v.to_world(k); w.y = 0
+				if a.distance_to(k) < 0.5 or _cuts(a, k, hx, hz) or not s.city.clear(w, 0.3): continue
+				var l: float = a.distance_to(k) + k.distance_to(g) + (6.0 if _cuts(k, g, hx, hz) else 0.0)
+				if l < bd: bd = l; best = w
+		return best
+	return q
+func _cuts(a: Vector3, b: Vector3, hx: float, hz: float) -> bool:
+	# Schneidet die Strecke das Rechteck? Punkte im Rand werden herausgeschoben
+	for i in 2:
+		var p := a if i == 0 else b
+		if absf(p.x) < hx and absf(p.z) < hz:
+			if hx - absf(p.x) < hz - absf(p.z): p.x = signf(p.x) * (hx + 0.01)
+			else: p.z = signf(p.z) * (hz + 0.01)
+			if i == 0: a = p
+			else: b = p
+	var d := b - a; var n := 0.0; var f := 1.0
+	for z in [[a.x, d.x, hx], [a.z, d.z, hz]]:
+		if absf(z[1]) < 1e-5:
+			if absf(z[0]) > z[2]: return false
+			continue
+		var t1: float = (-z[2] - z[0]) / z[1]; var t2: float = (z[2] - z[0]) / z[1]; n = maxf(n, minf(t1, t2)); f = minf(f, maxf(t1, t2))
+	return n < f
 func _walk(c: Chr, b: B, p: Vector3, dt: float) -> void:
 	if c.inside(): return
 	if c.roof >= 0: c.mv = D.right(s.vehs[c.roof].yaw) * (-1.0 if s.city.clear(s.vehs[c.roof].to_world(Vector3(-2.2, 0, 0)), 0.3) else 1.0); return
 	if b.path.is_empty() or b.repath <= 0: b.path = s.city.walk_path(c.pos, p); b.pi = 0; b.repath = 2.5
 	while b.pi < b.path.size() - 1 and Vector2(b.path[b.pi].x - c.pos.x, b.path[b.pi].z - c.pos.z).length() < 1.0: b.pi += 1
 	var q := p if b.path.is_empty() or b.pi >= b.path.size() - 1 else b.path[b.pi]
-	var d := q - c.pos; d.y = 0
+	q = _around(c, q); var d := q - c.pos; d.y = 0
 	if d.length() < 0.15: return
 	c.mv = d.normalized(); c.sprint = true
 	if b.tgt < 0 or b.seen < 0.4: c.yaw = lerp_angle(c.yaw, D.yaw_of(d), 1 - exp(-10 * dt)); c.pitch = 0
