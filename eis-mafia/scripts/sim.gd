@@ -37,24 +37,24 @@ var stats := {"kills": 0, "take": 0, "served": 0, "boom": 0, "steal": 0, "revive
 
 func start(seed_: int, players: Array, skill_: int) -> void:
 	# players: [{peer, name, team}]
-	rng.seed = seed_; skill = skill_; city = City.new()
+	rng.seed = seed_; skill = skill_; city = City.get_city()
 	for d in 9:
 		var p := [0.0, 0.0, 0.0, 0.0]
 		if D.DSTART[d] >= 0: p[D.DSTART[d]] = 80.0
 		owner.append(D.DSTART[d]); pop.append(p); attack.append([-999.0, -1])
 	for t in 4:
 		lager.append({"tubs": [{"f": D.NORMAL[t], "n": 10}, {"f": D.NORMAL[(t + 1) % 4], "n": 10}], "open": false, "by": -1, "taken": 0, "trap": 0.0, "cd": 0.0, "rest": 0.0, "alarm": 0.0, "since": 0.0})
-		var v := _veh("truck", t, city.lager[t].park, -PI / 2); v.tubs = [{"f": D.NORMAL[(t + 2) % 4], "n": 10}, {"f": D.NORMAL[(t + 3) % 4], "n": 10}]; v.sig = D.FAMS[t]; v.waffles = 25; v.cups = 25; v.spr = 3
+		var v := _veh("truck", t, city.lager[t].park, city.lager[t].yaw - PI / 2); v.tubs = [{"f": D.NORMAL[(t + 2) % 4], "n": 10}, {"f": D.NORMAL[(t + 3) % 4], "n": 10}]; v.sig = D.FAMS[t]; v.waffles = 25; v.cups = 25; v.spr = 3
 	for sp in city.spares:
 		var v := _veh("truck", -1, sp.pos, sp.yaw); v.look = sp.d + 1; v.waffles = 10; v.cups = 10; v.maxhp = 850; v.hp = 850
 	for q in city.parked: var v := _veh(q.kind, -1, q.pos, q.yaw); v.look = rng.randi() % 100
-	_veh("cool", -1, Vector3(-2.7, 0, 30), 0.0)
+	_veh("cool", -1, city.start_cool.pos, city.start_cool.yaw)
 	for t in 4:
 		var mine: Array = players.filter(func(p): return p.team == t)
 		for i in 3:
 			var c := Chr.new(); c.id = chrs.size(); c.team = t; c.slot = i; c.name = D.NAMES[t][i]
 			if i < mine.size(): c.peer = mine[i].peer; c.name = mine[i].name
-			c.pos = city.lager[t].park + Vector3(-1.5 + i * 1.6, 0, 3.4); c.yaw = 0.0; chrs.append(c)
+			c.pos = city.lloc(t, LagerPlan.POINTS.door + Vector3(-1.5 + i * 1.6, 0, -1.5)); c.yaw = city.lager[t].yaw; chrs.append(c)
 	for i in city.loot.size(): loot.append(_roll_loot(city.loot[i].rich) if rng.randf() < 0.55 else "")
 	for i in city.shops.size(): dealer.append([])
 	_restock()
@@ -180,8 +180,7 @@ func _comeback(t: int) -> void:
 	_gate(t, false); lager[t].by = -1; money[t] = maxi(money[t], 100)
 func _police(corner: int) -> void:
 	if vehs.size() > 60: return
-	var p: Vector3 = [Vector3(-177, 0, 0), Vector3(177, 0, 3), Vector3(3, 0, -177), Vector3(0, 0, 177)][corner]
-	var v := _veh("police", 4, p, D.yaw_of(-p)); ev(["veh+", v.id])
+	var st: Dictionary = city.start_police[corner]; var v := _veh("police", 4, st.pos, st.yaw); ev(["veh+", v.id])
 	for i in 2:
 		var c := Chr.new(); c.id = chrs.size(); c.team = 4; c.slot = i; c.name = "Wachtmeister %d" % (c.id - 11); c.weapon = "smg"; c.mag = 32; c.res.smg = 999; chrs.append(c); c.veh = v.id; c.seat = i; v.seats[i] = c.id
 		ev(["chr+", c.id])
