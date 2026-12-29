@@ -36,7 +36,6 @@ var hit_t := 99.0
 var air := 0.0
 var held_by := -1           # Leiche wird getragen
 var in_veh := -1            # Leiche liegt im Wagen
-var ghost := 0.0            # Bot klemmt fest: kurz durch Fahrzeuge hindurch
 var climb := 0.0
 var climb_to := Vector3.ZERO
 var land := 0.0
@@ -63,7 +62,7 @@ func speed() -> float:
 	return s * (1.25 if boost.has("speed") else 1.0)
 
 func step(dt: float, s) -> void:
-	cool = maxf(0, cool - dt); melee_t = maxf(0, melee_t - dt); ghost = maxf(0, ghost - dt); land = maxf(0, land - dt)
+	cool = maxf(0, cool - dt); melee_t = maxf(0, melee_t - dt); land = maxf(0, land - dt)
 	if not alive or veh >= 0: return
 	if climb > 0.0:
 		climb -= dt; if climb <= 0.0: landed = 5.0
@@ -78,16 +77,19 @@ func step(dt: float, s) -> void:
 		if v.dead: roof = -1; grounded = false; return
 		if inside():
 			lp = Veh.room(lp + want.limit_length(3.6).rotated(Vector3.UP, -v.yaw) * dt)
-			for o in s.chrs:
-				# an anderen im Gang vorbeischieben
-				if o == self or not o.alive or s.box_of(o) != v.id or o.seat == 0: continue
-				var ol: Vector3 = v.to_local(o.pos); var dx := lp.x - ol.x; if absf(lp.z - ol.z) < 0.6 and absf(dx) < 0.75: lp = Veh.room(lp + Vector3((1.0 if dx > 0.05 or ol.x < -0.2 else -1.0) * 2.5 * dt, 0, 0))
+			_gang(s, v)
 			pos = v.to_world(lp); vel = v.vel3() + want.limit_length(3.6); grounded = true; jump = false; roll = 0.0
 			return
 		var l: Vector3 = lp + want.rotated(Vector3.UP, -v.yaw) * dt
 		var h: float = v.top_at(l)
 		if h < 0.0 or h < lp.y - 0.6: roof = -1; grounded = false; pos = v.to_world(l); vel = v.vel3() + want
-		else: l.y = h; lp = l; pos = v.to_world(lp); vel = v.vel3() + want
+		else:
+			l.y = h; lp = _roof_push(l, v, s); pos = v.to_world(lp); vel = v.vel3() + want
+			# Hauswand, Baum oder Laterne neben dem Dach
+			var q: Vector3 = s.city.push(pos, r, pos.y, 1.8, 0.1)
+			if absf(q.x - pos.x) + absf(q.z - pos.z) > 0.001:
+				pos.x = q.x; pos.z = q.z; lp = v.to_local(pos); lp.y = h
+				if v.top_at(lp) < 0.0: roof = -1; grounded = false; return
 		if jump and roof >= 0: _jump(v.vel3(), s)
 		jump = false
 		return
@@ -104,19 +106,31 @@ func step(dt: float, s) -> void:
 					roof = v.id; lp = l; climb = 0.4; climb_to = Vector3(clampf(l.x, -v.hw + 0.35, v.hw - 0.35), v.top, clampf(l.z, -1.5 if v.kind == "truck" else -v.hl * 0.3, v.hl - 0.4)); vel = Vector3.ZERO; grounded = false; return
 			_jump(Vector3.ZERO, s)
 	vel.y -= 21.0 * dt
-	var old := pos; var fy := pos.y; pos += vel * dt
-	var q: Vector3 = s.city.push(pos, r, pos.y, 1.8, 0.45 if grounded else 0.15); pos.x = q.x; pos.z = q.z
-	for v in s.vehs:
-		if v.dead or absf(v.pos.x - pos.x) > 5 or absf(v.pos.z - pos.z) > 5: continue
-		var l: Vector3 = v.to_local(pos); var h: float = v.top_at(l)
-		if h > 0.0 and vel.y <= 0.0 and fy >= h - 0.35 and pos.y <= h + 0.05:
-			roof = v.id; lp = Vector3(l.x, h, l.z); pos = v.to_world(lp); _land(); grounded = true; return
-		if v.kind == "moped" or pos.y >= v.top - 0.1 or ghost > 0: continue
-		var ex: float = v.hw + r - absf(l.x); var ez: float = v.hl + r - absf(l.z)
-		if ex > 0 and ez > 0:
-			if ex < ez: l.x += ex * signf(l.x)
-			else: l.z += ez * signf(l.z)
-			var w: Vector3 = v.to_world(l); pos.x = w.x; pos.z = w.z
+	# in Teilstrecken laufen, sonst springt man bei Tempo durch dünne Wände
+	var old := pos; var fy := pos.y; var near: Array = []; var n := clampi(int(ceilf(Vector2(vel.x, vel.z).length() * dt / 0.3)), 1, 8)
+	for v in s.vehs: if absf(v.pos.x - pos.x) < 6.5 and absf(v.pos.z - pos.z) < 6.5 and v.solid(): near.append(v)
+	for i in n:
+		var was := pos; pos += vel * dt / n
+		if vel.y > 0.0:
+			var ce: float = s.city.ceil_y(old, old.y + 1.8)
+			if pos.y + 1.8 > ce: pos.y = maxf(old.y, ce - 1.8); vel.y = 0.0
+		_walls(was, r, s)
+		if near.is_empty(): continue
+		for v in near:
+			var h: float = v.top_at(v.to_local(pos)) if not v.dead else -1.0
+			if h > 0.0 and vel.y <= 0.0 and fy >= h - 0.35 and pos.y <= h + 0.05:
+				var l: Vector3 = v.to_local(pos); roof = v.id; lp = Vector3(l.x, h, l.z); pos = v.to_world(lp); _land(); grounded = true; return
+		if _out(near, r):
+			_walls(pos, r, s)
+			if _out(near, r):
+				# zwischen Wagen und Wand ist kein Platz: stehen bleiben. Drückt der Wagen einen dagegen: an die nächste freie Stelle
+				var q: Vector3 = s.city.push(pos, r, pos.y, 1.8)
+				if absf(q.x - pos.x) + absf(q.z - pos.z) > 0.05:
+					q = was if s.is_free(was, r - 0.03) else s.free_spot(pos, r, self); pos.x = q.x; pos.z = q.z
+	var before := pos
+	if _crowd(s):
+		_walls(before, r, s)
+		if not near.is_empty() and _out(near, r): _walls(before, r, s)
 	var g: float = s.city.floor_y(Vector3(pos.x, old.y, pos.z))
 	if pos.y <= g + 0.001 or (grounded and vel.y <= 0 and pos.y < g + 0.3):
 		pos.y = g
@@ -124,6 +138,62 @@ func step(dt: float, s) -> void:
 		grounded = true; vel.y = 0; air = 0
 	else: grounded = false; air += dt
 	if absf(pos.x) > 192 or absf(pos.z) > 192: pos.x = clampf(pos.x, -188, 188); pos.z = clampf(pos.z, -188, 188)
+# aus Wänden herausschieben. In zu engen Spalten bleibt man stehen, wo man war
+func _walls(was: Vector3, r: float, s) -> void:
+	var st := 0.45 if grounded else 0.15; var q: Vector3 = s.city.push(pos, r, pos.y, 1.8, st)
+	if q.x == pos.x and q.z == pos.z: return
+	var w: Vector3 = s.city.push(q, r, pos.y, 1.8, st)
+	if absf(w.x - q.x) + absf(w.z - q.z) > 0.02:
+		q = w; var u: Vector3 = s.city.push(was, r, pos.y, 1.8, st)
+		if absf(u.x - was.x) + absf(u.z - was.z) < 0.03: q = was
+	pos.x = q.x; pos.z = q.z
+# aus allen Wagen in der Nähe herausschieben
+func _out(near: Array, r: float) -> bool:
+	var hit := false
+	for v in near:
+		if pos.y >= v.top - 0.1: continue
+		if v.push_out(v.to_local(pos), r): var w: Vector3 = v.to_world(v.out); pos.x = w.x; pos.z = w.z; hit = true
+	return hit
+# Wie viel weiche ich aus, wenn ich mit o zusammenstoße? Bots machen Menschen aus dem eigenen Team ganz Platz
+func _yield(o: Chr) -> float:
+	if o.team == team and (peer == 0) != (o.peer == 0): return 1.0 if peer == 0 else 0.0
+	return 0.5
+# Figuren schieben sich sanft auseinander und dabei etwas zur Seite, damit zwei aneinander vorbeikommen
+const BODY := 0.6
+func _crowd(s) -> bool:
+	var hit := false
+	for o in s.chrs:
+		var dx: float = pos.x - o.pos.x
+		if dx > BODY or dx < -BODY or o == self or not o.alive: continue
+		var dz: float = pos.z - o.pos.z; var l := dx * dx + dz * dz
+		if l >= BODY * BODY or absf(o.pos.y - pos.y) > 1.6 or (o.veh >= 0 and (o.seat < 2 or s.vehs[o.veh].kind != "truck")) or o.inside(): continue
+		var k := _yield(o); if k == 0.0: continue
+		l = sqrt(l); var d := Vector2(dx, dz) / l if l > 0.01 else Vector2.from_angle(id * 2.4); var p := (BODY - l) * k
+		pos.x += d.x * p - d.y * p * 0.5; pos.z += d.y * p + d.x * p * 0.5; hit = true
+	return hit
+# Hinten im Eiswagen: Der Gang ist schmal, deshalb weicht man vor allem zur Seite aus
+func _gang(s, v: Veh) -> void:
+	for o in s.chrs:
+		if o == self or not o.alive or (o.roof != v.id and o.veh != v.id) or s.box_of(o) != v.id or o.seat == 0: continue
+		var ol: Vector3 = v.to_local(o.pos); var dx := lp.x - ol.x; var dz := lp.z - ol.z; var l := sqrt(dx * dx + dz * dz)
+		if l >= 0.5: continue
+		var k := 1.0 if o.veh >= 0 else _yield(o); var p := (0.5 - l) * k; if k == 0.0: continue
+		var sg := signf(dx) if absf(dx) > 0.05 else (1.0 if id > o.id else -1.0)
+		if l > 0.01: lp.x += dx / l * p; lp.z += dz / l * p
+		lp.x += sg * p * 0.8; lp = Veh.room(lp)
+# Oben auf dem Dach stehen Kegel und Kanonen
+func _roof_push(l: Vector3, v: Veh, s) -> Vector3:
+	if v.kind == "truck":
+		var st: Array = [[Vector3(-0.35, 0, 1.95), 0.45]] if v.team >= 0 and v.team < 4 else []
+		for p in v.parts: if p.t in ["cannon", "waffle", "freezer"]: st.append([D.SLOTS[p.t][p.s][0], 0.62 if p.t != "waffle" else 0.42])
+		for q in st:
+			var dx: float = l.x - q[0].x; var dz: float = l.z - q[0].z; var k := sqrt(dx * dx + dz * dz)
+			if k < q[1] and k > 0.01: l.x += dx / k * (q[1] - k); l.z += dz / k * (q[1] - k)
+	for o in s.chrs:
+		if o == self or not o.alive or (o.roof != v.id and not (o.veh == v.id and o.seat == 2)) or o.inside(): continue
+		var ol: Vector3 = v.to_local(o.pos); var dx := l.x - ol.x; var dz := l.z - ol.z; var k := sqrt(dx * dx + dz * dz)
+		if k < 0.5 and absf(ol.y - l.y) < 1.5: var d := Vector2(dx, dz) / k if k > 0.01 else Vector2.from_angle(id * 2.4); var p := (0.5 - k) * _yield(o); l.x += d.x * p; l.z += d.y * p
+	return l
 var landed := 0.0            # Aufprall fürs Bild
 func _land() -> void: landed = -vel.y; land = 0.22 if vel.y < -5 else 0.1; vel.y = 0; air = 0
 func _jump(base: Vector3, s) -> void:

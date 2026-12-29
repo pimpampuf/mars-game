@@ -7,7 +7,7 @@ class T:
 	var stuck := 0.0; var rev := 0.0; var rs := 1.0; var wait := 0.0; var order := ""; var heist_cd := 0.0; var hunt_cd := 0.0; var last := Vector3.ZERO; var think := 0.0; var trapped := false; var shop_cd := 0.0; var wish := ""
 class B:
 	var mode := "ride"; var path := PackedVector3Array(); var pi := 0; var goal := Vector3.INF; var think := 0.0; var tgt := -1; var tv := -1; var seen := 0.0; var err := Vector2.ZERO; var errt := 0.0
-	var strafe := 1.0; var st := 0.0; var a = null; var stuck := 0.0; var last := Vector3.ZERO; var react := 0.0; var until := 0.0; var repath := 0.0; var home := Vector3.ZERO; var homet := 0.0; var skip := {}; var since := 0.0; var job := ""; var jobt := 0.0; var jp := Vector3.ZERO; var ja := -1; var cover := Vector3.INF; var covt := 0.0; var fight := 0.0; var entt := 0.0; var carryt := 0.0
+	var strafe := 1.0; var st := 0.0; var a = null; var stuck := 0.0; var last := Vector3.ZERO; var react := 0.0; var until := 0.0; var repath := 0.0; var home := Vector3.ZERO; var homet := 0.0; var skip := {}; var since := 0.0; var job := ""; var jobt := 0.0; var jp := Vector3.ZERO; var ja := -1; var cover := Vector3.INF; var covt := 0.0; var fight := 0.0; var entt := 0.0; var carryt := 0.0; var fine := false
 var s: Sim
 var teams: Array = range(D.N).map(func(_i): return T.new())
 var cool := T.new()
@@ -87,7 +87,8 @@ func _plan(t: int, q: T, v: Veh) -> void:
 			for m in s.chrs: if m.team == o and m.alive: _goal(q, "jagd", m.pos, 12); return
 	var stockn := v.tubs.size() + (1 if v.sig != "" else 0)
 	if v.tubs.size() < 2 or v.waffles < 5 or v.cups < 5 or (v.hp < v.maxhp * 0.45 and s.money[t] > 70):
-		if s.money[t] >= 30: var m := _shop(t, "markt", v.pos); _goal(q, "shop", s.city.shops[m].pos, 60); q.tgt = m; return
+		var mk := _shop(t, "markt", v.pos)   # nur hin, wenn das Geld dort auch für das reicht, was fehlt
+		if s.money[t] >= (30 if v.tubs.size() >= 2 else maxi(30, s.cost(t, mk, "tub:vanille"))): _goal(q, "shop", s.city.shops[mk].pos, 60); q.tgt = mk; return
 	if (alarm.open and alarm.by >= 0) or alarm.alarm > s.time:
 		if v.pos.distance_to(s.city.lager[t].pos) < 200: _goal(q, "defend", s.city.lager[t].door, 30); return
 	var nparts := v.parts.size()
@@ -243,7 +244,7 @@ func steer_to(c, v: Veh, p: Vector3, lim: float, q: T, dt: float) -> void:
 	# Hindernisse voraus
 	var f := D.fwd(v.yaw); var look := clampf(sp * 0.9, 5, 16)
 	for o in s.vehs:
-		if o == v or o.dead or (o.kind == "moped") or (q.goal == "hunt" and o.id == q.tgt): continue
+		if o == v or not o.solid() or (o.kind == "moped" and o.seats[0] >= 0) or (q.goal == "hunt" and o.id == q.tgt): continue
 		var ol: Vector3 = v.to_local(o.pos)
 		if ol.z < -1 and ol.z > -look - 3 and absf(ol.x) < 2.4 + (0.8 if o.kind == "truck" else 0.0):
 			ang += (-0.45 if ol.x > -0.3 else 0.45); lim = minf(lim, 9.0)
@@ -343,8 +344,8 @@ func _go(b: B, m: String, p: Vector3, r: float, a = null) -> void:
 	b.mode = m; b.goal = p; b.until = r; b.a = a
 func _side(v: Veh, p: Vector3, z := 0.5) -> Vector3:
 	var a := v.to_world(Vector3(-v.hw - 0.75, 0, z)); var c := v.to_world(Vector3(v.hw + 0.75, 0, z))
-	if not s.city.clear(a, 0.3): return c
-	if not s.city.clear(c, 0.3): return a
+	if not s.is_free(a, 0.3): return c
+	if not s.is_free(c, 0.3): return a
 	return a if a.distance_to(p) < c.distance_to(p) else c
 func _decide(c: Chr, b: B) -> void:
 	var t := c.team; var v: Veh = s.truck_of(t) if t < D.N else null
@@ -405,7 +406,7 @@ func _decide(c: Chr, b: B) -> void:
 		if m.held_by >= 0 and s.chrs[m.held_by].team != t: b.tgt = m.held_by; b.mode = "fight"; return
 		if (m.pos.distance_to(c.pos) < 130 or v == null or v.dead) and _safe_revive(t, m, c) and not _claimed(t, m.id, c): _go(b, "revive", m.pos if m.in_veh < 0 else _side(s.vehs[m.in_veh], c.pos), 1.5, ["revive", m.id]); return
 	for g in s.ground:
-		if g.pos.distance_to(c.pos) < 13 and b.skip.get(g.id, 0.0) < s.time and s.can_take(c, g) and not g.k.begins_with("part:") and (not D.WEAPONS.has(g.k) or c.weapon == "pistol") and (g.k != "ammo" or c.weapon != "pistol") and (g.k != "bomb" or c.bombs < 2) and not (g.k.begins_with("tub:") and (v == null or v.tubs.size() >= v.cap() or v.pos.distance_to(c.pos) > 60)): _go(b, "take", g.pos, 1.0, ["take", g.id]); return
+		if g.pos.distance_to(c.pos) < 13 and b.skip.get(g.id, 0.0) < s.time and s.can_take(c, g) and not g.k.begins_with("part:") and (not D.WEAPONS.has(g.k) or c.weapon == "pistol") and (g.k != "ammo" or c.weapon != "pistol") and (g.k != "bomb" or c.bombs < 2) and not (g.k.begins_with("tub:") and (v == null or v.tubs.size() >= v.cap() or v.pos.distance_to(g.pos) > 60)): _go(b, "take", g.pos, 1.0, ["take", g.id]); return
 	if v == null or v.dead:
 		var best: Veh = null; var bd := 1e9
 		for o in s.vehs:
@@ -562,20 +563,22 @@ func _police_bot(c: Chr, b: B) -> void:
 	for e in s.chrs: if e.alive and e.team < D.N and e.pos.distance_to(c.pos) < bd: bd = e.pos.distance_to(c.pos); best = e
 	if best: _go(b, "hunt", best.pos, 8.0)
 # Um stehende Fahrzeuge herumgehen: Das Wegenetz kennt nur Häuser
-func _around(c: Chr, q: Vector3) -> Vector3:
+func around(p: Vector3, q: Vector3) -> Vector3:
+	var way := q; var near := 1e9
 	for v in s.vehs:
-		if v.kind == "moped" or v.pos.distance_squared_to(c.pos) > 100 or v.speed() > 3: continue
-		var a: Vector3 = v.to_local(c.pos); var g: Vector3 = v.to_local(q); a.y = 0; g.y = 0; var hx: float = v.hw + 0.35; var hz: float = v.hl + 0.35
+		var vd: float = v.pos.distance_squared_to(p)
+		if vd > 100 or vd > near or not v.solid() or v.speed() > 3: continue
+		var a: Vector3 = v.to_local(p); var g: Vector3 = v.to_local(q); a.y = 0; g.y = 0; var hx: float = v.hw + 0.35; var hz: float = v.hl + maxf(v.nose, v.tail) + 0.35
 		if not _cuts(a, g, hx, hz): continue
 		var best := q; var bd := 1e9
 		for sx: float in [-1.0, 1.0]:
 			for sz: float in [-1.0, 1.0]:
-				var k := Vector3(sx * (v.hw + 0.8), 0, sz * (v.hl + 0.8)); var w: Vector3 = v.to_world(k); w.y = 0
-				if a.distance_to(k) < 0.5 or _cuts(a, k, hx, hz) or not s.city.clear(w, 0.3): continue
+				var k := Vector3(sx * (v.hw + 0.8), 0, sz * (hz + 0.45)); var w: Vector3 = v.to_world(k); w.y = 0
+				if a.distance_to(k) < 0.5 or _cuts(a, k, hx, hz) or not s.is_free(w, 0.35): continue
 				var l: float = a.distance_to(k) + k.distance_to(g) + (6.0 if _cuts(k, g, hx, hz) else 0.0)
 				if l < bd: bd = l; best = w
-		return best
-	return q
+		way = best; near = vd
+	return way
 func _cuts(a: Vector3, b: Vector3, hx: float, hz: float) -> bool:
 	# Schneidet die Strecke das Rechteck? Punkte im Rand werden herausgeschoben
 	for i in 2:
@@ -595,21 +598,29 @@ func _cuts(a: Vector3, b: Vector3, hx: float, hz: float) -> bool:
 func _walk(c: Chr, b: B, p: Vector3, dt: float) -> void:
 	if c.inside(): return
 	if c.roof >= 0: c.mv = D.right(s.vehs[c.roof].yaw) * (-1.0 if s.city.clear(s.vehs[c.roof].to_world(Vector3(-2.2, 0, 0)), 0.3) else 1.0); return
-	if b.path.is_empty() or b.repath <= 0: b.path = s.city.walk_path(c.pos, p); b.pi = 0; b.repath = 2.5
-	while b.pi < b.path.size() - 1 and Vector2(b.path[b.pi].x - c.pos.x, b.path[b.pi].z - c.pos.z).length() < 1.0: b.pi += 1
-	var q := p if b.path.is_empty() or b.pi >= b.path.size() - 1 else b.path[b.pi]
-	q = _around(c, q); var d := q - c.pos; d.y = 0
+	if b.path.is_empty() or b.repath <= 0: b.path = s.tidy(s.city.walk_path(c.pos, p)); b.pi = 0; b.repath = 2.5; b.fine = false
+	while b.pi < b.path.size() - 1 and Vector2(b.path[b.pi].x - c.pos.x, b.path[b.pi].z - c.pos.z).length() < (0.4 if b.fine else 1.0): b.pi += 1
+	var q := p if b.path.is_empty() or (b.pi >= b.path.size() - 1 and not b.fine) else b.path[b.pi]
+	if b.fine and b.pi >= b.path.size() - 1 and c.pos.distance_to(q) < 0.5: b.repath = 0.0
+	if not b.fine: q = around(c.pos, q)
+	var d := q - c.pos; d.y = 0
 	if d.length() < 0.15: return
 	c.mv = d.normalized(); c.sprint = true
 	if b.tgt < 0 or b.seen < 0.4: c.yaw = lerp_angle(c.yaw, D.yaw_of(d), 1 - exp(-10 * dt)); c.pitch = 0
 	if c.pos.distance_to(b.last) < 0.8 * dt: b.stuck += dt
 	else: b.stuck = 0
 	b.last = c.pos; b.homet += dt
-	# Kommt jemand 3 Sekunden lang nicht vom Fleck, klemmt er zwischen Wagen und Wand
+	# Kommt jemand nicht vom Fleck, sucht er sich auf feinem Raster einen Weg zwischen Wagen und Wand hindurch
 	if c.pos.distance_to(b.home) > 1.2 or b.homet > 12: b.home = c.pos; b.homet = 0.0
-	elif b.homet > 3.0:
-		if c.ghost <= 0: c.ghost = 1.5
-		if b.homet > 7.0: c.pos = s.city.push(c.pos.move_toward(q, 2.5), 0.4, 0, 1.8); b.homet = 0.0; b.path = PackedVector3Array(); s.ev(["pos", c.id, c.pos, -1, c.lp, c.vel])
+	elif b.homet > 1.5:
+		if not b.fine:
+			# Ziel ist die weiteste Stelle des normalen Wegs im Umkreis, nicht die Luftlinie, die endet in Sackgassen
+			var g := p
+			for i in range(b.path.size() - 1, b.pi - 1, -1):
+				if maxf(absf(b.path[i].x - c.pos.x), absf(b.path[i].z - c.pos.z)) < 7.0: g = b.path[i]; break
+			if c.pos.distance_to(p) < 7.0: g = p
+			b.path = s.detour(c.pos, g); b.pi = 0; b.repath = 4.0; b.fine = b.path.size() > 1
+		if b.homet > 9.0: s.notfall += 1; c.pos = s.free_spot(c.pos.move_toward(q, 2.5), 0.4, c, c.pos); b.homet = 0.0; b.fine = false; b.path = PackedVector3Array(); s.ev(["pos", c.id, c.pos, -1, c.lp, c.vel])
 		return
 	if b.stuck > 0.5: c.mv = c.mv.rotated(Vector3.UP, 1.3 * b.strafe); if b.stuck > 1.0: b.stuck = 0; b.strafe *= -1; b.path = PackedVector3Array()
 func _fight(c: Chr, b: B, dt: float) -> void:

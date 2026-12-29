@@ -43,12 +43,25 @@ var bump := 0.0
 var stolen := 0              # wie viele Teile ein Dieb schon geholt hat
 var door := 0.0              # Hecktür offen bis (Spielzeit)
 var home := Vector3.ZERO; var home_yaw := 0.0
+var wake := 1.0              # stehende Wagen rechnen nur, wenn sich in der Nähe etwas bewegt
+var dead_t := 0.0            # so lange liegt das Wrack schon da
+var nose := 0.0; var tail := 0.0     # Rammbock vorn und Turbo hinten stehen über
+const WRECK := 25.0          # danach ist das Wrack verschwunden (auch in veh_view.gd)
 
 func setup(k: String) -> void:
 	kind = k; var q: Dictionary = KIND[k]; hw = q.hw; hl = q.hl; top = q.top; maxhp = q.hp; hp = maxhp; seats = []; for i in q.seats: seats.append(-1)
 func vel3() -> Vector3: return Vector3(vel.x, 0, vel.y)
 func to_world(l: Vector3) -> Vector3: return pos + l.rotated(Vector3.UP, yaw)
 func to_local(p: Vector3) -> Vector3: return (p - pos).rotated(Vector3.UP, -yaw)
+func solid() -> bool: return not dead or dead_t < WRECK
+# Kreis (Ort im Wagen) aus dem Umriss schieben. Gibt true zurück, wenn er drin war
+var out := Vector3.ZERO
+func push_out(l: Vector3, r: float) -> bool:
+	var zc := (tail - nose) * 0.5; var ex := hw + r - absf(l.x); var dz := l.z - zc; var ez := hl + (tail + nose) * 0.5 + r - absf(dz)
+	if ex <= 0.0 or ez <= 0.0: return false
+	if ex < ez: l.x += ex * (1.0 if l.x >= 0.0 else -1.0)
+	else: l.z += ez * (1.0 if dz >= 0.0 else -1.0)
+	out = l; return true
 func top_at(l: Vector3) -> float:
 	if absf(l.x) > hw + 0.12: return -1.0
 	if kind == "truck": return 3.12 if l.z > -2.0 and l.z < hl + 0.1 else (1.75 if l.z > -hl - 0.1 and l.z <= -2.0 else -1.0)
@@ -59,9 +72,9 @@ func top_at(l: Vector3) -> float:
 const FLOOR := 0.78
 const REAR := Vector3(0.0, 0.78, 2.3)
 const ROOM := [-1.08, 1.08, -0.72, 3.12]
-const STUFF := [[0.68, 1.3, -0.9, 1.72], [0.56, 1.3, 1.7, 2.62], [-1.3, -0.74, -0.16, 0.86], [-1.3, -0.74, 0.86, 1.96], [-1.3, -0.66, 2.3, 3.3]]   # Theke, Kühlschrank, Waffenschrank, Regal, Bananenkiste
+const STUFF := [[0.68, 1.3, -0.9, 1.72], [0.56, 1.3, 1.7, 2.62], [-1.3, -0.74, -0.16, 0.86], [-1.3, -0.74, 0.86, 1.96], [-1.3, -0.6, 2.3, 3.3]]   # Theke, Kühlschrank, Waffenschrank, Regal, Bananenkiste
 const STATIONS := {"door": Vector3(0.12, 0, 3.2), "fridge": Vector3(0.8, 0, 2.16), "counter": Vector3(0.9, 0, 0.6), "arms": Vector3(-0.95, 0, 0.36), "shelf": Vector3(-0.95, 0, 1.42), "cab": Vector3(0.3, 0, -0.95)}
-static func room(l: Vector3, r := 0.2) -> Vector3:
+static func room(l: Vector3, r := 0.24) -> Vector3:
 	l.x = clampf(l.x, ROOM[0] + r, ROOM[1] - r); l.z = clampf(l.z, ROOM[2] + r, ROOM[3] - r); l.y = FLOOR
 	for b in STUFF:
 		var ex0: float = l.x + r - b[0]; var ex1: float = b[1] + r - l.x; var ez0: float = l.z + r - b[2]; var ez1: float = b[3] + r - l.z
@@ -95,6 +108,9 @@ func fwd2() -> Vector2: return Vector2(-sin(yaw), -cos(yaw))
 func step(dt: float, thr: float, steer: float, hb: bool, nit: bool, s) -> void:
 	horn = maxf(0, horn - dt); ram_cd = maxf(0, ram_cd - dt); bump = maxf(0, bump - dt * 3)
 	if dead: return
+	nose = 0.8 if count("ram") else 0.0; tail = 0.62 if count("turbo") else 0.0
+	if wake > 0.0: wake -= dt
+	elif seats[0] < 0 and thr == 0.0 and vel == Vector2.ZERO: st = 0.0; drift = 0.0; boosting = false; nitro = minf(2.0 * maxi(1, count("turbo")), nitro + dt * 0.22); return
 	if freeze > 0: thr = 0; steer = 0; vel *= exp(-8 * dt)
 	var f := fwd2(); var rt := Vector2(-f.y, f.x); var vf := vel.dot(f); var vs := vel.dot(rt)
 	var vm := vmax(); var a := acc(); boosting = false
@@ -117,33 +133,78 @@ func step(dt: float, thr: float, steer: float, hb: bool, nit: bool, s) -> void:
 	vf = nv.dot(f); vs = nv.dot(rt); var gr := 1.7 if hb else (3.2 if absf(vs) > 5.0 else 6.5)
 	vs *= exp(-gr * dt); vel = f * vf + rt * vs; drift = absf(vs)
 	if vel.length() < 0.05: vel = Vector2.ZERO
-	pos += vel3() * dt; pos.y = 0
-	_collide(s)
+	# schnelle Fahrt in Teilstrecken, sonst springt der Wagen über Zäune und Mauern
+	var n := clampi(int(ceilf(vel.length() * dt / minf(hw * 0.7, 0.6))), 1, 8)
+	for i in n: pos += vel3() * dt / n; pos.y = 0; _collide(s)
 func _collide(s) -> void:
-	var n := 3 if hl > 1.5 else 1
-	for i in n:
-		var z := (i - 1) * (hl - hw) if n == 3 else 0.0
-		var c := to_world(Vector3(0, 0, z)); var q: Vector3 = s.city.push(c, hw, 0.0, 2.0, 0.6); var d := q - c; d.y = 0
-		var l := d.length()
-		if l > 0.001:
-			pos += d; var nn := Vector2(d.x, d.z) / l; var vn := vel.dot(nn)
-			yaw += clampf((c - pos).cross(d).y * 0.02, -0.05, 0.05)
-			if vn < 0:
-				vel -= nn * vn * 1.25
-				if -vn > 7: bump = 1.0; s.crash(self, -vn, c - Vector3(nn.x, 0, nn.y) * hw)
+	_city(s)
 	for o in s.vehs:
-		if o == self or o.dead or absf(o.pos.x - pos.x) > 7 or absf(o.pos.z - pos.z) > 7: continue
-		if o.kind == "moped" and o.seats[0] < 0: continue
-		var on := 3 if o.hl > 1.5 else 1
-		for i in n:
-			var c := to_world(Vector3(0, 0, (i - 1) * (hl - hw) if n == 3 else 0.0))
-			for j in on:
-				var e: Vector3 = o.to_world(Vector3(0, 0, (j - 1) * (o.hl - o.hw) if on == 3 else 0.0)); var d := c - e; d.y = 0; var l := d.length(); var rr: float = hw + o.hw
-				if l >= rr or l < 0.01: continue
-				var nn := Vector2(d.x, d.z) / l; var ma: float = KIND[kind].m; var mb: float = KIND[o.kind].m; var w := mb / (ma + mb)
-				pos += Vector3(nn.x, 0, nn.y) * (rr - l) * w; var vn: float = (vel - o.vel).dot(nn)
-				if vn < 0:
-					vel -= nn * vn * 1.3 * w; yaw += clampf((c - pos).cross(d).y * -vn * 0.0012, -0.06, 0.06)
-					if s.owns_veh(o): o.vel += nn * vn * 1.3 * (1.0 - w)
-					if -vn > 4: bump = 1.0; s.rammed(self, o, -vn, (c + e) * 0.5)
+		if o == self or absf(o.pos.x - pos.x) > 9 or absf(o.pos.z - pos.z) > 9 or not o.solid(): continue
+		if not _hit(o): continue
+		var nn := _n; var ma: float = KIND[kind].m; var mb: float = KIND[o.kind].m; var w := 1.0 if o.dead else mb / (ma + mb)
+		o.wake = 0.5; wake = 0.5
+		pos += Vector3(nn.x, 0, nn.y) * _deep * w; var vn: float = (vel - o.vel).dot(nn)
+		if vn < 0:
+			vel -= nn * vn * 1.3 * w; yaw += clampf((_at - pos).cross(Vector3(nn.x, 0, nn.y)).y * -vn * 0.003, -0.06, 0.06)
+			if s.owns_veh(o) and not o.dead: o.vel += nn * vn * 1.3 * (1.0 - w)
+			if -vn > 4 and not o.dead: bump = 1.0; s.rammed(self, o, -vn, _at)
+# Umriss des Wagens gegen die Kästen der Stadt
+func _city(s) -> void:
+	var C: City = s.city
+	for go in 3:
+		var hit := false; var m := mid(); var ha := half(); var reach := sqrt(ha * ha + hw * hw)
+		for i in C._near(m, reach):
+			if C.on[i] == 0 or C.y1[i] <= 0.35 or C.y0[i] >= 2.0: continue
+			var dx := pos.x - C.bx[i]; var dz := pos.z - C.bz[i]; var far := reach + 0.9 + C.hx[i] + C.hz[i]
+			if dx > far or dx < -far or dz > far or dz < -far: continue
+			if not _sat(Vector3(C.bx[i], 0, C.bz[i]), C.hx[i], C.hz[i], Vector2(C.bs[i], C.bc[i])): continue
+			hit = true; pos += Vector3(_n.x, 0, _n.y) * _deep; _bounce(s, go)
+		# Rand der Insel
+		for z: float in [hw - hl, hl - hw]:
+			var c := to_world(Vector3(0, 0, z)); var l := sqrt(c.x * c.x + c.z * c.z); var over := l - (City.R - hw)
+			if over > 0.0: _n = Vector2(-c.x, -c.z) / l; _at = c; hit = true; pos += Vector3(_n.x, 0, _n.y) * over; _deep = over; _bounce(s, go)
+		if not hit: return
+func _bounce(s, go: int) -> void:
+	var vn := vel.dot(_n)
+	if go < 2: yaw += clampf((_at - pos).cross(Vector3(_n.x, 0, _n.y)).y * _deep * 0.02, -0.05, 0.05)
+	if vn < 0:
+		vel -= _n * vn * 1.25
+		if -vn > 7: bump = 1.0; s.crash(self, -vn, _at)
+# Überschneidet sich mein Umriss mit einem anderen Rechteck? Ergebnis: _n (Richtung für mich), _deep (Tiefe), _at (Stelle)
+var _n := Vector2.ZERO; var _deep := 0.0; var _at := Vector3.ZERO
+func mid() -> Vector3: return pos + D.fwd(yaw) * (nose - tail) * 0.5
+func half() -> float: return hl + (nose + tail) * 0.5
+func _hit(o: Veh) -> bool: return _sat(o.mid(), o.hw, o.half(), o.fwd2(), o.hw * 0.36)
+# B Mitte, bw und hb halbe Breite und Länge, fb Längsrichtung
+# Die Ecken sind abgeschrägt (cut beim anderen), damit man an Laternen und Wagen abgleitet statt hängen zu bleiben
+func _sat(B: Vector3, bw: float, hb: float, fb: Vector2, cut := 0.0) -> bool:
+	var A := mid(); var d := Vector2(A.x - B.x, A.z - B.z); var ha := half(); var fa := fwd2(); var ra := Vector2(-fa.y, fa.x); var rb := Vector2(-fb.y, fb.x); var cc := absf(fa.dot(fb)); var ss := absf(fa.dot(rb))
+	var t := d.dot(ra); var e := hw + bw * cc + hb * ss - absf(t)
+	if e <= 0.0: return false
+	_deep = e; _n = ra if t >= 0 else -ra
+	t = d.dot(fa); e = ha + hb * cc + bw * ss - absf(t)
+	if e <= 0.0: return false
+	if e < _deep: _deep = e; _n = fa if t >= 0 else -fa
+	t = d.dot(rb); e = bw + hw * cc + ha * ss - absf(t)
+	if e <= 0.0: return false
+	if e < _deep: _deep = e; _n = rb if t >= 0 else -rb
+	t = d.dot(fb); e = hb + ha * cc + hw * ss - absf(t)
+	if e <= 0.0: return false
+	if e < _deep: _deep = e; _n = fb if t >= 0 else -fb
+	for k in 4 if cut > 0.0 else 2:
+		var ax := ((ra if k < 2 else rb) + (fa if k < 2 else fb) * (1.0 if k & 1 else -1.0)) * 0.70711
+		e = -absf(d.dot(ax))
+		if k < 2: e += (hw * 0.64 + ha) * 0.70711 + (minf(bw * absf(ax.dot(rb)) + hb * absf(ax.dot(fb)), (bw + hb - cut) * 0.70711) if cut > 0.0 else bw * absf(ax.dot(rb)) + hb * absf(ax.dot(fb)))
+		else: e += (bw + hb - cut) * 0.70711 + hw * absf(ax.dot(ra)) + ha * absf(ax.dot(fa))
+		if e <= 0.0: return false
+		if e < _deep: _deep = e; _n = ax if d.dot(ax) >= 0 else -ax
+	# Berührpunkt: Ecken, die im anderen Rechteck liegen
+	var sum := Vector3.ZERO; var m := 0
+	for k in 4:
+		var sx := 1.0 if k & 1 else -1.0; var sz := 1.0 if k & 2 else -1.0
+		var p := A + Vector3(ra.x, 0, ra.y) * hw * sx + Vector3(fa.x, 0, fa.y) * ha * sz; var q := Vector2(p.x - B.x, p.z - B.z)
+		if absf(q.dot(rb)) <= bw and absf(q.dot(fb)) <= hb: sum += p; m += 1
+		p = B + Vector3(rb.x, 0, rb.y) * bw * sx + Vector3(fb.x, 0, fb.y) * hb * sz; q = Vector2(p.x - A.x, p.z - A.z)
+		if absf(q.dot(ra)) <= hw and absf(q.dot(fa)) <= ha: sum += p; m += 1
+	_at = sum / m if m else (A + B) * 0.5; _at.y = 0; return true
 func pack() -> Array: return [id, pos, yaw, vel, st, (1 if boosting else 0) | (2 if horn > 0 else 0) | (4 if drift > 2.5 else 0)]
