@@ -7,8 +7,8 @@ var rng := RandomNumberGenerator.new()
 var time := 0.0
 var chrs: Array = []
 var vehs: Array = []
-var money: Array = [150, 150, 150, 150, 0]
-var out: Array = [false, false, false, false]
+var money: Array = range(D.N + 1).map(func(i): return 150 if i < D.N else 0)
+var out: Array = range(D.N).map(func(_i): return false)
 var owner: Array = []
 var pop: Array = []            # pop[viertel][team]
 var attack: Array = []         # wann zuletzt ein Fremder dort verkauft hat [zeit, team]
@@ -19,15 +19,17 @@ var shots: Array = []          # fliegende Kugeln
 var loot: Array = []           # je Fundort "" oder Inhalt
 var dealer: Array = []         # Angebot je Händler (Index in city.shops)
 var lager: Array = []          # {tubs, open, by, taken, trap, cd, rest, alarm}
-var wipe: Array = [0.0, 0.0, 0.0, 0.0]
-var safe_sig: Array = [true, true, true, true]
+var wipe: Array = D.nul()
+var safe_sig: Array = range(D.N).map(func(_i): return true)
 var spotted := {}              # figur -> Zeit, bis zu der sie auf der Karte steht
 var police := false
+var finale := false
 var votes := {}
 var winner := -1
 var events: Array = []
 var bots: Bots
 var skill := 1
+var fill := true
 var _id := 1000
 var t10 := 0.0; var t1 := 0.0; var t300 := 0.0
 var my_peer := 1
@@ -35,30 +37,32 @@ var cool_back := 0.0
 var send_fn: Callable          # Mitspieler: schickt Meldungen an den Gastgeber
 var stats := {"kills": 0, "take": 0, "served": 0, "boom": 0, "steal": 0, "revive": 0, "loot": 0, "buy": 0, "raid": 0, "board": 0}
 
-func start(seed_: int, players: Array, skill_: int) -> void:
-	# players: [{peer, name, team}]
+func start(seed_: int, players: Array, skill_: int, fill_ := true) -> void:
+	# players: [{peer, name, team}]. Ohne fill_ bleiben Teams mit Menschen so klein, wie sie sind
+	fill = fill_
 	rng.seed = seed_; skill = skill_; city = City.get_city()
 	for d in 9:
-		var p := [0.0, 0.0, 0.0, 0.0]
+		var p := D.nul()
 		if D.DSTART[d] >= 0: p[D.DSTART[d]] = 80.0
 		owner.append(D.DSTART[d]); pop.append(p); attack.append([-999.0, -1])
-	for t in 4:
-		lager.append({"tubs": [{"f": D.NORMAL[t], "n": 10}, {"f": D.NORMAL[(t + 1) % 4], "n": 10}], "open": false, "by": -1, "taken": 0, "trap": 0.0, "cd": 0.0, "rest": 0.0, "alarm": 0.0, "since": 0.0})
+	for t in D.N:
+		lager.append({"tubs": [{"f": D.NORMAL[t % 4], "n": 10}, {"f": D.NORMAL[(t + 1) % 4], "n": 10}], "open": false, "by": -1, "taken": 0, "trap": 0.0, "cd": 0.0, "rest": 0.0, "alarm": 0.0, "since": 0.0})
 		var v := _veh("truck", t, city.lager[t].park, city.lager[t].yaw - PI / 2); v.tubs = [{"f": D.NORMAL[(t + 2) % 4], "n": 10}, {"f": D.NORMAL[(t + 3) % 4], "n": 10}]; v.sig = D.FAMS[t]; v.waffles = 25; v.cups = 25; v.spr = 3
 	for sp in city.spares:
 		var v := _veh("truck", -1, sp.pos, sp.yaw); v.look = sp.d + 1; v.waffles = 10; v.cups = 10; v.maxhp = 850; v.hp = 850
 	for q in city.parked: var v := _veh(q.kind, -1, q.pos, q.yaw); v.look = rng.randi() % 100
 	_veh("cool", -1, city.start_cool.pos, city.start_cool.yaw)
-	for t in 4:
+	for t in D.N:
 		var mine: Array = players.filter(func(p): return p.team == t)
-		for i in 3:
-			var c := Chr.new(); c.id = chrs.size(); c.team = t; c.slot = i; c.name = D.NAMES[t][i]
+		for i in (D.size if fill or mine.is_empty() else mini(D.size, mine.size())):
+			var c := add_chr(t, i)
 			if i < mine.size(): c.peer = mine[i].peer; c.name = mine[i].name
-			c.pos = city.lloc(t, LagerPlan.POINTS.door + Vector3(-1.5 + i * 1.6, 0, -1.5)); c.yaw = city.lager[t].yaw; chrs.append(c)
+			c.pos = city.lloc(t, LagerPlan.POINTS.door + Vector3(-1.5 + i * 1.6, 0, -1.5)); c.yaw = city.lager[t].yaw
 	for i in city.loot.size(): loot.append(_roll_loot(city.loot[i].rich) if rng.randf() < 0.55 else "")
 	for i in city.shops.size(): dealer.append([])
 	_restock()
 	bots = Bots.new(); bots.s = self
+func add_chr(t: int, i: int) -> Chr: var c := Chr.new(); c.id = chrs.size(); c.team = t; c.slot = i; c.name = D.NAMES[t][i]; chrs.append(c); return c
 func _veh(k: String, t: int, p: Vector3, y: float) -> Veh:
 	var v := Veh.new(); v.setup(k); v.id = vehs.size(); v.team = t; v.pos = p; v.yaw = y; v.home = p; v.home_yaw = y; vehs.append(v); return v
 func ev(a: Array) -> void: events.append(a)
@@ -76,7 +80,7 @@ func alive_n(t: int) -> int:
 	for c in chrs: if c.team == t and c.alive: n += 1
 	return n
 func districts(t: int) -> int: return owner.count(t)
-func is_safe(c: Chr) -> bool: return time < D.SAFE and c.team < 4 and D.DSTART[City.dist_at(c.pos)] == c.team
+func is_safe(c: Chr) -> bool: return time < D.SAFE and c.team < D.N and D.DSTART[City.dist_at(c.pos)] == c.team
 
 # ================================================================ Takt
 func tick(dt: float) -> void:
@@ -103,7 +107,7 @@ func tick(dt: float) -> void:
 	if t1 >= 1.0: t1 -= 1.0; _second()
 	if t10 >= 10.0:
 		t10 -= 10.0
-		for t in 4: money[t] += districts(t) * D.INCOME
+		for t in D.N: money[t] += districts(t) * D.INCOME
 		for i in 2:
 			var k := rng.randi() % loot.size()
 			if loot[k] == "": loot[k] = _roll_loot(city.loot[k].rich)
@@ -125,17 +129,17 @@ func _restock() -> void:
 
 func _second() -> void:
 	for d in 9:
-		for t in 4:
+		for t in D.N:
 			if pop[d][t] > D.POP_FLOOR and owner[d] == t: pop[d][t] = maxf(D.POP_FLOOR, pop[d][t] - 0.05)
 			elif owner[d] != t and time - attack[d][0] > 120 and pop[d][t] > 0: pop[d][t] = maxf(0, pop[d][t] - 0.1)
 	stops = stops.filter(func(q): return q.until > time)
 	# Anwohner petzen
 	if int(time) % 9 == 0:
 		for c in chrs:
-			if c.alive and c.team < 4:
+			if c.alive and c.team < D.N:
 				var o: int = owner[City.dist_at(c.pos)]
 				if o >= 0 and o != c.team: spotted[c.id] = time + 3.0
-	for t in 4:
+	for t in D.N:
 		var L: Dictionary = lager[t]
 		if L.trap > 0 and time > L.trap: L.trap = 0.0; _gate(t, true)
 		if L.open and L.by >= 0 and time - L.since > 60: _gate(t, false); L.by = -1; L.rest = time + 300; L.taken = 0
@@ -144,17 +148,19 @@ func _second() -> void:
 			if wipe[t] <= 0:
 				var worst := -1
 				for d in 9: if owner[d] == t and (worst < 0 or pop[d][t] < pop[worst][t]): worst = d
-				if worst < 0: out[t] = true; ev(["out", t])
-				else: owner[worst] = -1; pop[worst] = [0.0, 0.0, 0.0, 0.0]; wipe[t] = 15.0; ev(["wipe", t, worst])
+				if time < D.SAFE: wipe[t] = 12.0; ev(["wipe", t, -1])   # Schonzeit: kostet nichts
+				elif worst < 0 or time > D.FINALE: out[t] = true; ev(["out", t])
+				else: owner[worst] = -1; pop[worst] = D.nul(); wipe[t] = 15.0; ev(["wipe", t, worst])
 			else:
 				wipe[t] -= 1.0
 				if wipe[t] <= 0: _comeback(t)
 	var left: Array = []
-	for t in 4: if not out[t]: left.append(t)
+	for t in D.N: if not out[t]: left.append(t)
 	if winner < 0:
 		if left.size() == 1: winner = left[0]; ev(["win", winner])
-		elif left.is_empty(): winner = 4; ev(["win", 4])
-		for t in 4: if winner < 0 and districts(t) == 9: winner = t; ev(["win", t])
+		elif left.is_empty(): winner = D.POL; ev(["win", D.POL])
+		for t in D.N: if winner < 0 and districts(t) == 9: winner = t; ev(["win", t])
+	if not finale and time > D.FINALE: finale = true; ev(["finale"])
 	# Polizei
 	if not police:
 		var hum := {}
@@ -164,11 +170,11 @@ func _second() -> void:
 		if time > D.POLICE_AUTO or (time > D.POLICE_VOTE and all_): police = true; ev(["police"]); _police(0); _police(1)
 	elif int(time) % 75 == 0:
 		var n := 0
-		for c in chrs: if c.team == 4 and c.alive: n += 1
+		for c in chrs: if c.team == D.POL and c.alive: n += 1
 		if n < 4: _police(rng.randi() % 4)
 	if cool_back > 0 and time > cool_back:
 		cool_back = 0; for v in vehs: if v.kind == "cool": v.dead = false; v.hp = v.maxhp; v.pos = v.home; v.yaw = v.home_yaw; v.vel = Vector2.ZERO; v.stolen = 0
-	if cust.size() > 60: cust = cust.slice(-60)
+	if cust.size() > 80: cust = cust.slice(-80)
 func _comeback(t: int) -> void:
 	var i := 0
 	for q in chrs:
@@ -179,10 +185,10 @@ func _comeback(t: int) -> void:
 		ev(["revive", q.id, -1]); ev(["pos", q.id, q.pos, -1, Vector3.ZERO, Vector3.ZERO])
 	_gate(t, false); lager[t].by = -1; money[t] = maxi(money[t], 100)
 func _police(corner: int) -> void:
-	if vehs.size() > 60: return
-	var st: Dictionary = city.start_police[corner]; var v := _veh("police", 4, st.pos, st.yaw); ev(["veh+", v.id])
+	if vehs.size() > 70: return
+	var st: Dictionary = city.start_police[corner]; var v := _veh("police", D.POL, st.pos, st.yaw); ev(["veh+", v.id])
 	for i in 2:
-		var c := Chr.new(); c.id = chrs.size(); c.team = 4; c.slot = i; c.name = "Wachtmeister %d" % (c.id - 11); c.weapon = "smg"; c.mag = 32; c.res.smg = 999; chrs.append(c); c.veh = v.id; c.seat = i; v.seats[i] = c.id
+		var c := Chr.new(); c.id = chrs.size(); c.team = D.POL; c.slot = i; c.name = "Wachtmeister %d" % (chrs.filter(func(x): return x.team == D.POL).size() + 1); c.weapon = "smg"; c.mag = 32; c.res.smg = 999; chrs.append(c); c.veh = v.id; c.seat = i; v.seats[i] = c.id
 		ev(["chr+", c.id])
 	v.driver_peer = 0
 
@@ -244,7 +250,7 @@ func _shot(k: String, p: Vector3, v: Vector3, c: Chr, fuse := 4.0) -> void:
 		# im Wagen geworfen und kein Loch in der Richtung: geht drinnen hoch
 		var b: Veh = vehs[box_of(c)]; var lo := b.to_local(c.eye()); var ld := v.normalized().rotated(Vector3.UP, -b.yaw); var ex := _exit(lo, ld)
 		if not b.hole(lo + ld * ex, b.door > time): p = b.to_world(lo + ld * ex * 0.8); fuse = 0.03
-	var q := {"id": nid(), "k": k, "p": p, "v": v, "by": c.id, "t": fuse, "veh": c.veh if c.veh >= 0 else c.roof}; shots.append(q); ev(["proj", q.id, k, p, v, D.FAMS[c.team] if c.team < 4 else ""])
+	var q := {"id": nid(), "k": k, "p": p, "v": v, "by": c.id, "t": fuse, "veh": c.veh if c.veh >= 0 else c.roof}; shots.append(q); ev(["proj", q.id, k, p, v, D.FAMS[c.team] if c.team < D.N else ""])
 # Erster Treffer: Stadt, Fahrzeuge, Figuren
 func trace(o: Vector3, d: Vector3, maxd: float, by: Chr) -> Dictionary:
 	var best := city.ray(o, d, maxd); var r := {}; var into := {}
@@ -376,7 +382,7 @@ func _drop_carry(c: Chr) -> void:
 func hurt_veh(v: Veh, dmg: float, by: Chr, l := Vector3.ZERO) -> void:
 	if v.dead or winner >= 0: return
 	if by and v.team == by.team: return
-	if time < D.SAFE and v.team >= 0 and v.team < 4 and D.DSTART[City.dist_at(v.pos)] == v.team:
+	if time < D.SAFE and v.team >= 0 and v.team < D.N and D.DSTART[City.dist_at(v.pos)] == v.team:
 		if by: ev(["safe", by.id])
 		return
 	v.hurt = time
@@ -404,8 +410,8 @@ func boom(v: Veh, by: Chr) -> void:
 		for t in v.tubs.slice(0, 3): drop("tub:" + t.f, v.pos, t.n, 3.0)
 		if v.spr > 0: drop("sprinkles", v.pos, v.spr, 3.0)
 		for w in v.arms: drop(w.k, v.pos, w.n, 3.0)
-		if by and by.team < 4 and v.team >= 0 and v.team < 4: money[by.team] += 80; money[v.team] = int(money[v.team] * 0.85)
-		if v.team >= 0 and v.team < 4: safe_sig[v.team] = true
+		if by and by.team < D.N and v.team >= 0 and v.team < D.N: money[by.team] += 80; money[v.team] = int(money[v.team] * 0.85)
+		if v.team >= 0 and v.team < D.N: safe_sig[v.team] = true
 		v.tubs = []; v.arms = []; v.parts = []; v.sig = ""
 	_explode(v.pos + Vector3(0, 1, 0), 5.0, 30, 60, by, v.id)
 func _veh_rules(v: Veh, dt: float) -> void:
@@ -416,7 +422,7 @@ func _veh_rules(v: Veh, dt: float) -> void:
 		if v.kind == "truck" and time - v.hurt > 150 and _far(v.home, 25):
 			v.dead = false; v.setup("truck"); v.pos = v.home; v.yaw = v.home_yaw; v.team = -1; v.waffles = 10; v.cups = 10; v.spr = 0; v.sig = ""; v.maxhp = 850; v.hp = 850; ev(["respawn", v.id])
 		return
-	if v.sig == "" and v.sig_t > 0 and time > v.sig_t and v.team >= 0 and v.team < 4: v.sig = D.FAMS[v.team]; v.sig_t = 0; ev(["sigback", v.team])
+	if v.sig == "" and v.sig_t > 0 and time > v.sig_t and v.team >= 0 and v.team < D.N: v.sig = D.FAMS[v.team]; v.sig_t = 0; ev(["sigback", v.team])
 	# Überfahren
 	var sp := v.speed()
 	if sp > 6.5:
@@ -501,7 +507,7 @@ func enter(c: Chr, v: Veh, s: int) -> void:
 		var lost := v.team; ev(["steal", c.team, lost, v.id]); stats.steal += 1; var old := truck_of(c.team); v.team = c.team
 		if old: old.team = -1; old.sell = {}; ev(["swap", old.id])
 		for i in v.seats.size(): if v.seats[i] >= 0 and chrs[v.seats[i]].team != c.team: leave(chrs[v.seats[i]])
-		if lost >= 0 and lost < 4: safe_sig[lost] = true
+		if lost >= 0 and lost < D.N: safe_sig[lost] = true
 func swap_seat(c: Chr, s := -1) -> void:
 	if c.inside():
 		var w: Veh = vehs[c.roof]
@@ -617,7 +623,7 @@ func popular(d: int, t: int, p: float) -> void:
 	pop[d][t] = minf(100, pop[d][t] + p)
 	if pop[d][t] >= 100 and owner[d] != t:
 		owner[d] = t; stats.take += 1; ev(["take", d, t, o]); money[t] += 40
-		for q in 4: if q != t: pop[d][q] = 0.0
+		for q in D.N: if q != t: pop[d][q] = 0.0
 func scare(p: Vector3, r: float, by_team: int) -> void:
 	for k in cust:
 		if k.st < 2 and k.p.distance_to(p) < r and vehs[k.veh].team != by_team: k.st = 3; k.t = 0.0
@@ -691,7 +697,7 @@ func options(c: Chr) -> Array:
 	if held == "":
 		# eigene Leute zuerst
 		for q in chrs.filter(func(x): return x.team == c.team) + chrs.filter(func(x): return x.team != c.team):
-			if q.alive or q.held_by >= 0 or q.team == 4: continue
+			if q.alive or q.held_by >= 0 or q.team == D.POL: continue
 			var near: bool = q.pos.distance_to(c.pos) < 2.4 or (q.in_veh >= 0 and near_veh(c) == vehs[q.in_veh])
 			if not near: continue
 			if q.team == c.team: o.append({"k": "revive", "a": q.id, "label": "%s wiederbeleben" % q.name, "d": D.REVIVE_DEFI if c.items.has("defi") else D.REVIVE})
@@ -760,7 +766,7 @@ func _inside_opts(c: Chr, v: Veh, o: Array, held: String) -> void:
 				else: o.append({"k": "seat", "a": 0, "label": "Ans Steuer", "d": 0.0})
 				if not foe and v.team == c.team: o.append({"k": "seat", "a": 2, "label": "Aufs Dach" if v.count("cannon") == 0 else "An die Kanone", "d": 0.0})
 func _lager_opts(c: Chr, o: Array, held: String) -> void:
-	for t in 4:
+	for t in D.N:
 		var L: Dictionary = lager[t]; var P: Dictionary = city.lager[t]
 		if P.pos.distance_to(c.pos) > 11: continue
 		if t == c.team:
@@ -813,7 +819,7 @@ func _act_done(c: Chr, a: Dictionary) -> void:
 		"seat": take_seat(c, vehs[c.roof], a.a)
 		"board":
 			var v: Veh = vehs[a.a]; v.door = time + (6.0 if v.team >= 0 and v.team != c.team else 1.6); go_in(c, v); ev(["door", v.id, c.pos])
-			if v.team >= 0 and v.team < 4 and v.team != c.team: v.hurt = time; ev(["msgt", v.team, "%s ist hinten in eurem Wagen!" % c.name]); ev(["boarded", v.id, c.id]); stats.board += 1
+			if v.team >= 0 and v.team < D.N and v.team != c.team: v.hurt = time; ev(["msgt", v.team, "%s ist hinten in eurem Wagen!" % c.name]); ev(["boarded", v.id, c.id]); stats.board += 1
 		"robsig":
 			var v: Veh = vehs[a.a]; if v.sig == "": return
 			c.carry = {"k": "tub", "a": v.sig, "n": 10}; v.sig = ""; v.sig_t = time + D.SIG_BACK; stats.steal += 1; ev(["msgt", v.team, "%s haben eure Signature geklaut!" % D.TEAM[c.team]]); ev(["grab", c.id])

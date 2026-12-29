@@ -1,26 +1,30 @@
 class_name D
 # Alle Zahlen und Namen des Spiels an einem Ort. Hier wird ausbalanciert.
-const FAMS := ["chili", "ink", "cheese", "atom"]
-const TEAM := ["Die Scharfen", "Tiefsee-Bande", "Käsebarone", "Die Strahlenden", "Polizei"]
-const SIG := ["Chili-Lava", "Tintenfisch-Tinte", "Stinkekäse", "Atom-Waldmeister"]
-const COL := [Color("f0431f"), Color("6a45c8"), Color("f2c21a"), Color("35b84a"), Color("2f5cc8")]
-const COLD := [Color("7d150f"), Color("1c1236"), Color("8a5c0c"), Color("123d22"), Color("14213f")]
+const N := 8                # Familien
+const POL := 8              # die Polizei zählt als Team danach
+static var size := 3        # Leute je Familie
+const FAMS := ["chili", "ink", "cheese", "atom", "gold", "uni", "mint", "soap"]
+const TEAM := ["Die Scharfen", "Tiefsee-Bande", "Käsebarone", "Die Strahlenden", "Die Goldjungs", "Die Einhörner", "Die Heringe", "Die Saubermänner", "Polizei"]
+const SIG := ["Chili-Lava", "Tintenfisch-Tinte", "Stinkekäse", "Atom-Waldmeister", "Goldstaub-Trüffel", "Einhorn-Kotze", "Zahnpasta-Hering", "Waschpulver-Blaubeere"]
+const COL := [Color("f0431f"), Color("6a45c8"), Color("f2c21a"), Color("35b84a"), Color("8a5230"), Color("ff6fbe"), Color("22c3c0"), Color("2f7df2"), Color("3b4256")]
+const COLD := [Color("7d150f"), Color("1c1236"), Color("8a5c0c"), Color("123d22"), Color("2e1a10"), Color("8a1f6c"), Color("0b4a52"), Color("10265c"), Color("14182a")]
 const NORMAL := ["vanille", "schoko", "erdbeere", "zitrone"]
-const FLAV := {"vanille": "Vanille", "schoko": "Schoko", "erdbeere": "Erdbeere", "zitrone": "Zitrone", "chili": "Chili-Lava", "ink": "Tinte", "cheese": "Stinkekäse", "atom": "Waldmeister"}
-const FCOL := {"vanille": Color("fff0c0"), "schoko": Color("7a4326"), "erdbeere": Color("ff7fa8"), "zitrone": Color("fff04a"), "chili": Color("ff4a10"), "ink": Color("4a2a90"), "cheese": Color("f0b800"), "atom": Color("6dff1e")}
+const FLAV := {"vanille": "Vanille", "schoko": "Schoko", "erdbeere": "Erdbeere", "zitrone": "Zitrone", "chili": "Chili-Lava", "ink": "Tinte", "cheese": "Stinkekäse", "atom": "Waldmeister", "gold": "Trüffel", "uni": "Einhorn", "mint": "Hering", "soap": "Waschpulver"}
+const FCOL := {"vanille": Color("fff0c0"), "schoko": Color("7a4326"), "erdbeere": Color("ff7fa8"), "zitrone": Color("fff04a"), "chili": Color("ff4a10"), "ink": Color("4a2a90"), "cheese": Color("f0b800"), "atom": Color("6dff1e"), "gold": Color("a8703a"), "uni": Color("ff8fd0"), "mint": Color("5ff0e4"), "soap": Color("5a9cff")}
 const DIST := ["Jahrmarkt", "Altstadt", "Hafen", "Stadtpark", "Marktplatz", "Strand", "Villen", "Bahnhof", "Industrie"]
-const DSTART := [0, 0, 1, 2, -1, 1, 2, 3, 3]
+const DSTART := [0, 4, 1, 5, -1, 6, 2, 7, 3]
 const DLIKE := ["erdbeere", "schoko", "zitrone", "erdbeere", "vanille", "zitrone", "schoko", "vanille", "schoko"]
-const HOME := [0, 2, 6, 8]
-const NAMES := [["Tony Peperoni", "Carla Chili", "Enzo Inferno"], ["Kalle Krake", "Tinta Tentakel", "Käpt'n Kalmar"], ["Baron Brie", "Greta Gouda", "Leo Limburger"], ["Dr. Glüh", "Uta Uran", "Wally Wald"]]
+const HOME := [0, 2, 6, 8, 1, 3, 5, 7]
+const NAMES := [["Tony Peperoni", "Carla Chili", "Enzo Inferno"], ["Kalle Krake", "Tinta Tentakel", "Käpt'n Kalmar"], ["Baron Brie", "Greta Gouda", "Leo Limburger"], ["Dr. Glüh", "Uta Uran", "Wally Wald"], ["Don Trüffel", "Goldie Karat", "Barren-Bernd"], ["Glitzer-Gitte", "Horst Horn", "Ronny Regenbogen"], ["Hein Hering", "Molly Minze", "Käpt'n Karies"], ["Wanda Wasch", "Schorsch Schaum", "Bubi Blubber"]]
 
 # ---- Regeln
 const SAFE := 180.0
+const FINALE := 720.0       # ab hier kommt keine Familie mehr zurück, wenn alle umgekippt sind
 const CUSTOMERS := 5
-const STOP_COOLDOWN := 240.0
+const STOP_COOLDOWN := 150.0
 const STOP_RADIUS := 34.0
-const POP_OK := 17.0        # 6 Kunden für ein neutrales Viertel, rund 11 für ein fremdes
-const POP_SPR := 23.0
+const POP_OK := 20.0        # ein voller Halt mit 5 Kunden reicht für ein freies Viertel, für ein fremdes rund zwei
+const POP_SPR := 27.0
 const POP_BAD := -8.0
 const POP_FLOOR := 50.0
 const SIG_BACK := 120.0
@@ -89,6 +93,7 @@ static func price(k: String) -> int:
 	if k.begins_with("tub:"): return PRICES.tub
 	if PARTS.has(k): return PARTS[k].cost
 	return PRICES.get(k, 50)
+static func nul() -> Array: var a := []; a.resize(N); a.fill(0.0); return a
 static var _lib: Dictionary
 static func mesh(n: String) -> Mesh:
 	if _lib.is_empty(): _lib = load("res://assets/models.res").get_meta("m")

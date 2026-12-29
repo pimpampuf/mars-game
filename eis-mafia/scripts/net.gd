@@ -89,7 +89,7 @@ func _exit_tree() -> void:
 @rpc("any_peer", "reliable") func _hello(nm: String, team: int, ver: String) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if ver != VERSION: _no.rpc_id(id, "Ihr habt verschiedene Versionen. Ladet beide die neueste."); return
-	nm = nm.strip_edges().left(16); team = clampi(team, 0, 3); peers[id] = {"name": nm if nm != "" else "Gast", "team": team, "chr": -1}
+	nm = nm.strip_edges().left(16); team = clampi(team, 0, D.N - 1); peers[id] = {"name": nm if nm != "" else "Gast", "team": team, "chr": -1}
 	if s: _seat(id); main.hud.toast("%s ist dabei!" % peers[id].name, Color("8aff6a"))
 	else: lobby()
 @rpc("authority", "reliable") func _no(why: String) -> void: stop(); main.fail(why)
@@ -99,7 +99,12 @@ func lobby() -> void:
 @rpc("authority", "reliable") func _lobby(l: Array) -> void: main.lobby_list(l)
 func _seat(id: int) -> void:
 	var q: Dictionary = peers[id]; var best: Chr = null
-	for t in [q.team, (q.team + 1) % 4, (q.team + 2) % 4, (q.team + 3) % 4]:
+	for c in s.chrs: if c.peer == id: best = c
+	if best == null and not s.fill and not s.out[q.team]:
+		# Team ohne Bots: Wer später kommt, bekommt einen eigenen neuen Platz
+		var l: Array = s.chrs.filter(func(c): return c.team == q.team)
+		if l.size() < D.size and l.all(func(c): return c.peer != 0): best = s.add_chr(q.team, l.size()); best.pos = s.city.lager[q.team].door; s.ev(["chr+", best.id])
+	for t in range(D.N).map(func(i): return (q.team + i) % D.N) if best == null else []:
 		if s.out[t]: continue
 		for c in s.chrs: if c.team == t and c.peer == 0 and (best == null or (c.alive and not best.alive)): best = c
 		if best: break
@@ -107,6 +112,7 @@ func _seat(id: int) -> void:
 	best.peer = id; best.name = q.name; best.act = {}; best.mv = Vector3.ZERO; best.fire = false; q.chr = best.id
 	if best.veh >= 0: s.vehs[best.veh].driver_peer = id if best.seat == 0 else s.vehs[best.veh].driver_peer
 	_start.rpc_id(id, s.skill, best.id, best.pos, state(), s.time)
+func lobby_players() -> Array: return peers.keys().map(func(k): return {"peer": k, "name": peers[k].name, "team": peers[k].team})
 func begin(sim: Sim) -> void: s = sim; sent = state(); for id in peers: _seat(id)
 @rpc("authority", "reliable") func _start(skill: int, me: int, pos: Vector3, st: Dictionary, tm: float) -> void:
 	target = {}; vtarget = {}; main.start_client(skill, me, pos, st, tm)
@@ -124,14 +130,14 @@ func cst(c: Chr) -> Array: return [c.peer, c.name, c.team, c.slot, ceilf(c.hp), 
 func vst(v: Veh) -> Array: return [v.kind, v.team, v.look, ceilf(v.hp), v.maxhp, v.dead, v.seats.duplicate(), v.parts.map(func(p): return [p.t, p.s]), v.tubs.map(func(t): return [t.f, t.n]), v.sig, v.waffles, v.cups, v.spr, v.arms.duplicate(true), v.corpses.duplicate(), {} if v.sell.is_empty() else {"left": v.sell.left, "stop": v.sell.stop}, v.freeze > 0, v.driver_peer, v.door > s.time]
 func state() -> Dictionary:
 	var o := {"g": s.ground.map(func(g): return [g.id, g.k, g.n, g.pos]), "loot": s.loot.duplicate(), "money": s.money.duplicate(), "owner": s.owner.duplicate(), "pop": s.pop.map(func(p): return p.map(func(x): return roundf(x))), "out": s.out.duplicate(), "dealer": s.dealer.duplicate(true), "safe": s.safe_sig.duplicate(), "wipe": s.wipe.duplicate(), "misc": [s.police, s.winner, s.votes.duplicate()], "stops": s.stops.map(func(q): return q.p), "spot": s.spotted.keys(), "att": s.attack.duplicate(true), "cu": s.cust.map(func(k): return [k.id, k.want, k.look, k.veh])}
-	for t in 4: var L: Dictionary = s.lager[t]; o["l%d" % t] = [L.tubs.duplicate(true), L.open, L.by, L.taken, L.trap, L.cd, L.rest, L.since]
+	for t in D.N: var L: Dictionary = s.lager[t]; o["l%d" % t] = [L.tubs.duplicate(true), L.open, L.by, L.taken, L.trap, L.cd, L.rest, L.since]
 	for c in s.chrs: o["c%d" % c.id] = cst(c)
 	for v in s.vehs: o["v%d" % v.id] = vst(v)
 	return o
 func apply(o: Dictionary) -> void:
 	var ks := o.keys(); ks.sort()
-	for i in range(s.vehs.size(), 80): if o.has("v%d" % i): _apv(i, o["v%d" % i])
-	for i in range(s.chrs.size(), 80): if o.has("c%d" % i): _apc(i, o["c%d" % i])
+	for i in range(s.vehs.size(), 120): if o.has("v%d" % i): _apv(i, o["v%d" % i])
+	for i in range(s.chrs.size(), 120): if o.has("c%d" % i): _apc(i, o["c%d" % i])
 	for k in ks:
 		var a = o[k]
 		match k:

@@ -183,7 +183,7 @@ func _occluder() -> void:
 	var o := ArrayOccluder3D.new(); o.set_arrays(V, I); var n := OccluderInstance3D.new(); n.occluder = o; add_child(n); get_viewport().use_occlusion_culling = true
 func _lagers() -> void:
 	D.mesh("x_cube")
-	for i in 4:
+	for i in D.N:
 		var L: Dictionary = s.city.lager[i]; var g: Array = LagerPlan.GATE; var gt := Node3D.new(); gt.position = s.city.lloc(i, Vector3(g[0], 0, g[1])); gt.rotation.y = L.yaw; add_child(gt); gates.append(gt)
 		for k in 6: var m := D.mi("x_cube", gt, Vector3(0, 0.32 + k * 0.63, 0)); m.scale = Vector3(g[2], 0.58, 0.16); D.tint(m, [D.COL[i].darkened(0.15 if k % 2 else 0.0)])
 		if D._lib.has("b_lager_in"): var m := D.mi("b_lager_in", self, L.pos, L.yaw); m.visibility_range_end = 48; D.tint(m, [Color(D.COL[i]).lightened(0.35), D.COLD[i]])
@@ -196,7 +196,7 @@ func update(dt: float, cam: Vector3) -> void:
 		_own = s.owner.duplicate(); var a: Array = []
 		for d in 9: var o: int = s.owner[d]; var c: Color = D.COL[o] if o >= 0 else Color(0, 0, 0, 0); c.a = 1.0 if o >= 0 else 0.0; a.append(c)
 		street.set_shader_parameter("own", a)
-	for i in 4:
+	for i in D.N:
 		gates[i].position.y = lerpf(gates[i].position.y, 3.7 if s.lager[i].open else 0.0, 1 - exp(-(3.0 if s.lager[i].open else 9.0) * dt)); gates[i].scale.y = 1.0 if gates[i].position.y < 0.3 else maxf(0.12, 1.0 - gates[i].position.y / 4.2)
 		var q: Dictionary = stock[i]; q.node.visible = q.node.position.distance_squared_to(cam) < 1600
 		if not q.node.visible: continue

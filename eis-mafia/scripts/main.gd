@@ -3,7 +3,7 @@ extends Node3D
 var s: Sim; var view: View; var me: Chr = null
 var hud: Hud; var net: Net; var snd: Snd; var menu: Menu
 var cam: Camera3D
-var my_name := "Boss"; var my_team := 0; var skill := 1; var sens := 1.0; var vol := 0.8; var gfx := 1; var quality: Quality
+var my_name := "Boss"; var my_team := 0; var skill := 1; var fill := true; var sens := 1.0; var vol := 0.8; var gfx := 1; var quality: Quality
 var yaw := 0.0; var pitch := -0.1; var dist := 4.0; var fov := 70.0; var mode := "menu"
 var watch := 0; var look_t := 0.0; var recoil := 0.0; var paused := false; var flav := 0; var campos := Vector3.ZERO; var camfoc := Vector3.ZERO; var snapcam := true
 var firing := false; var hot_t := 0.0; var autotest := {}; var climbfix := 0.0; var ended := false; var menu_a := 0.0
@@ -21,9 +21,9 @@ func _ready() -> void:
 	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "perf": "perftest", "karte": "kartentest"}.get(autotest.test, "playtest")).new())
 func load_cfg() -> void:
 	var c := ConfigFile.new(); if c.load("user://einstellungen.cfg") != OK: return
-	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); sens = c.get_value("a", "sens", 1.0); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "grafik", 1); quality.show_fps = c.get_value("a", "fps", true); quality.r.h = c.get_value("a", "hoehe", 1080.0)
+	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); fill = c.get_value("a", "auffuellen", true); sens = c.get_value("a", "sens", 1.0); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "grafik", 1); quality.show_fps = c.get_value("a", "fps", true); quality.r.h = c.get_value("a", "hoehe", 1080.0)
 func save_cfg() -> void:
-	var c := ConfigFile.new(); for k in [["name", my_name], ["team", my_team], ["skill", skill], ["sens", sens], ["vol", vol], ["grafik", gfx], ["fps", quality.show_fps], ["hoehe", quality.r.h if gfx == 1 else 1080.0]]: c.set_value("a", k[0], k[1])
+	var c := ConfigFile.new(); for k in [["name", my_name], ["team", my_team], ["skill", skill], ["auffuellen", fill], ["sens", sens], ["vol", vol], ["grafik", gfx], ["fps", quality.show_fps], ["hoehe", quality.r.h if gfx == 1 else 1080.0]]: c.set_value("a", k[0], k[1])
 	c.save("user://einstellungen.cfg")
 func apply_cfg() -> void: AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, vol))); quality.apply(gfx, view)
 func _clear() -> void:
@@ -34,10 +34,11 @@ func to_menu(msg := "") -> void:
 	net.stop(); _clear(); var q := Sim.new(); q.start(randi(), [], 1); q.time = 185.0; _world(q); mode = "menu"; hud.visible = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.open("main", msg); snd.play_music("menu", -9); net.listen()
 func fail(why: String) -> void: to_menu(why)
 func play(online := false) -> void:
-	_clear(); var q := Sim.new(); q.my_peer = 1; q.start(randi(), [{"peer": 1, "name": my_name, "team": my_team}], skill); _world(q); me = s.chrs.filter(func(c): return c.peer == 1)[0]; _begin(); net.s = null
+	_clear(); var q := Sim.new(); q.my_peer = 1; var pl: Array = [{"peer": 1, "name": my_name, "team": my_team}]; if online: pl.append_array(net.lobby_players())
+	q.start(randi(), pl, skill, fill); _world(q); me = s.chrs.filter(func(c): return c.peer == 1)[0]; _begin(); net.s = null
 	if online: net.begin(s)
 func start_client(sk: int, id: int, pos: Vector3, st: Dictionary, tm: float) -> void:
-	_clear(); var q := Sim.new(); q.host = false; q.my_peer = multiplayer.get_unique_id(); q.start(1, [], sk); q.send_fn = net.cmd; q.time = tm; net.s = q; net.apply(st); _world(q); me = s.chrs[id]; me.pos = pos; _begin()
+	_clear(); var q := Sim.new(); q.host = false; q.my_peer = multiplayer.get_unique_id(); q.start(1, [], sk); q.chrs.resize(st.keys().filter(func(k): return k.length() > 1 and k[0] == "c" and k.substr(1).is_valid_int()).size()); q.send_fn = net.cmd; q.time = tm; net.s = q; net.apply(st); _world(q); me = s.chrs[id]; me.pos = pos; _begin()
 func _begin() -> void:
 	mode = "game"; view.me = me; hud.start(); hud.visible = true; menu.close(); vm.setup(D.FAMS[me.team]); ego = -1; egoseat = -9; outview = false; yaw = me.yaw; pitch = -0.12; snapcam = true; snd.play_music("", 0); capture(true)
 func capture(on: bool) -> void: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on and not autotest.has("test") else Input.MOUSE_MODE_VISIBLE
@@ -118,8 +119,11 @@ func _fire() -> bool:
 	cmd(["fire", aim_dir()])
 	if not s.host: me.cool = D.CANNON.rate if s.gunner(me) else D.WEAPONS[me.weapon].rate
 	return true
+# Kurzer Stoß im Blickfeld, federt zurück
+var fk := 0.0; var fkv := 0.0; var croll := 0.0
+func punch(x: float) -> void: fkv += x * 14.0
 func kick(k: String) -> void:
-	var a: float = {"pistol": 0.012, "shotgun": 0.05, "smg": 0.0055, "rifle": 0.045, "launcher": 0.035, "cannon": 0.01}[k]; pitch += a; recoil += a * 0.7; yaw += randf_range(-1, 1) * a * 0.3; view.shake = minf(1, view.shake + a * 5)
+	var a: float = {"pistol": 0.015, "shotgun": 0.062, "smg": 0.0065, "rifle": 0.055, "launcher": 0.045, "cannon": 0.014}[k]; punch({"pistol": 1.2, "shotgun": 5.0, "smg": 0.7, "rifle": 4.5, "launcher": 3.8, "cannon": 2.0}[k]); pitch += a; recoil += a * 0.7; yaw += randf_range(-1, 1) * a * 0.3; view.shake = minf(1, view.shake + a * 5)
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var k: float = 0.0024 * sens * (0.55 if me and me.aim and me.veh < 0 else 1.0) * (0.45 if me and me.aim and me.weapon == "rifle" else 1.0); yaw = wrapf(yaw - e.relative.x * k, -PI, PI); pitch = clampf(pitch - e.relative.y * k, -1.2, 0.95); look_t = 0.0
@@ -206,9 +210,10 @@ func _ego_cam(dt: float, id: int) -> void:
 	if seat == 0: eye = eye.lerp(Vector3(0.28, 2.3, -0.85), smoothstep(1.7, 2.7, absf(rel) if backt < 0.5 else PI))   # zum Umdrehen in den Durchgang lehnen
 	look_t += dt; campos = eye if snapcam or seat == -1 else campos.lerp(eye, 1 - exp(-16 * dt)); snapcam = false
 	cam.global_transform = Transform3D(fr.basis * Basis.from_euler(Vector3(pitch if backt < 0.5 else -0.12, look, 0)), fr * campos); cam.near = 0.05; dist = 0
-	fov = lerpf(fov, want, 1 - exp(-10 * dt)); cam.fov = fov; _shake(0.6)
+	fov = lerpf(fov, want, 1 - exp(-10 * dt)); _punch(dt); _shake(0.6)
 	var ice := ""; var fl := flavs(); if seat == 1 and fl.size(): vm.col = D.FCOL[fl[posmod(flav, fl.size())][0]]; if not v.sell.is_empty(): ice = "i_cone"
 	vm.wheel = w.steer.global_transform if seat == 0 else null; vm.update(dt, me, backt < 0.3, seat == 1, yaw, pitch, ice)
+func _punch(dt: float) -> void: dt = minf(dt, 0.04); fkv += (-fk * 420 - fkv * 26) * dt; fk = clampf(fk + fkv * dt, -8, 9); cam.fov = clampf(fov + fk, 15, 110)
 func _shake(k: float) -> void:
 	var q := view.shake * view.shake * 0.5 * k; if q > 0.001: var t := Time.get_ticks_msec() / 1000.0; cam.rotate_object_local(Vector3.RIGHT, sin(t * 61) * q * 0.06); cam.rotate_object_local(Vector3.UP, sin(t * 53 + 1) * q * 0.06); cam.rotate_object_local(Vector3.BACK, sin(t * 47 + 2) * q * 0.07)
 func _camera(dt: float, a: float) -> void:
@@ -222,7 +227,7 @@ func _camera(dt: float, a: float) -> void:
 	look_t += dt; var foc := Vector3.ZERO; var d := 4.0; var side := 0.0; var want := 70.0; var y := yaw; var p := pitch; var k := 30.0; var fixed := false; var pos := Vector3.ZERO
 	recoil = maxf(0, recoil - dt * 0.25); if recoil > 0: pitch -= dt * 0.25 * 0.8
 	if mode == "menu":
-		menu_a += dt * 0.05; var tr = s.truck_of(int(menu_a * 0.8) % 4); foc = (view.vpos(tr, a) if tr else Vector3.ZERO) + Vector3(0, 2, 0); y = menu_a; p = -0.28; d = 15.0; k = 3.0; side = 3.5
+		menu_a += dt * 0.05; var tr = s.truck_of(int(menu_a * 0.8) % D.N); foc = (view.vpos(tr, a) if tr else Vector3.ZERO) + Vector3(0, 2, 0); y = menu_a; p = -0.28; d = 15.0; k = 3.0; side = 3.5
 	else:
 		var c := me
 		if not me.alive:
@@ -252,6 +257,10 @@ func _camera(dt: float, a: float) -> void:
 		var sh := b.x * side; var sl := s.city.ray(camfoc, sh.normalized(), absf(side) + 0.25) - 0.25 if side != 0 else 0.0; var o := camfoc + sh.normalized() * clampf(sl, 0, absf(side)) if side != 0 else camfoc
 		var hit := s.city.ray(o, b.z, d + 0.3) - 0.3; var td := clampf(hit, 0.35, d); dist = lerpf(dist, td, 1 - exp(-(40.0 if td < dist else 7.0) * dt)); campos = o + b.z * dist; campos.y = maxf(campos.y, 0.25); cam.global_position = campos; cam.global_basis = b
 	snapcam = false
-	fov = lerpf(fov, want, 1 - exp(-10 * dt)); cam.fov = fov
+	fov = lerpf(fov, want, 1 - exp(-10 * dt)); _punch(dt)
+	# in Kurven legt sich die Kamera leicht mit hinein
+	var cr := 0.0; if mode == "game" and me and me.alive and me.veh >= 0 and me.seat == 0: var dv: Veh = s.vehs[me.veh]; cr = clampf(-dv.st * dv.speed() * 0.0028 - dv.vel.dot(Vector2(cos(dv.yaw), -sin(dv.yaw))) * 0.004, -0.08, 0.08)
+	croll = lerpf(croll, cr, 1 - exp(-5 * dt)); cam.rotate_object_local(Vector3.BACK, croll)
+	if mode == "game" and me and me.veh >= 0 and me.seat == 0 and s.vehs[me.veh].speed() > 17: view.shake = maxf(view.shake, 0.16 if not s.vehs[me.veh].boosting else 0.3)
 	_shake(1.0)
 	if me and mode == "game": view.pup[me.id].visible = view.pup[me.id].visible and dist > 0.7

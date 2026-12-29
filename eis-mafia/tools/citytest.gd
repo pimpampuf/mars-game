@@ -7,7 +7,7 @@ func _init() -> void:
 		for x in [-1, 0, 1]: for z in [-1, 0, 1]: if c.road_dist(City.loc(h[0], h[1], x * h[2].x, z * h[2].y)) < 7.5: bad += 1
 	print("Häuser auf Straßen: ", bad); var o := City.center(4)
 	for q in c.shops: var w := c.walk_path(o, q.pos); if w.is_empty() or w[-1].distance_to(q.pos) > 2.5: print("FEHLER Laden nicht erreichbar ", q)
-	for t in 4:
+	for t in D.N:
 		var L: Dictionary = c.lager[t]; var w := c.walk_path(o, L.door); if w.is_empty() or w[-1].distance_to(L.door) > 2.5: print("FEHLER Lagertür ", t)
 		c.set_gate(t, true); for k in ["fridge", "safe", "rack", "in", "bench"]: w = c.walk_path(L.door, L[k]); if w.is_empty() or w[-1].distance_to(L[k]) > 2.4: print("FEHLER Lager ", t, " ", k, " ", w[-1].distance_to(L[k]) if w.size() else -1)
 		c.set_gate(t, false); w = c.walk_path(o, L.in); if w.size() and c.in_lager(w[-1]) >= 0: print("FEHLER Lager offen ", t)

@@ -1,10 +1,11 @@
 class_name Veh
 extends RefCounted
 # Ein Fahrzeug: Zustand und Fahrphysik (gewollt übertrieben, mit Driften).
+var drt := 0.0; var push := 0.0      # Driftschub
 const KIND := {
-	"truck": {"hw": 1.28, "hl": 3.5, "top": 3.12, "m": 1.0, "vmax": 19.0, "acc": 11.0, "turn": 1.75, "hp": 1000.0, "seats": 3},
+	"truck": {"hw": 1.28, "hl": 3.5, "top": 3.12, "m": 1.0, "vmax": 20.5, "acc": 14.0, "turn": 1.85, "hp": 1000.0, "seats": 3},
 	"cool": {"hw": 1.3, "hl": 3.2, "top": 3.46, "m": 1.2, "vmax": 11.0, "acc": 7.0, "turn": 1.6, "hp": 700.0, "seats": 1},
-	"car": {"hw": 0.92, "hl": 1.98, "top": 1.8, "m": 0.55, "vmax": 24.0, "acc": 13.0, "turn": 2.1, "hp": 220.0, "seats": 3},
+	"car": {"hw": 0.92, "hl": 1.98, "top": 1.8, "m": 0.55, "vmax": 25.0, "acc": 16.0, "turn": 2.1, "hp": 220.0, "seats": 3},
 	"police": {"hw": 0.92, "hl": 1.98, "top": 1.8, "m": 0.7, "vmax": 26.0, "acc": 14.0, "turn": 2.2, "hp": 420.0, "seats": 3},
 	"moped": {"hw": 0.4, "hl": 0.85, "top": 1.0, "m": 0.2, "vmax": 26.0, "acc": 15.0, "turn": 2.6, "hp": 90.0, "seats": 2},
 }
@@ -102,10 +103,16 @@ func step(dt: float, thr: float, steer: float, hb: bool, nit: bool, s) -> void:
 	if thr > 0: vf += a * thr * (1.6 if vf < 0 else 1.0) * clampf(1.15 - vf / vm, -0.6, 1.0) * dt
 	elif thr < 0: vf += a * thr * (2.3 if vf > 0.5 else 0.8) * (1.0 if vf > -vm * 0.4 else 0.0) * dt
 	else: vf = move_toward(vf, 0, (2.0 + absf(vf) * 0.35) * dt)
-	if hb: vf = move_toward(vf, 0, 7.0 * dt)
-	st = move_toward(st, steer, dt * 6.0)
+	# Driften lädt einen Schub: Leertaste halten und lenken, beim Loslassen schießt der Wagen nach vorn
+	if hb and absf(vs) > 2.5 and vf > 5.0: drt = minf(2.0, drt + dt)
+	elif drt > 0.0:
+		if drt > 0.55 and thr > 0 and not hb: vf += 3.0 + 3.0 * drt; push = 0.55; s.ev(["schub", id])
+		drt = 0.0
+	push = maxf(0, push - dt); if push > 0: boosting = true
+	if hb: vf = move_toward(vf, 0, (3.5 if absf(steer) > 0.2 and thr > 0 else 8.0) * dt)
+	st = move_toward(st, steer, dt * 7.5)
 	var t: float = KIND[kind].turn
-	yaw -= st * t * clampf(vf / 6.5, -1, 1) / (1.0 + absf(vf) * 0.022) * (1.55 if hb else 1.0) * dt
+	yaw -= st * t * clampf(vf / 6.5, -1, 1) / (1.0 + absf(vf) * 0.022) * (1.7 if hb else 1.0) * dt
 	f = fwd2(); rt = Vector2(-f.y, f.x); var nv := f * vf + rt * vs
 	vf = nv.dot(f); vs = nv.dot(rt); var gr := 1.7 if hb else (3.2 if absf(vs) > 5.0 else 6.5)
 	vs *= exp(-gr * dt); vel = f * vf + rt * vs; drift = absf(vs)

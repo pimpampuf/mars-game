@@ -5,7 +5,12 @@ FAM=dict(
  chili=dict(name='DIE SCHARFEN',main='#e8391c',dark='#7d150f',line='#ff9a3c',shirt='#ffe9c9',tie='#ff8a00',ice='#ff3d0a',skin='#e9a27c',hair='#3a1410'),
  ink=dict(name='TIEFSEE-BANDE',main='#3a2466',dark='#1c1236',line='#a07be8',shirt='#cfd6ff',tie='#c04de0',ice='#2a1450',skin='#9a87d8',hair='#241244'),
  cheese=dict(name='KÄSEBARONE',main='#f2c21a',dark='#8a5c0c',line='#fff0a0',shirt='#fffbe8',tie='#6aa32a',ice='#f7d42c',skin='#f2c39a',hair='#c98a2a'),
- atom=dict(name='DIE STRAHLENDEN',main='#2f9e3f',dark='#123d22',line='#b8ff4a',shirt='#e6ffe0',tie='#b8ff2a',ice='#7dff2a',skin='#d9b592',hair='#e8ffe0'))
+ atom=dict(name='DIE STRAHLENDEN',main='#2f9e3f',dark='#123d22',line='#b8ff4a',shirt='#e6ffe0',tie='#b8ff2a',ice='#7dff2a',skin='#d9b592',hair='#e8ffe0'),
+ gold=dict(name='GOLDJUNGS',main='#7a4526',dark='#2e1a10',line='#f0b93a',shirt='#fff3d0',tie='#f0b020',ice='#8a5230',skin='#eab58c',hair='#2a1a12'),
+ uni=dict(name='EINHÖRNER',main='#ff5cb4',dark='#8a1f6c',line='#ffd0f0',shirt='#fff6ff',tie='#7ae0ff',ice='#ff8fd0',skin='#ffd9c8',hair='#b46cff'),
+ mint=dict(name='HERINGE',main='#12a7a5',dark='#0b4a52',line='#c8fff4',shirt='#ffffff',tie='#ff5a4a',ice='#5ff0e4',skin='#e8b08c',hair='#e07a2a'),
+ soap=dict(name='SAUBERMÄNNER',main='#2468dc',dark='#10265c',line='#a8d4ff',shirt='#ffffff',tie='#ffffff',ice='#5a9cff',skin='#f0c0a0',hair='#e8ecf4'))
+S_='#ffffff'
 steel=lambda:mat('#aab2bd',.28,.9); dsteel=lambda:mat('#4a505c',.35,.85); brass=lambda:mat('#d9a441',.25,.9); rub=lambda:mat('#23222a',.7); tape=lambda:mat('#c9c4b4',.5)
 rust=lambda:noisy('#8a4a2a','#6d6a6c',14,.6); wood=lambda:noisy('#9a5a2c','#8d5127',3,.55); ice=lambda:mat('#a9e6ff',.08,0,0,.55,.5)
 def signature(p,fam,r,loc=(0,0,0)):
@@ -28,6 +33,27 @@ def signature(p,fam,r,loc=(0,0,0)):
         prism(g,[(-.6,0),(.75,0),(-.6,.62)],.55,mat('#ffd93b',.4),(0,0,.85),(0,0,.3),bev=.05)
         for x,z in ((-.3,1.1),(.12,1.02)): ball(g,.12,mat('#bd8410',.6),(x,-.27,z))
         for a,h in ((1,1.8),(3,2.1),(5,1.6)): ball(g,.22,mat('#a6d43a',.9,0,.25),(cos(a)*.9,sin(a)*.7,h),(1.4,1,.8))
+    elif fam=='gold':
+        noisy_=noisy('#5a3018','#7a4526',9,.75); ball(g,1,noisy_)
+        R=random.Random(4)
+        for i in range(14): a=R.uniform(0,6.28); b=R.uniform(-.5,1.5); d=V((cos(a)*cos(b),sin(a)*cos(b),sin(b))); ball(g,R.uniform(.07,.17),brass(),d*.98,(1,1,.6))
+        for i in range(3): prism(g,[(-.42,0),(.42,0),(.3,.26),(-.3,.26)],.42,mat('#ffcb3a',.18,.95),((i-1)*.2,(i-1)*.1,1.0+i*.24),(0,(i-1)*.12,i*.9),bev=.05)
+    elif fam=='uni':
+        for i,c in enumerate(('#ff5a7a','#ffb03a','#fff06a','#7aff9a','#6ac8ff','#c08aff')):
+            z=-.8+i*.32; r=math.sqrt(max(.08,1-z*z)); torus(g,r*.78,.3,mat(c,.25,0,.15,0,.6),(0,0,z))
+        ball(g,.8,mat('#ffd0f0',.3)); 
+        sweep(g,[(0,0,.85),(.1,0,1.6),(.05,0,2.5)],[.3,.18,.01],stripes('#fff6d8','#ffd23a',9,.35)); 
+        for a in (.4,1.7,2.9,4.1,5.3): sweep(g,[(cos(a)*.8,sin(a)*.8,.4),(cos(a)*1.15,sin(a)*1.15,-.1),(cos(a)*1.0,sin(a)*1.0,-.75)],[.2,.17,.12],mat(('#ff8fd0','#8ae8ff','#fff06a','#b88aff','#8affb0')[int(a)%5],.2,0,.1,0,.8))
+        for sx in(-1,1): ball(g,.24,mat(S_,.2),(sx*.34,-.85,.3)); ball(g,.12,mat(INK,.1),(sx*.34,-1.05,.3))
+    elif fam=='mint':
+        ball(g,1,mat('#5ff0e4',.2,0,.25,0,.6))
+        for a in range(6): c,s=cos(a*1.047),sin(a*1.047); sweep(g,[(c*.25,s*.25,1.0),(c*.85,s*.85,.62),(c*1.04,s*1.04,-.1)],[.09,.13,.05],mat('#ff4a5a' if a%2 else '#ffffff',.25))
+        f_=grp(g,(0,0,1.0),(0,-.25,.35)); m=mat('#a8c4d8',.2,.6); ball(f_,.42,m,(0,0,.75),(.55,.8,1.9)); prism(f_,[(-.1,0),(.1,0),(.42,.6),(0,.42),(-.42,.6)],.12,mat('#6f93b0',.3,.4),(0,0,1.4),(0,0,pi/2),bev=.03)
+        for sy in(-1,1): ball(f_,.12,mat(S_,.2),(.2,sy*.2,.3)); ball(f_,.06,mat(INK,.1),(.28,sy*.22,.29))
+    elif fam=='soap':
+        ball(g,1,mat('#3a72ee',.3,0,.15,0,.6)); R=random.Random(8)
+        for i in range(14): a=R.uniform(0,6.28); b=R.uniform(-.4,1.5); d=V((cos(a)*cos(b),sin(a)*cos(b),sin(b))); ball(g,R.uniform(.06,.12),mat(('#ffffff','#a8d4ff','#1c3fa8')[i%3],.4),d*.97)
+        for a,z,r in((0,1.05,.42),(2.1,1.0,.36),(4.2,1.02,.4),(1,1.5,.32),(3.4,1.45,.27),(5,1.75,.2)): ball(g,r,mat('#f4fbff',.12,0,.2,0,1),(cos(a)*.42,sin(a)*.42,z))
     else:
         ball(g,1,mat('#6dff1e',.25,0,1.1,0,.6))
         for t in ((0,0,0),(0,1.05,0),(0,-1.05,0)): torus(g,1.45,.05,mat('#d8ffb0',.3,0,1.5),(0,0,0),(1.2+t[1],t[1]*.5,0))

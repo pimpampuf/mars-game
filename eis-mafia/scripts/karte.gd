@@ -90,15 +90,15 @@ func _miniicons() -> void:
 	var col: Color = D.COL[ow] if ow >= 0 else Color("b8a890"); var hot := attacked(d) and fmod(t, 0.7) < 0.35
 	hud.rr_on(o, Rect2(x - 112, y, 224, 38), Ui.CREAM if hot else col, 14, 4); hud.txt_on(o, Vector2(x, y + 28), D.DIST[d], 25, Ui.INK if hot else Ui.CREAM, 1, true, 0 if hot else 8)
 	y += 57; hud.txt_on(o, Vector2(x, y), "frei, 100 = euer Viertel" if ow < 0 else "euer Viertel" if ow == T else "gehört: " + D.TEAM[ow], 16, Ui.CREAM, 1, false, 6); y += 8
-	for q in 4:
-		var v: float = popv.get(d * 4 + q, s.pop[d][q]); v = lerpf(v, s.pop[d][q], 0.08); popv[d * 4 + q] = v
+	for q in _top(d, 4):
+		var v: float = popv.get(d * D.N + q, s.pop[d][q]); v = lerpf(v, s.pop[d][q], 0.08); popv[d * D.N + q] = v
 		if v > 0.5: hud.bar_on(o, Rect2(x - 100, y, 200, 16), v / 100, D.COL[q]); y += 20
 func _things(at: Callable, k: float, lim: float, up: float) -> void:
 	taken.clear()
 	var T: int = hud.me.team; var o := over; var big := lim <= 0
 	var inside := func(p: Vector2, m := 0.0) -> bool: return big or p.distance_to(MID) < lim - m
 	for q in s.city.shops: var p: Vector2 = at.call(q.pos); if inside.call(p): _badge(p, 10.5 * k, KIND[q.kind][1]); _glyph(p, q.kind, 10.5 * k)
-	for i in 4:
+	for i in D.N:
 		if i == T or s.out[i]: continue
 		var p: Vector2 = at.call(s.city.lager[i].pos); if inside.call(p): _house(p, 11 * k, D.COL[i])
 	for v in s.vehs:
@@ -107,12 +107,12 @@ func _things(at: Callable, k: float, lim: float, up: float) -> void:
 		if v.kind == "truck" and v.team < 0: if inside.call(p): _truck(p, a, 8 * k, Color("cfc4b8"))
 		elif v.kind == "cool": if inside.call(p): _truck(p, a, 9 * k, Color("bff2ff"))
 		elif v.team != T and (not v.sell.is_empty() or (v.seats[0] >= 0 and s.spotted.has(v.seats[0]))):
-			var c: Color = D.COL[clampi(v.team, 0, 4)]
+			var c: Color = D.COL[clampi(v.team, 0, D.POL)]
 			if inside.call(p):
 				if not v.sell.is_empty(): var w := fmod(t * 0.8, 1.0); o.draw_arc(p, (10 + 16 * w) * k, 0, TAU, 32, Color(c, 1 - w), 3 * k, true)
 				_truck(p, a, 11 * k, c)
 	for c in s.chrs:
-		if c.team != T and c.alive and c.team < 5 and s.spotted.has(c.id) and c.veh < 0: var p: Vector2 = at.call(c.pos); if inside.call(p): o.draw_circle(p, 7 * k, Ui.INK, true, -1, true); o.draw_circle(p, 5 * k, D.COL[c.team].lightened(0.1), true, -1, true); o.draw_circle(p, 2 * k, Ui.CREAM, true, -1, true)
+		if c.team != T and c.alive and c.team <= D.POL and s.spotted.has(c.id) and c.veh < 0: var p: Vector2 = at.call(c.pos); if inside.call(p): o.draw_circle(p, 7 * k, Ui.INK, true, -1, true); o.draw_circle(p, 5 * k, D.COL[c.team].lightened(0.1), true, -1, true); o.draw_circle(p, 2 * k, Ui.CREAM, true, -1, true)
 	# eigene Ziele bleiben am Rand stehen
 	var L: Vector2 = at.call(s.city.lager[T].pos); var alarm: bool = s.lager[T].by >= 0 or s.lager[T].alarm > s.time; var col: Color = D.COL[T] if not (alarm and fmod(t, 0.5) < 0.25) else Color.WHITE
 	_pin(L, lim, func(p): _house(p, 13 * k, col), col, s.city.lager[T].pos)
@@ -152,13 +152,15 @@ func _glyph(p: Vector2, kind: String, r: float) -> void:
 		"dealer":  # Bombe
 			o.draw_circle(p + Vector2(-0.8, 1.6) * k, 5 * k, c, true, -1, true); o.draw_line(p + Vector2(2.4, -2) * k, p + Vector2(5, -5) * k, c, 2 * k, true); o.draw_circle(p + Vector2(5.6, -5.6) * k, 1.8 * k, Ui.GOLD, true, -1, true)
 		"werkstatt": o.draw_line(p + Vector2(-5, 5) * k, p + Vector2(2, -2) * k, c, 3.2 * k, true); o.draw_arc(p + Vector2(3.4, -3.4) * k, 3.3 * k, -PI / 4 + 0.75, TAU - PI / 4 - 0.75, 16, c, 2.4 * k, true)
+# Die beliebtesten Familien im Viertel
+func _top(d: int, n: int) -> Array: var l := range(D.N); l.sort_custom(func(a, b): return s.pop[d][a] > s.pop[d][b]); return l.slice(0, n)
 # ---- große Karte
 # Schiebt den Namen eines Viertels dorthin, wo er keine festen Symbole verdeckt
 func _free(d: int, at: Callable, c: Vector2) -> Vector2:
 	var key := [d, int(sheet.size.x)]
 	if lab.has(key): return lab[key]
 	var pts: Array = []; for q in s.city.shops: pts.append(at.call(q.pos))
-	for i in 4: pts.append(at.call(s.city.lager[i].pos))
+	for i in D.N: pts.append(at.call(s.city.lager[i].pos))
 	var near: Array = []; for e in range(d): if lab.has([e, key[1]]): near.append(at.call(City.center(e)) + lab[[e, key[1]]])
 	var best := Vector2(0, -8); var bs := INF
 	for ix in range(-6, 7): for iy in range(-8, 9):
@@ -172,14 +174,14 @@ func _bigicons() -> void:
 	var at := func(p: Vector3) -> Vector2: return r.position + uv(p) * r.size
 	_things(at, 1.0, 0.0, 0.0)
 	for d in 9:
-		var c: Vector2 = at.call(City.center(d)); var ow: int = s.owner[d]; var n := 0; for q in 4: n += int(s.pop[d][q] > 0.5)
+		var c: Vector2 = at.call(City.center(d)); var ow: int = s.owner[d]; var n := 0; for q in D.N: n += int(s.pop[d][q] > 0.5)
 		c += _free(d, at, c); hud.txt_on(o, c, D.DIST[d], 23, Ui.CREAM, 1, true, 9); var y := c.y + 7
-		for q in 4: if s.pop[d][q] > 0.5: hud.bar_on(o, Rect2(c.x - 48, y, 96, 13), s.pop[d][q] / 100, D.COL[q].lightened(0.12), Color(0.17, 0.08, 0.13, 0.9)); y += 15
+		for q in _top(d, 3): if s.pop[d][q] > 0.5: hud.bar_on(o, Rect2(c.x - 48, y, 96, 13), s.pop[d][q] / 100, D.COL[q].lightened(0.12), Color(0.17, 0.08, 0.13, 0.9)); y += 15
 		var f: String = D.DLIKE[d]; o.draw_circle(Vector2(c.x + hud.F.get_string_size(D.DIST[d], HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x / 2 + 15, c.y - 8), 8.5, Ui.INK, true, -1, true); o.draw_circle(Vector2(c.x + hud.F.get_string_size(D.DIST[d], HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x / 2 + 15, c.y - 8), 6, D.FCOL[f], true, -1, true)
 		if attacked(d): hud.txt_on(o, Vector2(c.x, y + 13), "wird angegriffen!", 16, Color("ffe0d0"), 1, false, 7)
 	# Legende rechts
 	var x := r.end.x + 26; var w := 268.0; var y2 := r.position.y + 40; hud.rr_on(o, Rect2(x, y2, w, 640), Ui.CREAM, 22, 5); x += 20; y2 += 38; hud.txt_on(o, Vector2(x, y2), "Familien", 25, Ui.INK, 0, true, 0); y2 += 12
-	for q in 4: hud.rr_on(o, Rect2(x, y2, w - 40, 28), D.COL[q] if not s.out[q] else Color("a89a94"), 9, 3 if q == T else 0); hud.txt_on(o, Vector2(x + 10, y2 + 21), D.TEAM[q], 17, Ui.CREAM, 0, false, 5); hud.txt_on(o, Vector2(x + w - 52, y2 + 21), "raus" if s.out[q] else str(s.districts(q)), 19, Ui.CREAM, 2, true, 5); y2 += 33
+	for q in D.N: hud.rr_on(o, Rect2(x, y2, w - 40, 28), D.COL[q] if not s.out[q] else Color("a89a94"), 9, 3 if q == T else 0); hud.txt_on(o, Vector2(x + 10, y2 + 21), D.TEAM[q], 17, Ui.CREAM, 0, false, 5); hud.txt_on(o, Vector2(x + w - 52, y2 + 21), "raus" if s.out[q] else str(s.districts(q)), 19, Ui.CREAM, 2, true, 5); y2 += 33
 	y2 += 30; hud.txt_on(o, Vector2(x, y2), "Zeichen", 25, Ui.INK, 0, true, 0); y2 += 24
 	for q in [["Du", func(p): _me(p, 0, 10, Color.WHITE)], ["Mitspieler", func(p): _me(p, 0, 8, Ui.MINT)], ["Umgekippt", func(p): _cross(p, 8)], ["Euer Wagen", func(p): _truck(p, -PI / 2, 10, D.COL[T], true)], ["Ersatzwagen", func(p): _truck(p, -PI / 2, 8, Color("cfc4b8"))], ["Kühllaster", func(p): _truck(p, -PI / 2, 9, Color("bff2ff"))], ["Lager", func(p): _house(p, 9, D.COL[T])], ["Supermarkt", func(p): _badge(p, 9, KIND.markt[1]); _glyph(p, "markt", 9)], ["Schwarzmarkt", func(p): _badge(p, 9, KIND.dealer[1]); _glyph(p, "dealer", 9)], ["Werkstatt", func(p): _badge(p, 9, KIND.werkstatt[1]); _glyph(p, "werkstatt", 9)]]: q[1].call(Vector2(x + 14, y2)); hud.txt_on(o, Vector2(x + 40, y2 + 6), q[0], 18, Ui.INK, 0, false, 0); y2 += 29
 	y2 += 22; hud.txt_on(o, Vector2(x, y2), "Lieblingssorte (Kugel)", 19, Ui.INK, 0, true, 0); y2 += 22; var i := 0

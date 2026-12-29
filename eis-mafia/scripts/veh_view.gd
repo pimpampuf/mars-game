@@ -28,6 +28,7 @@ func setup(veh: Veh) -> void:
 		wheels.append([n, m])
 func kick() -> void: gkick = 1.0
 func hit() -> void: hitt = 1.0
+func stomp(k: float) -> void: hopv -= 2.2 * k; pitv += randf_range(-0.5, 0.5) * k; rollv += randf_range(-0.9, 0.9) * k
 func bounce(k: float) -> void: hopv += k; rollv += randf_range(-1, 1) * k * 0.5; pitv += randf_range(-1, 1) * k * 0.3
 func _look() -> void:
 	if v.kind == "truck":
@@ -103,9 +104,11 @@ func update(dt: float, pos: Vector3, yaw: float, fx: Fx, near: bool, aim := Vect
 	# Staub, Rauch, Familienspuren
 	var back := pos - Vector3(f.x, 0, f.y) * v.hl
 	if v.drift > 3.0 and randf() < dt * 26: fx.smoke(back + Vector3(r.x, 0, r.y) * randf_range(-1, 1) + Vector3(0, 0.15, 0), 1, 0.9, Color("e8dccb"), 0.6)
+	if v.kind == "truck" and v.drift > 3.0 and v.drt > 0.55 and randf() < dt * 40: fx.p(back + Vector3(r.x, 0, r.y) * randf_range(-1.1, 1.1) + Vector3(0, 0.2, 0), fx.rv(1.5) + Vector3(0, 2.2, 0), 0.35, 0.13, 0.02, Color("6ae0ff") if v.drt < 1.2 else Color("ffb03a"), 10)   # Funken: Driftschub ist geladen
+	elif sp > 15 and v.kind != "moped" and randf() < dt * 12: fx.smoke(back + Vector3(r.x, 0, r.y) * (0.9 if randf() < 0.5 else -0.9) + Vector3(0, 0.1, 0), 1, 0.6, Color("e8dccb"), 0.4)
 	if v.boosting: for i in 2: fx.p(back + Vector3(r.x * (0.4 if i else -0.4), 1.05, r.y * (0.4 if i else -0.4)), Vector3(-f.x, 0.1, -f.y) * 9, 0.22, 0.4, 0.05, Color("ffd24a") if randf() < 0.5 else Color("ff7a2a"))
-	if v.kind == "truck" and v.team >= 0 and v.team < 4 and randf() < dt * (3.0 + absf(sp) * 0.25):
-		var top := pos + Vector3(0, 4.9, 0) + Vector3(-f.x, 0, -f.y) * 1.7; var c: Color = [Color("ff8a4a"), Color("3a2468"), Color("a8c83a"), Color("8aff4a")][v.team]; fx.p(top, Vector3(randfn(0, 0.3), 0.9, randfn(0, 0.3)), 0.9, 0.05, 0.24 if v.team != 3 else 0.02, c, -0.3)
+	if v.kind == "truck" and v.team >= 0 and v.team < D.N and randf() < dt * (3.0 + absf(sp) * 0.25):
+		var top := pos + Vector3(0, 4.9, 0) + Vector3(-f.x, 0, -f.y) * 1.7; var c: Color = [Color("ff8a4a"), Color("3a2468"), Color("a8c83a"), Color("8aff4a"), Color("ffd75a"), Color("ff9ae0"), Color("8af4ea"), Color("e8f4ff")][v.team]; fx.p(top, Vector3(randfn(0, 0.3), 0.9, randfn(0, 0.3)), 0.9, 0.05, 0.24 if v.team != 3 else 0.02, c, -0.3)
 	if v.hp < v.maxhp * 0.5 and randf() < dt * (3 + 12 * (1 - v.hp / v.maxhp * 2)): fx.p(pos + Vector3(f.x, 0, f.y) * (v.hl * 0.8) + Vector3(0, 1.6, 0), Vector3(0, 2.4, 0), 1.2, 0.25, 0.9, Color("55494a") if v.hp < v.maxhp * 0.25 else Color("c8bdb4"), -0.6)
 	if v.freeze > 0 and randf() < dt * 14: fx.p(pos + fx.rv(1.3) + Vector3(0, 1.4, 0), fx.rv(2) + Vector3(0, 2, 0), 0.35, 0.09, 0.02, Color("ffe070"), 9)
 var time_dead := 0.0

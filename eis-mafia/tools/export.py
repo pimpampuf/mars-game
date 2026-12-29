@@ -50,13 +50,22 @@ FAMS=dict(FAM); FAMS['police']=dict(main='#26407a',dark='#14213f',line='#26407a'
 FAMS['dealer']=dict(main='#6a5138',dark='#3a2b1e',line='#6a5138',shirt='#e8dcc0',tie='#7a1f2a',skin='#c99a78',hair='#1b1420')
 def torso(f,k):
     def b(r):
-        g=grp(r,(0,0,-HZ)); w=1.16 if k=='cheese' else (.92 if k=='ink' else 1.0)
+        g=grp(r,(0,0,-HZ)); w=dict(cheese=1.16,ink=.92,gold=1.1,uni=.94,mint=1.05,soap=.98).get(k,1.0)
         B=[(0,.24),(.2,.25),(.33,.34),(.435,.52),(.45,.68),(.4,.86),(.31,1.02),(.2,1.13),(.12,1.17),(0,1.17)]
         lathe(g,B,suit(f['main'],f['line'],f['shirt'],f['tie'],f['dark']),s=(w,w*.93,1),sm=4,ang=80)
         prism(g,[(-.05,0),(.05,0),(.035,-.07),(-.035,-.07)],.07,mat(f['tie'],.5),(0,-.24,1.08),(-.5,0,0),bev=.02)
         for z in(.44,.56): ball(g,.027,brass(),(0,-(.41 if z<.5 else .452)*w*.93,z),(1,.5,1))
         if k=='atom':
             bk=grp(g,(0,.42,.75)); lathe(bk,[(0,-.3),(.2,-.3),(.22,-.27),(.22,-.1),(.235,-.09),(.235,-.05),(.22,-.04),(.22,.27),(.2,.3),(0,.3)],mat('#ffd21a',.4)); box(bk,(.03,.1,.35),mat('#8dff2a',.2,0,2.5),(.22,0,0)); box(bk,(.03,.1,.35),mat('#8dff2a',.2,0,2.5),(-.22,0,0))
+        if k=='gold':   # schwere Goldkette mit Barren
+            for i in range(13): a=pi+.35+i*(pi-.7)/12; torus(g,.052,.017,brass(),(cos(a)*.33*w,sin(a)*.40*w,1.0-.24*math.sin(a-pi)),(pi/2,0,a+(pi/2 if i%2 else 0)))
+            prism(g,[(-.1,0),(.1,0),(.07,.075),(-.07,.075)],.07,mat('#ffcb3a',.15,.95),(0,-.50*w,.66),bev=.015)
+        if k=='uni':    # Regenbogenschweif
+            for i,c in enumerate(('#ff5a7a','#ffd23a','#6ae0ff','#b88aff')): x=(i-1.5)*.075; sweep(g,[(x*.5,.36,.5),(x*1.3,.62,.56),(x*2,.72,.3),(x*2.6,.66,.05)],[.05,.075,.07,.012],mat(c,.4),seg=12)
+        if k=='mint':   # Matrosenkragen und Rettungsring
+            torus(g,.45,.085,stripes('#ffffff','#ff4a3a',4,.5),(0,0,.42),s=(1,.95,1)); prism(g,[(-.27,0),(.27,0),(.2,-.34),(-.2,-.34)],.05,mat('#ffffff',.5),(0,.33,1.1),(-.28,0,0),bev=.02)
+        if k=='soap':   # Schürze mit Seifenblasen
+            lathe(g,[(.43,.3),(.485,.52),(.475,.7),(.42,.86),(.405,.86),(.46,.7),(.47,.52),(.415,.3)],mat('#f4fbff',.5),s=(1,.96,1)); [ball(g,r,mat('#a8dcff',.1,0,.3,0,1),(x,-.475,z),(1,.5,1)) for x,z,r in((-.14,.5,.07),(.1,.62,.05),(.16,.44,.045),(-.04,.74,.04))]
         if k=='police': box(g,(.1,.03,.12),brass(),(.2,-.36,.9),(-.4,0,.3),bev=.02); torus(g,.43,.04,INKM(),(0,0,.5),s=(1,.95,1))
         if k=='dealer': lathe(g,[(.44,.55),(.47,.3),(.52,.02),(.5,.02),(.42,.5)],mat(f['main'],.7),s=(1,.95,1))
     return b
@@ -81,6 +90,20 @@ def headb(f,k):
             cyl(h,.31,.07,rub(),(0,0,.09))
             for sx in(-1,1): cyl(h,.115,.12,dsteel(),(sx*.12,-.27,.09),(pi/2,0,0),bev=.02); cyl(h,.09,.13,mat('#8dff2a',.1,0,2.2),(sx*.12,-.275,.09),(pi/2,0,0),bev=.03); sweep(h,[(0,-.32,-.085),(sx*.1,-.33,-.11),(sx*.19,-.27,-.18)],[.04,.055,.01],mat('#eaffd8',.7))
             for i in range(9): a=-2.2+i*.55; sweep(h,[(sin(a)*.2,cos(a)*.16+.03,.2),(sin(a)*.33,cos(a)*.3+.04,.34),(sin(a)*.42,cos(a)*.38+.02,.48+.05*(i%2))],[.09,.07,.004],mat('#d6ff9a',.5,0,.3))
+        elif k=='gold':   # goldene Zähne, Sonnenbrille, Kinnbart
+            for sx in(-1,1): cyl(h,.115,.07,brass(),(sx*.12,-.285,.085),(pi/2,0,0),bev=.02); cyl(h,.095,.09,mat('#241208',.05,0,0,0,1),(sx*.12,-.29,.085),(pi/2,0,0),bev=.02)
+            box(h,(.09,.03,.025),brass(),(0,-.31,.1),bev=.008); box(h,(.17,.04,.05),mat('#ffcb3a',.12,.95),(0,-.315,-.12),bev=.012); ball(h,.075,mo,(0,-.27,-.27),(1.0,.8,1.2)); torus(h,.035,.012,brass(),(.33,-.0,-.09),(0,0,pi/2))
+        elif k=='uni':    # Glitzerschnauzer und bunte Mähne
+            for sx in(-1,1): sweep(h,[(0,-.32,-.08),(sx*.1,-.335,-.09),(sx*.2,-.28,-.04),(sx*.25,-.25,.04)],[.035,.05,.03,.005],mat('#ff8fd0' if sx<0 else '#8ae8ff',.5))
+            for i,c in enumerate(('#ff5a7a','#ffb03a','#fff06a','#7aff9a','#6ac8ff','#c08aff')): z=.28-i*.09; sweep(h,[(0,.12,z),(.03*(-1)**i,.36,z+.03),(.07*(-1)**i,.42,z-.12)],[.09,.1,.02],mat(c,.5),seg=12)
+        elif k=='mint':   # roter Seebärenbart mit Pfeife
+            for x,l in((-.24,.1),(-.16,.17),(-.06,.23),(.06,.23),(.16,.17),(.24,.1)): sweep(h,[(x,-.25,-.12),(x*1.12,-.3,-.2),(x*.9,-.27,-.2-l)],[.075,.085,.015],mo,seg=12)
+            for sx in(-1,1): sweep(h,[(0,-.33,-.075),(sx*.1,-.34,-.1),(sx*.19,-.29,-.08)],[.035,.05,.012],mo)
+            sweep(h,[(-.08,-.33,-.12),(-.16,-.45,-.15),(-.2,-.5,-.12)],[.018,.018,.02],mat('#4a2412',.4)); lathe(h,[(0,0),(.045,.01),(.05,.09),(.035,.09),(0,.03)],mat('#4a2412',.4),(-.2,-.5,-.12))
+        elif k=='soap':   # Schaumbart und runde Brille
+            for i in range(11): a=pi+.25+i*(pi-.5)/10; ball(h,.075+.025*(i%2),mat('#f8fdff',.35),(cos(a)*.27,sin(a)*.25-.02,-.2-.05*math.sin(a-pi)))
+            for sx in(-1,1): ball(h,.07,mat('#f8fdff',.35),(sx*.08,-.325,-.09)); torus(h,.1,.014,steel(),(sx*.115,-.3,.085),(pi/2,0,0))
+            box(h,(.05,.02,.016),steel(),(0,-.32,.1),bev=.005)
         elif k=='police':
             for sx in(-1,1): sweep(h,[(0,-.32,-.08),(sx*.1,-.33,-.1),(sx*.16,-.29,-.12)],[.04,.05,.012],mo)
         elif k=='dealer':
@@ -94,6 +117,16 @@ def hatb(f,k):
         elif k=='ink': cap(h,f)
         elif k=='cheese': tophat(h,f)
         elif k=='atom': bowler(h,f)
+        elif k=='gold':   # Melone mit Goldband und Barren obendrauf
+            g=grp(h,(0,.02,.22),(-.08,.1,0)); lathe(g,[(.2,.02),(.34,0),(.43,.04),(.41,.06),(.2,.04)],m,sm=2,s=(1,1.05,1)); lathe(g,[(.28,.02),(.3,.16),(.31,.24),(.12,.26),(0,.24)],m,sm=3); cyl(g,.3,.09,mat('#ffcb3a',.18,.95),(0,0,.08)); sweep(g,[(.28,0,.12),(.36,.08,.3),(.32,.2,.46)],[.02,.05,.004],mat('#fff3d0',.6),flat=.4)
+        elif k=='uni':    # Horn mit Ohren
+            g=grp(h,(0,-.02,.2),(.12,0,0)); lathe(g,[(.0,.13),(.2,.1),(.29,.0),(.27,-.02),(0,0)],mat('#fff6ff',.5)); sweep(g,[(0,-.08,.08),(0,-.13,.32),(0,-.2,.62)],[.085,.055,.004],stripes('#fff0c0','#ffc83a',10,.4))
+            for sx in(-1,1): ear=grp(g,(sx*.2,.04,.06),(0,sx*.3,0)); lathe(ear,[(0,0),(.075,.04),(.06,.16),(0,.27)],mat('#fff6ff',.5),s=(1,.6,1)); ball(ear,.045,mat('#ff8fd0',.5),(0,-.035,.12),(.7,.4,1.7))
+        elif k=='mint':   # Matrosenmütze mit Bändern
+            g=grp(h,(0,.02,.2),(-.1,.12,0)); cyl(g,.29,.11,mat('#0b4a52',.5),(0,0,.05)); lathe(g,[(.29,.09),(.4,.14),(.41,.18),(.3,.22),(0,.22)],mat('#ffffff',.6),sm=3); ball(g,.07,mat('#ff4a3a',.6),(0,0,.25)); [sweep(g,[(sx*.05,.28,.05),(sx*.1,.36,-.08),(sx*.13,.35,-.24)],[.035,.035,.03],mat('#0b4a52',.5),flat=.25,seg=10) for sx in(-1,1)]
+            torus(g,.045,.014,brass(),(0,-.3,.05),(pi/2,0,0))
+        elif k=='soap':   # Duschhaube mit Blasen
+            g=grp(h,(0,.02,.13),(-.12,0,0)); lathe(g,[(.3,0),(.38,.05),(.41,.2),(.3,.34),(.12,.4),(0,.4)],stripes('#eaf6ff','#5a9cff',9,.5),sm=3); torus(g,.32,.045,mat('#2468dc',.4),(0,0,.03)); [ball(g,r,mat('#dff2ff',.08,0,.25,0,1),p) for r,p in((.09,(.2,-.1,.42)),(.06,(.05,.05,.5)),(.05,(-.22,-.1,.38)))]
         else: cap(h,dict(main='#26407a'))
     return b
 def limbs(pfx,m,cuffm,shoe=None,handm=None,pm=None):

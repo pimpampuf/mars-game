@@ -19,9 +19,11 @@ func open(p: String, msg := "") -> void:
 			if msg != "": var l := Ui.label(msg, 20, Color("c02a3a")); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 400; c.add_child(l)
 			var h := HBoxContainer.new(); c.add_child(h); h.add_child(Ui.label("Dein Name  ", 20)); var n := LineEdit.new(); n.text = main.my_name; n.max_length = 14; n.size_flags_horizontal = SIZE_EXPAND_FILL; _edit(n); n.text_changed.connect(func(t): main.my_name = t if t.strip_edges() != "" else "Boss"; main.save_cfg()); h.add_child(n)
 			c.add_child(Ui.label("Deine Familie", 20)); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); c.add_child(g)
-			for t in 4: var b := Ui.button(D.TEAM[t], D.COL[t] if t == main.my_team else D.COL[t].lerp(Color("cbbcb0"), 0.72), 20); b.custom_minimum_size.x = 200; b.pressed.connect(func(): main.my_team = t; main.save_cfg(); open("main")); g.add_child(b)
+			for t in D.N: var b := Ui.button(D.TEAM[t], D.COL[t] if t == main.my_team else D.COL[t].lerp(Color("cbbcb0"), 0.72), 20); b.custom_minimum_size.x = 200; b.pressed.connect(func(): main.my_team = t; main.save_cfg(); open("main")); g.add_child(b)
 			var sk := HBoxContainer.new(); sk.add_theme_constant_override("separation", 8); c.add_child(sk); sk.add_child(Ui.label("Bots ", 20))
 			for i in 3: var b := Ui.button(["Leicht", "Mittel", "Schwer"][i], Ui.GOLD if i == main.skill else Color("e6d6c0"), 18); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): main.skill = i; main.save_cfg(); open("main")); sk.add_child(b)
+			var fi := HBoxContainer.new(); fi.add_theme_constant_override("separation", 8); c.add_child(fi); fi.add_child(Ui.label("Euer Team ", 20))
+			for i in 2: var b := Ui.button(["Mit Bots auffüllen", "Nur wir"][i], Ui.GOLD if (i == 0) == main.fill else Color("e6d6c0"), 18); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): main.fill = i == 0; main.save_cfg(); open("main")); fi.add_child(b)
 			_b(c, "Losspielen", func(): main.play(), Ui.PINK, 34); _b(c, "Mit Freunden: Spiel öffnen", func(): _host(), Ui.MINT); _b(c, "Einem Freund beitreten", func(): open("join"), Ui.MINT)
 			var q := HBoxContainer.new(); q.add_theme_constant_override("separation", 8); c.add_child(q)
 			for z in [["Steuerung", "help"], ["Einstellungen", "settings"]]: var b := Ui.button(z[0], Ui.CREAM, 19); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): open(z[1])); q.add_child(b)
@@ -42,7 +44,7 @@ func open(p: String, msg := "") -> void:
 		"help":
 			c.add_child(Ui.label("Steuerung", 38, Ui.INK, true)); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 26); g.add_theme_constant_override("v_separation", 7); c.add_child(g)
 			for z in HELP: g.add_child(Ui.label(z[0], 19)); var l := Ui.label(z[1], 19, Color("a0305a")); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 450; g.add_child(l)
-			var l := Ui.label("Ziel: Verkauft Eis, bis ein Viertel euch gehört. Wer alle 9 Viertel hat oder als Letzter übrig ist, gewinnt. Gefallene Freunde könnt ihr wiederbeleben. Fallen alle drei, kostet das ein Viertel.", 19); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 780; c.add_child(l); _b(c, "Zurück", func(): open(from))
+			var l := Ui.label("Ziel: Verkauft Eis, bis ein Viertel euch gehört. Wer alle 9 Viertel hat oder als Letzter übrig ist, gewinnt. Gefallene Freunde könnt ihr wiederbeleben. Fallt ihr alle, kostet das ein Viertel, und ohne Viertel seid ihr raus. Ab Minute 12 ist Finale: Dann kommt keine Familie mehr zurück.", 19); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 780; c.add_child(l); _b(c, "Zurück", func(): open(from))
 		"settings":
 			c.add_child(Ui.label("Einstellungen", 38, Ui.INK, true)); _sl(c, "Maus-Tempo", 0.2, 3.0, main.sens, func(x): main.sens = x); _sl(c, "Lautstärke", 0.0, 1.0, main.vol, func(x): main.vol = x; main.apply_cfg())
 			var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 8); c.add_child(h); var gl2 := Ui.label("Grafik", 21); gl2.custom_minimum_size.x = 200; h.add_child(gl2)
@@ -52,7 +54,7 @@ func open(p: String, msg := "") -> void:
 			var fs := DisplayServer.window_get_mode() >= DisplayServer.WINDOW_MODE_FULLSCREEN; _b(c, "Fenster statt Vollbild" if fs else "Vollbild", func(): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if fs else DisplayServer.WINDOW_MODE_FULLSCREEN); open.call_deferred("settings")); _b(c, "Zurück", func(): main.save_cfg(); open(from))
 func _title() -> void:
 	var t := Ui.label("EIS-MAFIA", 130, Ui.CREAM, true); t.add_theme_constant_override("outline_size", 40); t.add_theme_color_override("font_outline_color", Ui.INK); t.position = Vector2(84, 24); t.rotation = -0.035; t.pivot_offset = Vector2(0, 80); box.add_child(t)
-	var u := Ui.label("4 Familien.  9 Viertel.  1 Eiswagen für jeden.", 30, Ui.GOLD, true); u.add_theme_constant_override("outline_size", 14); u.add_theme_color_override("font_outline_color", Ui.INK); u.position = Vector2(100, 192); u.rotation = -0.035; box.add_child(u)
+	var u := Ui.label("8 Familien.  9 Viertel.  1 Eiswagen für jeden.", 30, Ui.GOLD, true); u.add_theme_constant_override("outline_size", 14); u.add_theme_color_override("font_outline_color", Ui.INK); u.position = Vector2(100, 192); u.rotation = -0.035; box.add_child(u)
 func _edit(n: LineEdit) -> void: n.add_theme_font_override("font", Ui.B); n.add_theme_font_size_override("font_size", 22); n.add_theme_color_override("font_color", Ui.INK); n.add_theme_color_override("caret_color", Ui.INK); n.add_theme_color_override("font_placeholder_color", Color("b8a090")); n.add_theme_stylebox_override("normal", Ui.box(Color.WHITE, 10, 3, Ui.INK, 8)); n.add_theme_stylebox_override("focus", Ui.box(Color.WHITE, 10, 3, Ui.PINK, 8))
 func _b(c: Control, t: String, f: Callable, col := Ui.CREAM, size := 25) -> void: var b := Ui.button(t, col, size); b.pressed.connect(func(): main.snd.ui("pick", -6); f.call()); c.add_child(b)
 func _sl(c: Control, t: String, a: float, b: float, v: float, f: Callable) -> void:
@@ -66,7 +68,7 @@ func lobby(l: Array) -> void:
 	if lob == null: return
 	for q in lob.get_children(): q.queue_free()
 	for q in l: var b := Ui.label("●  %s  (%s)" % [q[0], D.TEAM[q[1]]], 23, D.COLD[q[1]]); lob.add_child(b)
-	lob.add_child(Ui.label("Alle freien Plätze spielen Bots.", 17, Color("7a5a5a")))
+	lob.add_child(Ui.label("Alle freien Plätze spielen Bots." if main.fill else "Euer Team bleibt ohne Bots. Die Gegner sind immer zu dritt.", 17, Color("7a5a5a")))
 func _process(dt: float) -> void:
 	if not visible: return
 	if codel: codel.text = "Im gleichen WLAN: Dein Freund sieht das Spiel von selbst unter „Einem Freund beitreten“.\n\n" + ({"heim": "Ich frage gerade deinen Router, ob es auch übers Internet geht …", "netz": "Übers Internet: Schick deinem Freund diesen Code:  %s" % main.net.code, "nurheim": "Übers Internet geht es mit deinem Router leider nicht direkt. Code für dieses WLAN:  %s" % main.net.code}.get(main.net.code_state, ""))

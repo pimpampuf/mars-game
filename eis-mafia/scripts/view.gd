@@ -12,13 +12,14 @@ var hud = null
 var snd = null
 var cam: Camera3D
 var shake := 0.0
+var landt := {}; var said := 0.0
 var ice := {}                 # Figur -> [Eis, Restzeit] in der Hand
 var arrow: MeshInstance3D
 var vm: Ego = null
 func setup(sim: Sim) -> void: s = sim; add_child(fx); add_child(city); city.setup(s); _sync()
 func _sync() -> void:
 	while pup.size() < s.chrs.size():
-		var c: Chr = s.chrs[pup.size()]; var p := Puppet.new(); add_child(p); p.setup(D.FAMS[c.team] if c.team < 4 else "police"); p.stepcb = _step; pup.append(p); prev_c.append([c.pos, c.yaw])
+		var c: Chr = s.chrs[pup.size()]; var p := Puppet.new(); add_child(p); p.setup(D.FAMS[c.team] if c.team < D.N else "police"); p.stepcb = _step; pup.append(p); prev_c.append([c.pos, c.yaw])
 	while vv.size() < s.vehs.size():
 		var w := VehView.new(); add_child(w); w.setup(s.vehs[vv.size()]); vv.append(w); prev_v.append([w.v.pos, w.v.yaw])
 func before_tick() -> void:
@@ -43,7 +44,7 @@ func update(dt: float, a: float) -> void:
 		w.update(dt, p, lerp_angle(prev_v[v.id][1], v.yaw, a), fx, near, gu.aimdir() if gu else Vector3.ZERO, gu != null, v.door > s.time)
 	for c in s.chrs:
 		var p: Puppet = pup[c.id]; var q := p.st; var pos := cpos(c, a); var d := pos.distance_squared_to(cp)
-		var v: Veh = s.vehs[c.veh] if c.veh >= 0 else null; var hid: bool = (v != null and v.kind != "moped" and v.kind != "truck") or (s.box_of(c) >= 0 and d > 1400) or (c == me and ego >= 0) or (ego >= 0 and me and c.team == me.team and c.alive and s.box_of(c) == ego and Vector2(pos.x - cp.x, pos.z - cp.z).length() < 0.62) or c.in_veh >= 0 or d > 22500 or (c.team < 4 and s.out[c.team] and not c.alive and false)
+		var v: Veh = s.vehs[c.veh] if c.veh >= 0 else null; var hid: bool = (v != null and v.kind != "moped" and v.kind != "truck") or (s.box_of(c) >= 0 and d > 1400) or (c == me and ego >= 0) or (ego >= 0 and me and c.team == me.team and c.alive and s.box_of(c) == ego and Vector2(pos.x - cp.x, pos.z - cp.z).length() < 0.62) or c.in_veh >= 0 or d > 22500 or (c.team < D.N and s.out[c.team] and not c.alive and false)
 		p.visible = not hid
 		if hid: q.pos = pos; continue
 		q.pos = pos; q.yaw = c.yaw; q.pitch = c.pitch; q.vel = c.vel; q.grounded = c.grounded or c.climb > 0; q.aim = c.aim; q.weapon = c.weapon; q.two = D.WEAPONS[c.weapon].two; q.roll = c.roll; q.climb = c.climb > 0; q.fire = c.cool > 0 and c.weapon != "launcher" and c.act.is_empty() and D.WEAPONS[c.weapon].auto; q.held = c.held_by >= 0; q.sit = ""; q.steer = 0
@@ -61,7 +62,22 @@ func update(dt: float, a: float) -> void:
 		p.head.visible = not (c == me and ego >= 0)
 		if d < 3600 or Engine.get_frames_drawn() % 3 == c.id % 3: p.update(dt if d < 3600 else dt * 3)
 		if not c.boost.is_empty() and randf() < dt * 14: fx.p(pos + Vector3(randfn(0, 0.3), randf() * 1.6, randfn(0, 0.3)), Vector3(0, 0.8, 0), 0.5, 0.1, 0.02, Color("fff04a") if c.boost.has("speed") else Color("ff7fa8") if c.boost.has("jump") else Color("9a5a36"))
+	said -= dt; _landings(a)
 	_items(dt); _proj(dt); _cust(dt); fx.update(dt); city.update(dt, cp)
+# Landen: auf einem Wagendach scheppert es, der Wagen federt ein
+func _landings(a: float) -> void:
+	for c in s.chrs:
+		if c.landed <= 0.0: continue
+		var k: float = clampf(c.landed / 9.0, 0.0, 1.6); c.landed = 0.0
+		if k < 0.35 or not c.alive: continue
+		var p := cpos(c, a); if p.distance_squared_to(cam.global_position) > 3600: continue
+		if c.roof >= 0 and not c.inside():
+			vv[c.roof].stomp(k * 1.5); snd.at("stampf", p, 1 + k * 4, randf_range(0.9, 1.1), 60); var foe: bool = s.vehs[c.roof].team >= 0 and s.vehs[c.roof].team != c.team
+			for i in 14: var w := i * TAU / 14; fx.p(p + Vector3(cos(w), 0.12, sin(w)) * 0.35, Vector3(cos(w), 0.25, sin(w)) * 4.5 * k, 0.4, 0.14, 0.34, Color("fff2e0"), -0.2, 5)
+			if c == me: shake = minf(1, shake + 0.4 * k); hud.main.punch(-5.0 * k); if foe: fx.text(p + Vector3(0, 2.2, 0), "RUMS!", Ui.GOLD, 1.7)
+			elif me and (me.veh == c.roof or me.roof == c.roof): shake = minf(1, shake + 0.3 * k)
+		else:
+			snd.at("thud", p, -6 + k * 4, 0.8, 25); fx.smoke(p + Vector3(0, 0.1, 0), 3 + int(k * 4), 0.6, Color("e6d6bd"), 0.4); if c == me and k > 0.8: shake = minf(1, shake + 0.2 * k)
 func _model(k: String) -> String:
 	if k.begins_with("tub:"): return "i_tub_" + k.substr(4)
 	if k.begins_with("part:"): var p := k.substr(5); return "u_cannon_gun" if p == "cannon" else "u_" + p
@@ -114,9 +130,18 @@ func event(e: Array) -> void:
 			var m := _mz(c); var col: Color = {"pistol": Color("ff6aa8"), "shotgun": Color("e8a848"), "smg": Color("fff2d0"), "rifle": Color("9ae8ff"), "launcher": Color("ff8ab0")}[e[2]]
 			if c == me and hud: hud.kick(e[2])
 			fx.light(m, Color("ffd890"), 2.2, 0.08, 6)
-			for i in 3: fx.p(m, c.aimdir() * randf_range(2, 5) + fx.rv(0.8), 0.14, 0.2, 0.03, col.lerp(Color.WHITE, 0.5), 0, 6)
+			var big: float = {"pistol": 1.0, "shotgun": 1.9, "smg": 0.9, "rifle": 1.6, "launcher": 1.7}[e[2]]; var ad := c.aimdir(); var far := m.distance_squared_to(cam.global_position) > 1600
+			fx.p(m + ad * 0.12, ad * 2, 0.06, 0.34 * big, 0.12, Color("fff6c8"), 0)
+			for i in (2 if far else 3 + int(big * 2)): fx.p(m, ad * randf_range(2, 7) * big + fx.rv(0.9 * big), 0.15, 0.17 * big, 0.03, col.lerp(Color.WHITE, 0.5), 0, 6)
+			# leere Hülse: ein Streusel fliegt zur Seite raus
+			if not far: fx.p(m - ad * 0.35, D.right(c.yaw) * randf_range(1.6, 2.8) + Vector3(0, randf_range(1.8, 3.0), 0) + c.vel * 0.6, 0.7, 0.07, 0.05, [Color("ff4a6a"), Color("ffd23c"), Color("4ac8ff"), Color("8aff6a")][randi() % 4], 14)
+			if e[2] in ["shotgun", "rifle", "launcher"] and not far: fx.smoke(m + ad * 0.2, 2, 0.45, Color("fff2e6"), 0.7)
 			for q in e[3]:
 				if e[2] == "launcher": break
+				if c != me and me and c.team != me.team and said <= 0:
+					# Kugel zischt am Kopf vorbei
+					var cp := cam.global_position; var near := Geometry3D.get_closest_point_to_segment(cp, m, q)
+					if near.distance_to(cp) < 2.6 and near.distance_to(m) > 6: said = 0.12; snd.at("zisch", near, 2, randf_range(0.85, 1.25), 20)
 				fx.tracer(m, q, col, 0.075 if e[2] == "rifle" else 0.05, 0.22 if e[2] == "rifle" else 0.09)
 				var back: Vector3 = (m - q).normalized()
 				if q.distance_to(m) < D.WEAPONS[e[2]].range - 1: fx.cream(q + back * 0.05, col, 3, 0.6); if randf() < 0.5: fx.splat(q + back * 0.01, Vector3.UP if q.y < 0.05 else back, col, 0.07)
@@ -128,7 +153,7 @@ func event(e: Array) -> void:
 			if c == me and hud: hud.kick("cannon")
 			snd.at("cannon", c.pos, 2, randf_range(0.93, 1.07), 110); fx.smoke(s.muzzle(c), 4, 0.8, Color("fff6e6"))
 		"proj":
-			var n := D.mi("w_bomb" if e[2] == "bomb" else "x_ball", self, e[3]); var c: Color = [Color("ff7a4a"), Color("6a4ab8"), Color("f5d040"), Color("8aff4a")][maxi(0, D.FAMS.find(e[5]))] if e[2] != "ball" else Color("ff9ac0"); if e[2] != "bomb": n.scale = Vector3.ONE * (0.2 if e[2] == "cannon" else 0.24); D.tint(n, [c.lerp(Color.WHITE, 0.3)])
+			var n := D.mi("w_bomb" if e[2] == "bomb" else "x_ball", self, e[3]); var c: Color = D.FCOL.get(e[5], Color("ff7a4a")) if e[2] != "ball" else Color("ff9ac0"); if e[2] != "bomb": n.scale = Vector3.ONE * (0.2 if e[2] == "cannon" else 0.24); D.tint(n, [c.lerp(Color.WHITE, 0.3)])
 			proj[e[1]] = {"n": n, "k": e[2], "p": e[3], "v": e[4], "t": 0.0, "c": c}
 		"proj-": _unproj(e[1])
 		"boomp":
@@ -143,13 +168,17 @@ func event(e: Array) -> void:
 			if me and e[1] == me.id and vm: vm.rel = 0.0; vm.reld = D.WEAPONS[me.weapon].reload
 			pup[e[1]].on_reload(D.WEAPONS[s.chrs[e[1]].weapon].reload); snd.at("reload", s.chrs[e[1]].pos, -6, 1, 20)
 		"hit":
-			var c: Chr = s.chrs[e[1]]; var p: Puppet = pup[c.id]; p.on_hit(); create_tween().tween_method(p.flash, 0.3 if c == me else 1.0, 0.0, 0.16); var hp := cpos(c, 1) + Vector3(0, 1.1, 0)
-			fx.cream(hp, Color("ff5a7a"), 5, 0.7); snd.at("hit", hp, -3, randf_range(0.9, 1.15), 35)
-			if me and e[2] == me.id: fx.text(hp + Vector3(0, 0.9, 0), str(maxi(1, int(round(e[3])))), Color("ffd23c") if e[4] else Color.WHITE, 1.5 if e[4] else 1.0); hud.hitmark(e[4]); snd.ui("hitmark", -4 if not e[4] else 0, 1.0 if not e[4] else 1.4)
+			var c: Chr = s.chrs[e[1]]; var p: Puppet = pup[c.id]; var by: Chr = s.chrs[e[2]] if e[2] >= 0 else null; var dir := (c.pos - by.pos) if by else Vector3.UP; dir.y = 0; dir = dir.normalized(); p.on_hit(dir * clampf(e[3] * 0.09, 0.8, 3.0)); create_tween().tween_method(p.flash, 0.3 if c == me else 1.0, 0.0, 0.16); var hp := cpos(c, 1) + Vector3(0, 1.1, 0)
+			for i in clampi(int(e[3] * 0.35), 4, 12): fx.p(hp + fx.rv(0.1), dir * randf_range(1.5, 5.5) + fx.rv(1.3) + Vector3(0, 1.6, 0), randf_range(0.3, 0.6), randf_range(0.09, 0.2), 0.02, Color("ff5a7a").lerp(Color.WHITE, randf() * 0.4), 13)
+			if e[4]: fx.cream(hp + Vector3(0, 0.5, 0), Color("ffe27a"), 8, 0.9); snd.at("kopf", hp, 2, 1, 45)
+			if e[3] > 20: fx.splat(Vector3(hp.x, 0, hp.z) + dir * 1.2, Vector3.UP, Color("ff8aa0"), 0.12)
+			snd.at("hit", hp, -3, randf_range(0.9, 1.15), 35)
+			if me and e[2] == me.id: fx.text(hp + Vector3(0, 0.9, 0), str(maxi(1, int(round(e[3])))), Color("ffd23c") if e[4] else Color.WHITE, 1.5 if e[4] else 1.0); hud.hitmark(e[4]); snd.ui("hitmark", -1 if not e[4] else 3, 1.0 if not e[4] else 1.4)
 			if c == me: hud.hurt(s.chrs[e[2]].pos if e[2] >= 0 else c.pos, e[3]); shake = minf(1, shake + 0.12 + e[3] * 0.006)
 		"die":
-			var c: Chr = s.chrs[e[1]]; pup[c.id].on_die(c.vel); fx.cream(c.pos + Vector3(0, 1, 0), D.COL[c.team], 22, 1.3); fx.splat(c.pos, Vector3.UP, D.COL[c.team], 0.5); snd.at("die", c.pos, 2, randf_range(0.9, 1.1), 60); if me and e[2] == me.id: snd.ui("kill", 0)
-			if c.team < 4 and me and c.team == me.team and c != me: snd.ui("matedown", -2)
+			var c: Chr = s.chrs[e[1]]; var kb: Chr = s.chrs[e[2]] if e[2] >= 0 else null; var kd := (c.pos - kb.pos).normalized() if kb else Vector3.ZERO; pup[c.id].on_die(c.vel + kd * 9); fx.cream(c.pos + Vector3(0, 1, 0), D.COL[c.team], 22, 1.3); fx.splat(c.pos, Vector3.UP, D.COL[c.team], 0.5); snd.at("die", c.pos, 2, randf_range(0.9, 1.1), 60); if me and e[2] == me.id: snd.ui("kill", 3); snd.ui("wumms", 0); hud.killmark(c.name); shake = minf(1, shake + 0.35); hud.main.punch(4.0); fx.text(c.pos + Vector3(0, 2.2, 0), ["ZACK!", "BÄM!", "SCHMELZ!", "PLATSCH!"][randi() % 4], D.COL[c.team].lightened(0.35), 1.9)
+			for i in 14: fx.p(c.pos + Vector3(0, 1, 0), kd * randf_range(2, 8) + fx.rv(2.2) + Vector3(0, 3.5, 0), randf_range(0.5, 1.0), 0.13, 0.03, [D.COL[c.team], Color("fff2d8"), D.FCOL.get(D.FAMS[c.team] if c.team < D.N else "vanille", Color.WHITE)][i % 3], 14)
+			if c.team < D.N and me and c.team == me.team and c != me: snd.ui("matedown", -2)
 			hud.feed(e)
 		"revive":
 			var c: Chr = s.chrs[e[1]]; pup[c.id].on_revive(); fx.hearts(c.pos + Vector3(0, 0.8, 0)); fx.light(c.pos + Vector3(0, 1, 0), Color("ffe08a"), 4, 0.6); snd.at("revive", c.pos, 2, 1, 45)
@@ -164,10 +193,14 @@ func event(e: Array) -> void:
 			snd.at("crash", e[3], clampf(e[2] * 0.6 - 10, -8, 4), randf_range(0.85, 1.15), 80)
 			for i in 8: fx.p(e[3] + Vector3(0, 0.8, 0), fx.rv(3.5) + Vector3(0, 3, 0), 0.5, 0.1, 0.02, Color("ffd060"), 14)
 		"boom":
-			var v: Veh = s.vehs[e[1]]; fx.boom(v.pos + Vector3(0, 1.2, 0), 7.0, D.COL[v.team] if v.team >= 0 and v.team < 4 else Color("fff0d0")); fx.boom(v.pos + Vector3(0, 3.4, 0), 6.0, D.COL[v.team] if v.team >= 0 and v.team < 4 else Color("fff0d0")); add_shake(v.pos, 1.0, 60); snd.at("explode", v.pos, 6, 1, 260)
+			var v: Veh = s.vehs[e[1]]; fx.boom(v.pos + Vector3(0, 1.2, 0), 7.0, D.COL[v.team] if v.team >= 0 and v.team < D.N else Color("fff0d0")); fx.boom(v.pos + Vector3(0, 3.4, 0), 6.0, D.COL[v.team] if v.team >= 0 and v.team < D.N else Color("fff0d0")); add_shake(v.pos, 1.0, 60); snd.at("explode", v.pos, 6, 1, 260)
 			for i in 26: fx.p(v.pos + Vector3(0, 1.5, 0), fx.rv(6) + Vector3(0, 8, 0), 1.4, 0.35, 0.05, [Color("fff0d0"), Color("ff9ac0"), Color("7a4326")][i % 3], 14)
 			hud.feed(e)
 		"partoff": var v: Veh = s.vehs[e[1]]; fx.smoke(v.to_world(D.SLOTS[e[2]][e[3]][0]), 8); snd.at("clank", v.pos, 4, 0.6, 70); if me and v.team == me.team: hud.toast("%s abgefallen!" % D.nice(e[2]), Color("ff9a5a"))
+		"schub":
+			var v: Veh = s.vehs[e[1]]; snd.at("schub", v.pos, 2, randf_range(0.95, 1.1), 60); vv[v.id].pitv += 0.9
+			for i in 12: fx.p(v.to_world(Vector3(randf_range(-0.8, 0.8), 0.4, v.hl)), v.vel3() * 0.2 + fx.rv(1.6), 0.35, 0.3, 0.03, Color("ffb03a") if i % 2 else Color("fff0a0"), -1, 2)
+			if me and me.veh == v.id: hud.main.punch(6.0)
 		"serve":
 			var c: Chr = s.chrs[e[1]]; var p: Puppet = pup[c.id]; p.st_prop = "i_cup" if e[4] else "i_cone"; p.on_give(); if c == me and vm: vm.give = 0.0; vm.prop = p.st_prop
 			var k = cu.get(e[2]); var at: Vector3 = (k.pos if k else c.pos) + Vector3(0, 2.0, 0)

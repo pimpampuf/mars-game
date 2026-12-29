@@ -66,8 +66,9 @@ func step(dt: float, s) -> void:
 	cool = maxf(0, cool - dt); melee_t = maxf(0, melee_t - dt); ghost = maxf(0, ghost - dt); land = maxf(0, land - dt)
 	if not alive or veh >= 0: return
 	if climb > 0.0:
-		climb -= dt; var v = s.vehs[roof]
-		lp = lp.lerp(climb_to, 1.0 - exp(-9.0 * dt)); pos = v.to_world(lp); vel = v.vel3()
+		climb -= dt; if climb <= 0.0: landed = 5.0
+		var v = s.vehs[roof]
+		lp = lp.lerp(climb_to, 1.0 - exp(-13.0 * dt)); pos = v.to_world(lp); vel = v.vel3()
 		if climb <= 0.0: lp = climb_to; grounded = true
 		return
 	var want := mv * speed(); var r := 0.4
@@ -100,7 +101,7 @@ func step(dt: float, s) -> void:
 				if v.dead or v.kind == "moped" or absf(v.vel.length()) > 7: continue
 				var l: Vector3 = v.to_local(pos); var d := Vector2(maxf(absf(l.x) - v.hw, 0), maxf(absf(l.z) - v.hl, 0)).length()
 				if d < 1.15 and carry.is_empty():
-					roof = v.id; lp = l; climb = 0.55; climb_to = Vector3(clampf(l.x, -v.hw + 0.35, v.hw - 0.35), v.top, clampf(l.z, -1.5 if v.kind == "truck" else -v.hl * 0.3, v.hl - 0.4)); vel = Vector3.ZERO; grounded = false; return
+					roof = v.id; lp = l; climb = 0.4; climb_to = Vector3(clampf(l.x, -v.hw + 0.35, v.hw - 0.35), v.top, clampf(l.z, -1.5 if v.kind == "truck" else -v.hl * 0.3, v.hl - 0.4)); vel = Vector3.ZERO; grounded = false; return
 			_jump(Vector3.ZERO, s)
 	vel.y -= 21.0 * dt
 	var old := pos; var fy := pos.y; pos += vel * dt
@@ -123,14 +124,15 @@ func step(dt: float, s) -> void:
 		grounded = true; vel.y = 0; air = 0
 	else: grounded = false; air += dt
 	if absf(pos.x) > 192 or absf(pos.z) > 192: pos.x = clampf(pos.x, -188, 188); pos.z = clampf(pos.z, -188, 188)
-func _land() -> void: land = 0.22 if vel.y < -5 else 0.1; vel.y = 0; air = 0
+var landed := 0.0            # Aufprall fürs Bild
+func _land() -> void: landed = -vel.y; land = 0.22 if vel.y < -5 else 0.1; vel.y = 0; air = 0
 func _jump(base: Vector3, s) -> void:
 	var from := roof; roof = -1; grounded = false; air = 0
 	var up := 8.6 if not boost.has("jump") else 11.5
 	vel = base * 1.0 + mv * maxf(speed(), 5.0); vel.y = up
 	if from < 0 and base == Vector3.ZERO: return
 	# Sprunghilfe: liegt ein Wagendach ungefähr in Laufrichtung, landet man darauf
-	var best := 9.5; var tgt = null
+	var best := 12.0; var tgt = null
 	for v in s.vehs:
 		if v.id == from or v.dead or v.kind == "moped": continue
 		var d: Vector3 = v.pos - pos; d.y = 0; var l := d.length()

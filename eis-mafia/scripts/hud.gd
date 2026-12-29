@@ -19,12 +19,14 @@ func feed(e: Array) -> void:
 		"die": var a: Chr = s.chrs[e[1]]; var b: Chr = s.chrs[e[2]] if e[2] >= 0 else null; m = "%s  %s  %s" % [b.name, {"scoop": "löffelt weg:", "car": "überfährt", "boom": "sprengt"}.get(e[3], "erwischt"), a.name] if b else "%s ist umgekippt" % a.name; c = D.COL[b.team].lightened(0.35) if b else CR
 		"boom":
 			var v: Veh = s.vehs[e[1]]
-			if v.kind != "truck" or v.team < 0 or v.team > 3: return
+			if v.kind != "truck" or v.team < 0 or v.team >= D.N: return
 			else: m = "Wagen der %s explodiert!" % D.TEAM[v.team].trim_prefix("Die "); c = D.COL[v.team].lightened(0.3)
 		"revive": var a: Chr = s.chrs[e[1]]; m = "%s steht wieder auf" % a.name; c = Ui.MINT
 	feeds.append([m, c, 0.0]); if feeds.size() > 6: feeds.pop_front()
 func hurt(p: Vector3, d: float) -> void: red = minf(1, red + 0.25 + d * 0.012); dmg.append([p, 1.0]); if dmg.size() > 5: dmg.pop_front()
 func hitmark(h: bool) -> void: hm = 1.0; hmh = h
+var kt := 0.0; var kn := ""
+func killmark(n: String) -> void: kt = 1.0; kn = n
 func kick(k: String) -> void: kick_ = minf(1.6, kick_ + 0.6); main.kick(k)
 func event(e: Array) -> void:
 	s = main.s; me = main.me; if me == null: return
@@ -35,7 +37,8 @@ func event(e: Array) -> void:
 		"safe": if e[1] == me.id: toast("In den ersten 3 Minuten sind Startviertel geschützt.")
 		"got": if e[1] == me.id: toast(e[2], Ui.MINT)
 		"out": toast("%s ist raus!" % D.TEAM[e[1]] if e[1] == 1 else "%s sind raus!" % D.TEAM[e[1]], D.COL[e[1]].lightened(0.3)); snd.ui("lost" if e[1] == T else "take", 0)
-		"wipe": toast("%s: alle drei umgekippt! %s geht verloren." % [D.TEAM[e[1]], D.DIST[e[2]]], D.COL[e[1]].lightened(0.3))
+		"finale": toast("FINALE! Wer jetzt komplett umkippt, ist raus.", Ui.PINK); snd.ui("take", 2)
+		"wipe": toast("%s: alle umgekippt! %s" % [D.TEAM[e[1]], D.DIST[e[2]] + " geht verloren." if e[2] >= 0 else "In der Schonzeit kostet das nichts."], D.COL[e[1]].lightened(0.3))
 		"take": toast("%s gehört jetzt euch!" % D.DIST[e[1]] if e[2] == T else "%s: %s übernimmt." % [D.DIST[e[1]], D.TEAM[e[2]]], Ui.MINT if e[2] == T else D.COL[e[2]].lightened(0.35)); snd.ui("take" if e[2] == T else "lost" if e[3] == T else "pick", 0)
 		"lost": if e[2] == T: toast("Ihr habt %s verloren!" % D.DIST[e[1]], Color("ff7a5a")); snd.ui("lost", 0)
 		"attack": if e[1] == T: toast("%s verkaufen Eis in eurem Viertel %s!" % [D.TEAM[e[3]], D.DIST[e[2]]], Color("ff9a5a")); snd.ui("warn", -2)
@@ -100,7 +103,7 @@ func finish() -> void:
 	if main.mode != "game" or main.s != s: return
 	pk = "end"; var win: bool = s.winner == me.team; var c := _frame(("IHR HABT GEWONNEN!" if win else "%s gewinnt" % D.TEAM[s.winner]), 760); c.add_child(Ui.label("Runde: %d Minuten" % int(s.time / 60), 21)); var g := GridContainer.new(); g.columns = 5; g.add_theme_constant_override("h_separation", 30); c.add_child(g)
 	for h in ["Spieler", "Erwischt", "Umgekippt", "Gerettet", "Eis verkauft"]: g.add_child(Ui.label(h, 18, Color("7a5a5a")))
-	var l := s.chrs.filter(func(q): return q.team < 4); l.sort_custom(func(a, b): return a.kills * 3 + a.served + a.revives * 3 > b.kills * 3 + b.served + b.revives * 3)
+	var l := s.chrs.filter(func(q): return q.team < D.N); l.sort_custom(func(a, b): return a.kills * 3 + a.served + a.revives * 3 > b.kills * 3 + b.served + b.revives * 3)
 	for q in l: g.add_child(Ui.label(q.name, 21, D.COL[q.team].darkened(0.25))); for x in [q.kills, q.deaths, q.revives, q.served]: g.add_child(Ui.label(str(x), 21))
 	var b := Ui.button("Zurück ins Menü", Ui.PINK, 28); b.pressed.connect(func(): main.to_menu()); c.add_child(b)
 
@@ -162,6 +165,10 @@ func _cross(W: float, H: float) -> void:
 		for a in 4: var d := Vector2.RIGHT.rotated(a * PI / 2); draw_line(c + d * g, c + d * (g + 9), INK, 5); draw_line(c + d * (g + 1), c + d * (g + 8), CR, 2.4)
 		draw_circle(c, 3, INK); draw_circle(c, 1.8, CR)
 	if hm > 0: for a in 4: var d := Vector2.RIGHT.rotated(a * PI / 2 + PI / 4); var q := 9 + (1 - hm) * 8; draw_line(c + d * q, c + d * (q + 12), INK, 6); draw_line(c + d * q, c + d * (q + 12), Ui.GOLD if hmh else CR, 3)
+	if kt > 0:
+		kt -= get_process_delta_time() * 0.7; var z := 1.0 + maxf(0, kt - 0.86) * 9.0; var al := clampf(kt * 3, 0, 1)
+		for a in 4: var d := Vector2.RIGHT.rotated(a * PI / 2 + PI / 4); draw_line(c + d * 12 * z, c + d * 32 * z, Color(INK, al), 11); draw_line(c + d * 14 * z, c + d * 30 * z, Color(1, 0.3, 0.3, al), 6)
+		txt(c + Vector2(0, 92), "%s erledigt   +25 $" % kn, int(26 * minf(z, 1.3)), Color(Ui.GOLD, al), 1, true, 9)
 	for q in dmg.duplicate():
 		q[1] -= get_process_delta_time() * 0.9; if q[1] <= 0: dmg.erase(q); continue
 		var d: Vector3 = q[0] - me.pos; var a: float = wrapf(D.yaw_of(d) - main.yaw, -PI, PI); draw_arc(c, 120, -PI / 2 - a - 0.28, -PI / 2 - a + 0.28, 12, Color(1, 0.25, 0.25, q[1]), 11)
@@ -172,12 +179,13 @@ func _cross(W: float, H: float) -> void:
 func _top(W: float, T: int, _dt: float) -> void:
 	# Uhr und Teams oben in der Mitte
 	var tm := int(s.time); txt(Vector2(W / 2, 40), "%d:%02d" % [tm / 60, tm % 60], 32, CR, 1, true, 10)
-	var ord := [0, 1, 2, 3]
-	for i in 4:
-		var q: int = ord[i]; var x = W / 2 + [-250.0, -140.0, 140.0, 250.0][i]; var o: bool = s.out[q]; rr(Rect2(x - 50, 10, 100, 42), D.COL[q] if not o else Color("6a5a5a"), 14, 5 if q == T else 3, CR if q == T else INK)
-		txt(Vector2(x, 41), "raus" if o else "%d" % s.districts(q), 28 if not o else 22, CR, 1, true, 8)
-		if not o: for j in 3: draw_circle(Vector2(x - 18 + j * 18, 60), 6, INK); draw_circle(Vector2(x - 18 + j * 18, 60), 4, CR if j < s.alive_n(q) else Color("7a4a55"))
+	for q in D.N:
+		var x: float = W / 2 + ((q - 3) * 88.0 - 116 if q < 4 else (q - 4) * 88.0 + 116); var o: bool = s.out[q]; rr(Rect2(x - 40, 10, 80, 42), D.COL[q] if not o else Color("6a5a5a"), 14, 5 if q == T else 3, CR if q == T else INK)
+		txt(Vector2(x, 41), "raus" if o else "%d" % s.districts(q), 28 if not o else 19, CR, 1, true, 8)
+		var tn: int = s.chrs.filter(func(z): return z.team == q).size()
+		if not o: for j in tn: var jx := x + (j - (tn - 1) / 2.0) * 18; draw_circle(Vector2(jx, 60), 6, INK); draw_circle(Vector2(jx, 60), 4, CR if j < s.alive_n(q) else Color("7a4a55"))
 	if s.time < D.SAFE: txt(Vector2(W / 2, 92), "Startviertel geschützt: noch %d s" % int(D.SAFE - s.time), 19, Ui.MINT, 1)
+	elif s.time > D.FINALE - 60 and s.time < D.FINALE: txt(Vector2(W / 2, 92), "Finale in %d s" % int(D.FINALE - s.time), 19, Ui.PINK, 1)
 	elif s.time > D.POLICE_VOTE and not s.police: txt(Vector2(W / 2, 92), "P: für die Polizei stimmen" if not s.votes.has(T) else "Ihr seid für die Polizei", 19, Color("9ac0ff"), 1)
 	# Geld
 	txt(Vector2(W - 28, 66), "%d $" % int(round(moneyv)), int(46 + moneyb * 10), Ui.GOLD, 2, true, 12)
@@ -215,7 +223,7 @@ func _prompts(W: float, H: float) -> void:
 		rr(Rect2(x, y, w, 42), Color(INK, 0.82), 14); rr(Rect2(x + 6, y + 6, 32, 30), CR if i == 0 else Ui.GOLD, 8); txt(Vector2(x + 22, y + 30), "E" if i == 0 else "F", 23, INK, 1, true, 0); txt(Vector2(x + 50, y + 29), m, 23, CR, 0, false, 0); if me.veh < 0: y += 50
 func _vehicle(W: float, H: float) -> void:
 	if me.inside():
-		var w: Veh = s.vehs[me.roof]; bar(Rect2(W / 2 - 170, H - 92, 340, 22), w.hp / w.maxhp, D.COL[w.team] if w.team >= 0 and w.team < 4 else Color("8ac8ff")); txt(Vector2(W / 2, H - 75), "Euer Wagen" if w.team == me.team else "Wagen der %s" % D.TEAM[w.team].trim_prefix("Die ") if w.team >= 0 and w.team < 4 else "Ersatzwagen", 16, CR, 1, true, 6)
+		var w: Veh = s.vehs[me.roof]; bar(Rect2(W / 2 - 170, H - 92, 340, 22), w.hp / w.maxhp, D.COL[w.team] if w.team >= 0 and w.team < D.N else Color("8ac8ff")); txt(Vector2(W / 2, H - 75), "Euer Wagen" if w.team == me.team else "Wagen der %s" % D.TEAM[w.team].trim_prefix("Die ") if w.team >= 0 and w.team < D.N else "Ersatzwagen", 16, CR, 1, true, 6)
 	if me.veh < 0: return
 	var v: Veh = s.vehs[me.veh]; var c := W / 2
 	if me.seat == 0:

@@ -19,7 +19,7 @@ var on := PackedByteArray()
 var grid: Array = []
 var props: Array = []            # [Modell, Ort, Drehung, Farben, Größe]
 var shops: Array = []            # {kind, pos, d, yaw}
-var lager: Array = [{}, {}, {}, {}]
+var lager: Array = range(D.N).map(func(_i): return {})
 var loot: Array = []             # Fundorte
 var spares: Array = []           # Ersatzwagen {pos, yaw, d}
 var parked: Array = []           # Bürgerautos {pos, yaw, kind}
@@ -43,7 +43,7 @@ const SHUT := ["3f7f8f", "8a4a5a", "4a7a4a", "d8553a", "fffaf0"]
 static var _one: City
 static func get_city() -> City:
 	if _one == null: _one = City.new()
-	for t in 4: _one.set_gate(t, false)
+	for t in D.N: _one.set_gate(t, false)
 	return _one
 
 func _init() -> void:
@@ -338,6 +338,7 @@ func _dealer(d: int, want: Vector3) -> void:
 	var l := maxf(1.0, road_dist(p) - 7.0); _block.append(lbox(p, yaw, 0, -1.0 - l / 2, 2.6, l, 1.0))   # Weg zur Straße
 func _market(d: int, ring: Callable, sg: float, a: float) -> void:
 	var q := _front(ring, sg, a, 16, 11); place("b_supermarkt", q[0], q[1], 16, 11, 5); _shop("markt", loc(q[0], q[1], 0, -7.2), q[1], d)
+const WERK := 1        # Werkstätten stehen in jedem zweiten Viertel
 func _landmarks(k: int) -> void:
 	if k < 0:
 		put("b_brunnen", Vector3.ZERO); for i in 4: box(0, 0, 6.6, 2.8, 0.7, 0.0, i * PI / 4)
@@ -346,10 +347,9 @@ func _landmarks(k: int) -> void:
 		_market(4, ring_a, -1.0, 0.0); _dealer(4, at(PI * 0.5, 34)); return
 	var d: int = ORD[k]; var m := k * PI / 4; var g: float = LAN[k]; var ra := ring_a; var rb := ring_b; var rc := ring_c
 	var home := HOME_TEAM(d)
-	if home >= 0:
-		var q := _front(rb, 1.0, m + g * 0.09, LagerPlan.W, LagerPlan.D_, 0.6); _lager(home, q[0], q[1])
-	else:
-		var q := _front(rb, 1.0, m + g * 0.09, 14, 10); var p: Vector3 = q[0]; var y: float = q[1]; put("b_werkstatt", p, y)
+	var ql := _front(rb, 1.0, m + g * 0.09, LagerPlan.W, LagerPlan.D_, 0.6); _lager(home, ql[0], ql[1])
+	if k % 2 == WERK:
+		var q := _front(rc, -1.0, m - g * 0.06, 14, 10); var p: Vector3 = q[0]; var y: float = q[1]; put("b_werkstatt", p, y)
 		lbox(p, y, 0, 2.75, 14, 4.5, 6); lbox(p, y, -6.7, -2.2, 0.6, 5.5, 6); lbox(p, y, 6.7, -2.2, 0.6, 5.5, 6); houses.append([loc(p, y, 0, 2.75), y, Vector2(7, 2.25), 6.0])
 		_block.append(lbox(p, y, 0, -1.5, 14, 8, 1.0)); _shop("werkstatt", loc(p, y, 0, -6.5), y, d)
 	match d:
@@ -395,7 +395,7 @@ func _lager(t: int, c: Vector3, yaw: float) -> void:
 func lloc(t: int, l: Vector3) -> Vector3: return lager[t].pos + l.rotated(Vector3.UP, lager[t].yaw)
 func to_lager(t: int, p: Vector3) -> Vector3: return (p - lager[t].pos).rotated(Vector3.UP, -lager[t].yaw)
 func in_lager(p: Vector3) -> int:
-	for t in 4:
+	for t in D.N:
 		var l := to_lager(t, p)
 		if absf(l.x) < LagerPlan.W / 2 - 0.3 and absf(l.z) < LagerPlan.D_ / 2 - 0.3 and p.y < LagerPlan.H: return t
 	return -1
@@ -502,7 +502,7 @@ func _shoreline() -> void:
 func _cars() -> void:
 	# Ersatzwagen und Bürgerautos stehen am Straßenrand
 	var used: Array = []
-	for t in 4: used.append(lager[t].park)
+	for t in D.N: used.append(lager[t].park)
 	for q in shops: used.append(q.pos)
 	for d in 9:
 		var l := spots.filter(func(q): return q.d == d and q.p.length() < 160); var n := 0
@@ -528,6 +528,7 @@ func _nav() -> void:
 	for i in bx.size():
 		if y0[i] >= 1.5: continue
 		var mg := 0.42 if lager.any(func(L): return Vector2(L.pos.x - bx[i], L.pos.z - bz[i]).length() < 10.5) else 0.62
+		if mg < 0.5 and minf(hx[i], hz[i]) < 0.25 and y1[i] > 3.5: mg = 0.6       # Außenwand und Tor: dick genug, dass kein Raster hindurchschlüpft
 		var ex := absf(bc[i]) * hx[i] + absf(bs[i]) * hz[i] + 0.7; var ez := absf(bs[i]) * hx[i] + absf(bc[i]) * hz[i] + 0.7; var a := _cell(Vector3(bx[i] - ex, 0, bz[i] - ez)); var b := _cell(Vector3(bx[i] + ex, 0, bz[i] + ez))
 		for x in range(a.x, b.x + 1):
 			for z in range(a.y, b.y + 1):

@@ -19,7 +19,7 @@ var stepcb: Callable
 var all: Array = []
 
 func setup(k: String, cols := []) -> void:
-	kind = k; seed_ = randf() * 100; fat = {"cheese": 1.16, "ink": 0.92, "chili": 1.0, "atom": 1.0}.get(k, 0.95)
+	kind = k; seed_ = randf() * 100; fat = {"cheese": 1.16, "ink": 0.92, "chili": 1.0, "atom": 1.0, "gold": 1.1, "uni": 0.94, "mint": 1.05, "soap": 0.98}.get(k, 0.95)
 	body = Node3D.new(); add_child(body); var civ := k.begins_with("civ"); var p := "p_civ_" if civ else "p_%s_" % k
 	torso = D.mi("p_%s_torso" % k, body); head = Node3D.new(); body.add_child(head); all = [torso, D.mi("p_%s_head" % k, head)]
 	hat = Node3D.new(); head.add_child(hat)
@@ -38,7 +38,7 @@ func on_melee() -> void: swing = 0.0
 func on_reload(d: float) -> void: rel = 0.0; reld = d
 func on_give() -> void: give = 0.0
 func on_throw() -> void: thro = 0.0
-func on_hit() -> void: pain = 1.0
+func on_hit(push := Vector3.ZERO) -> void: pain = 1.0; leanv += Vector3(push.dot(D.fwd(st.yaw)), 0, 0) * -3.0 + Vector3(0, 0, push.dot(D.right(st.yaw))) * -3.0; sqv -= 1.6
 func on_revive() -> void: up = 0.0; fall = 0.0; hatfly = false; hat.top_level = false; hat.transform = Transform3D.IDENTITY
 func on_die(v: Vector3) -> void:
 	fall = 0.0; up = 1.0
