@@ -95,8 +95,14 @@ func tick(dt: float) -> void:
 		if not c.alive:
 			if c.held_by >= 0: c.pos = chrs[c.held_by].pos
 			elif c.in_veh >= 0: c.pos = vehs[c.in_veh].to_world(Vector3(-0.05, 0.8, 2.3))
+	var movers: Array = []
+	for v in vehs:
+		v.dead_t = v.dead_t + dt if v.dead else 0.0
+		if v.seats[0] >= 0 or v.vel != Vector2.ZERO or v.wake > 0.0: movers.append(v)
+	for i in loot.size(): city.on[city.loot[i].box] = 1 if loot[i] != "" else 0
 	for v in vehs:
 		if not owns_veh(v): continue
+		if v.wake <= 0.0: for m in movers: if absf(m.pos.x - v.pos.x) < 9 and absf(m.pos.z - v.pos.z) < 9 and m.vel != Vector2.ZERO: v.wake = 0.3; break
 		var d: int = v.seats[0]
 		if d >= 0: var c: Chr = chrs[d]; v.step(dt, c.thr, c.steer, c.hb, c.nitro, self)
 		else: v.step(dt, v.nthr, v.nsteer, false, false, self)
@@ -105,7 +111,12 @@ func tick(dt: float) -> void:
 	for v in vehs: _veh_rules(v, dt)
 	_customers(dt); _shots(dt)
 	t1 += dt; t10 += dt; t300 += dt
-	if t1 >= 1.0: t1 -= 1.0; _second()
+	if t1 >= 1.0:
+		t1 -= 1.0; _second()
+		# Hält ein Wagen auf einem Verletzten, liegt der danach daneben. Sonst käme niemand mehr an ihn heran
+		for c in chrs:
+			if not c.alive and c.held_by < 0 and c.in_veh < 0 and c.veh < 0 and not c.inside() and c.pos.y < 0.5 and vehs.any(func(v): return v.solid() and v.speed() < 1.0 and v.push_out(v.to_local(c.pos), 0.2)):
+				c.pos = free_spot(c.pos, 0.3); ev(["pos", c.id, c.pos, -1, Vector3.ZERO, Vector3.ZERO])
 	if t10 >= 10.0:
 		t10 -= 10.0
 		for t in D.N: money[t] += districts(t) * D.INCOME
@@ -143,7 +154,10 @@ func _second() -> void:
 	for t in D.N:
 		var L: Dictionary = lager[t]
 		if L.trap > 0 and time > L.trap: L.trap = 0.0; _gate(t, true)
-		if L.open and L.by >= 0 and time - L.since > 60: _gate(t, false); L.by = -1; L.rest = time + 300; L.taken = 0
+		# Niemand bleibt eingesperrt: Mit Fremden drin geht das Tor nicht von selbst zu, und ein geschlossenes nach 45 s wieder auf
+		var fremd: bool = (not L.open or L.by >= 0) and chrs.any(func(c): return c.alive and c.team != t and c.veh < 0 and city.in_lager(c.pos) == t)
+		if fremd and not L.open and L.trap <= 0: L.trap = time + 45
+		if L.open and L.by >= 0 and time - L.since > 60 and not fremd: _gate(t, false); L.by = -1; L.rest = time + 300; L.taken = 0
 		if not out[t] and alive_n(t) == 0:
 			# Alle drei tot: kostet ein Viertel, dafür kommen alle am Lager zurück. Ohne Viertel ist das Team raus.
 			if wipe[t] <= 0:
@@ -196,6 +210,68 @@ func _police(corner: int) -> void:
 		var c := Chr.new(); c.id = chrs.size(); c.team = D.POL; c.slot = i; c.name = "Wachtmeister %d" % (chrs.filter(func(x): return x.team == D.POL).size() + 1); c.weapon = "smg"; c.mag = 32; c.res.smg = 999; chrs.append(c); c.veh = v.id; c.seat = i; v.seats[i] = c.id
 		ev(["chr+", c.id])
 	v.driver_peer = 0
+
+# ================================================================ Freie Stellen
+# Passt hier jemand hin? Prüft Stadt, Wagen und mit who auch andere Figuren
+func is_free(p: Vector3, r: float, who: Chr = null, skip := -1) -> bool:
+	if p.x * p.x + p.z * p.z > (City.R - r) * (City.R - r) or not city.clear(p, r): return false
+	for v in vehs: if v.id != skip and absf(v.pos.x - p.x) < 6 and absf(v.pos.z - p.z) < 6 and v.solid() and v.push_out(v.to_local(p), r): return false
+	if who: for c in chrs: if c != who and c.alive and c.veh < 0 and not c.inside() and absf(c.pos.x - p.x) < 0.55 and absf(c.pos.z - p.z) < 0.55 and absf(c.pos.y - p.y) < 1.5: return false
+	return true
+# nächste freie Stelle um p, ohne dabei durch eine Wand zu geraten (from: von hier aus muss man hinsehen können)
+func free_spot(p: Vector3, r: float, who: Chr = null, from := Vector3.INF) -> Vector3:
+	if from == Vector3.INF: from = p
+	from.y = 1.0
+	for walls in [true, false]:
+		for i in 16:
+			var n := 1 if i == 0 else 8 + i
+			for j in n:
+				var q := p + Vector3(cos(j * TAU / n + i), 0, sin(j * TAU / n + i)) * i * 0.5; q.y = 0.0
+				if is_free(q, r, who) and (not walls or city.sees(from, Vector3(q.x, 1.0, q.z))): return q
+	return city.push(p, r, 0, 1.8)
+# Kreis aus allen Wagen herausschieben
+func shove(p: Vector3, r: float) -> Vector3:
+	for v in vehs:
+		if absf(v.pos.x - p.x) < 6 and absf(v.pos.z - p.z) < 6 and v.solid() and v.push_out(v.to_local(p), r): var w: Vector3 = v.to_world(v.out); p.x = w.x; p.z = w.z
+	return p
+# Wegpunkte weglassen, auf denen gerade ein Wagen steht
+func tidy(P: PackedVector3Array) -> PackedVector3Array:
+	if P.is_empty(): return P
+	var m := P[P.size() / 2]; var l := 8.0 + m.distance_to(P[0]) + m.distance_to(P[-1]); var vs := vehs.filter(func(v): return v.solid() and v.speed() < 1.0 and v.pos.distance_squared_to(m) < l * l)
+	if vs.is_empty(): return P
+	var o := PackedVector3Array()
+	for p in P: if not vs.any(func(v): return v.push_out(v.to_local(p), 0.45)): o.append(p)
+	return o
+# Steht am Platz p schon ein anderer Wagen?
+func parked_at(p: Vector3, me: Veh) -> bool:
+	for v in vehs: if v != me and v.solid() and absf(v.pos.x - p.x) < 5.5 and absf(v.pos.z - p.z) < 5.5: return true
+	return false
+# Weg auf feinem Raster um Wagen und Figuren herum, wenn der normale Weg versperrt ist
+var _fine := AStarGrid2D.new()
+func detour(p: Vector3, goal: Vector3, r := 0.42) -> PackedVector3Array:
+	var N := 30; var o := Vector3(p.x - 7.5, 0, p.z - 7.5)
+	if _fine.region.size.x != N: _fine.region = Rect2i(0, 0, N, N); _fine.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES; _fine.update()
+	_fine.fill_solid_region(_fine.region, false)
+	var vs := vehs.filter(func(v): return absf(v.pos.x - p.x) < 13 and absf(v.pos.z - p.z) < 13 and v.solid()); var cs := chrs.filter(func(c): return c.alive and c.veh < 0 and not c.inside() and c.pos.distance_squared_to(p) > 0.3 and c.pos.distance_squared_to(p) < 60 and c.vel.length() < 1.0)
+	var best := Vector2i(15, 15); var bd := 1e9
+	for x in N:
+		for z in N:
+			var q := o + Vector3(x * 0.5, 0, z * 0.5); var bad := not city.clear(q, r)
+			if not bad: for v in vs: if v.push_out(v.to_local(q), r): bad = true; break
+			if not bad: for c in cs: if Vector2(c.pos.x - q.x, c.pos.z - q.z).length() < 0.6: bad = true; break
+			if bad: _fine.set_point_solid(Vector2i(x, z))
+			else: var d := q.distance_squared_to(goal); if d < bd: bd = d; best = Vector2i(x, z)
+	var from := Vector2i(15, 15)
+	if _fine.is_point_solid(from):
+		var fd := 1e9
+		for x in range(12, 19): for z in range(12, 19):
+			var i := Vector2i(x, z); var d := Vector2(x - 15, z - 15).length_squared()
+			if not _fine.is_point_solid(i) and d < fd: fd = d; from = i
+	var out_ := PackedVector3Array()
+	for i in _fine.get_id_path(from, best, true): out_.append(o + Vector3(i.x * 0.5, 0, i.y * 0.5))
+	return out_
+var notkunde := 0              # Kunden, die nicht bis zum Fenster kamen
+var notfall := 0               # wie oft ein Bot versetzt werden musste (für tools/kollisionstest.gd)
 
 # ================================================================ Figuren
 func _chr_rules(c: Chr, dt: float) -> void:
@@ -363,7 +439,7 @@ func die(c: Chr, by: Chr, how: String) -> void:
 		var v: Veh = vehs[c.roof]; c.roof = -1; c.in_veh = v.id; v.corpses.append(c.id); at = v.to_world(Vector3(0.12, 0, v.hl + 1.2)); at.y = 0; c.pos = v.to_world(Vector3(0, 0.8, 2.3))
 	elif c.roof >= 0:
 		# Leichen rutschen vom Dach neben den Wagen
-		var v: Veh = vehs[c.roof]; c.roof = -1; var p := v.to_world(Vector3((v.hw + 0.9) * (1.0 if c.lp.x >= 0 else -1.0), 0, clampf(c.lp.z, -v.hl, v.hl))); p.y = 0; c.pos = city.push(p, 0.4, 0, 1.6)
+		var v: Veh = vehs[c.roof]; c.roof = -1; var p := v.to_world(Vector3((v.hw + 0.9) * (1.0 if c.lp.x >= 0 else -1.0), 0, clampf(c.lp.z, -v.hl, v.hl))); p.y = 0; c.pos = free_spot(p, 0.4, c)
 	if c.in_veh < 0: c.pos.y = city.floor_y(c.pos); at = c.pos
 	c.vel = Vector3.ZERO
 	if c.weapon != "pistol": drop(c.weapon, at, c.mag + c.res[c.weapon])
@@ -379,7 +455,7 @@ func _drop_carry(c: Chr) -> void:
 	if c.carry.k == "corpse":
 		var o: Chr = chrs[c.carry.a]; o.held_by = -1; o.roof = -1
 		if c.inside() or c.in_veh >= 0: var w: Veh = vehs[c.roof if c.inside() else c.in_veh]; o.in_veh = w.id; w.corpses.append(o.id); o.pos = w.to_world(Vector3(0, 0.8, 2.3))
-		else: o.pos = c.pos + D.fwd(c.yaw) * 0.6; o.pos.y = city.floor_y(o.pos)
+		else: o.pos = city.push(c.pos + D.fwd(c.yaw) * 0.6, 0.35, c.pos.y, 1.2); o.pos.y = city.floor_y(o.pos)
 	else: drop("tub:" + c.carry.a, (c.pos + D.fwd(c.yaw) * 0.8) if not c.inside() and c.in_veh < 0 else vehs[c.roof if c.inside() else c.in_veh].to_world(Vector3(0.12, 0, 4.7)), c.carry.n, 0.2)
 	c.carry = {}
 
@@ -409,7 +485,7 @@ func boom(v: Veh, by: Chr) -> void:
 	for i in v.seats.duplicate(): if i >= 0: var c: Chr = chrs[i]; leave(c); hurt(c, 70, by, "boom"); knock(c, Vector3(rng.randf_range(-5, 5), 9, rng.randf_range(-5, 5)))
 	for c in chrs: if c.alive and c.roof == v.id and c.inside(): go_out(c)
 	for c in chrs: if c.alive and (c.roof == v.id or c.pos.distance_to(v.to_world(Vector3(0, 0, v.hl + 1))) < 1.5): hurt(c, 50, by if by and by.team != c.team else null, "boom"); knock(c, Vector3(rng.randf_range(-5, 5), 10, rng.randf_range(-5, 5)))
-	for o in v.corpses: chrs[o].in_veh = -1; chrs[o].pos = city.push(v.pos + Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-3, 3)), 0.5, 0, 1)
+	for o in v.corpses: chrs[o].in_veh = -1; chrs[o].pos = free_spot(v.pos + Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-3, 3)), 0.4, null, v.pos)
 	v.corpses = []; v.sell = {}
 	if v.kind == "truck":
 		for t in v.tubs.slice(0, 3): drop("tub:" + t.f, v.pos, t.n, 3.0)
@@ -423,9 +499,9 @@ func _veh_rules(v: Veh, dt: float) -> void:
 	v.driver_peer = chrs[v.seats[0]].peer if v.seats[0] >= 0 else 0
 	if v.freeze > 0: v.freeze -= dt
 	if v.dead:
-		if v.kind in ["car", "moped"] and time - v.hurt > 90 and _far(v.home, 40): v.dead = false; v.hp = v.maxhp; v.pos = v.home; v.yaw = v.home_yaw; v.team = -1
-		if v.kind == "truck" and time - v.hurt > 150 and _far(v.home, 25):
-			v.dead = false; v.setup("truck"); v.pos = v.home; v.yaw = v.home_yaw; v.team = -1; v.waffles = 10; v.cups = 10; v.spr = 0; v.sig = ""; v.maxhp = 850; v.hp = 850; ev(["respawn", v.id])
+		if v.kind in ["car", "moped"] and time - v.hurt > 90 and _far(v.home, 40) and not parked_at(v.home, v): v.dead = false; v.hp = v.maxhp; v.pos = v.home; v.yaw = v.home_yaw; v.team = -1; v.vel = Vector2.ZERO; v.wake = 1.0
+		if v.kind == "truck" and time - v.hurt > 150 and _far(v.home, 25) and not parked_at(v.home, v):
+			v.dead = false; v.setup("truck"); v.pos = v.home; v.yaw = v.home_yaw; v.team = -1; v.vel = Vector2.ZERO; v.wake = 1.0; v.waffles = 10; v.cups = 10; v.spr = 0; v.sig = ""; v.maxhp = 850; v.hp = 850; ev(["respawn", v.id])
 		return
 	if v.sig == "" and v.sig_t > 0 and time > v.sig_t and v.team >= 0 and v.team < D.N: v.sig = D.FAMS[v.team]; v.sig_t = 0; ev(["sigback", v.team])
 	# Überfahren
@@ -470,9 +546,11 @@ func go_in(c: Chr, v: Veh, l := Veh.REAR) -> void:
 	ev(["pos", c.id, c.pos, c.roof, c.lp, c.vel])
 func go_out(c: Chr) -> void:
 	var v: Veh = vehs[c.roof]; c.roof = -1; v.door = maxf(v.door, time + 1.6); c.act = {}
-	for s in [Vector3(0.12, 0, v.hl + 0.75), Vector3(v.hw + 0.7, 0, 2.2), Vector3(-v.hw - 0.7, 0, 2.2)]:
-		var p: Vector3 = v.to_world(s); p.y = 0; c.pos = city.push(p, 0.4, 0, 1.8)
-		if city.clear(p, 0.4): c.pos = p; break
+	var done := false; var back := v.hl + v.tail + 0.75
+	for s in [Vector3(0.12, 0, back), Vector3(v.hw + 0.7, 0, 2.2), Vector3(-v.hw - 0.7, 0, 2.2)]:
+		var p: Vector3 = v.to_world(s); p.y = 0
+		if is_free(p, 0.4, c) and city.sees(v.pos + Vector3(0, 1, 0), p + Vector3(0, 1, 0)): c.pos = p; done = true; break
+	if not done: var p := v.to_world(Vector3(0.12, 0, back)); p.y = 0; c.pos = free_spot(p, 0.4, c, v.pos)
 	c.vel = v.vel3() * 0.6; c.grounded = true; ev(["pos", c.id, c.pos, -1, c.lp, c.vel])
 # Platz nehmen; sitzt dort ein Bot aus dem Team, rückt er weiter
 func take_seat(c: Chr, v: Veh, s: int) -> void:
@@ -490,10 +568,11 @@ func leave(c: Chr) -> void:
 	c.veh = -1; c.seat = -1
 	if up: c.roof = v.id; c.lp = Vector3(0, v.top, 0.9); c.pos = v.to_world(c.lp)
 	else:
-		for s in [Vector3(-v.hw - 0.7, 0, 0), Vector3(v.hw + 0.7, 0, 0), Vector3(0, 0, v.hl + 0.8), Vector3(0, 0, -v.hl - 0.8)]:
+		var done := false; c.roof = -1
+		for s in [Vector3(-v.hw - 0.7, 0, 0), Vector3(v.hw + 0.7, 0, 0), Vector3(0, 0, v.hl + v.tail + 0.8), Vector3(0, 0, -v.hl - v.nose - 0.8)]:
 			var p: Vector3 = v.to_world(s); p.y = 0
-			if city.clear(p, 0.4): c.pos = p; c.roof = -1; break
-			c.pos = city.push(p, 0.4, 0, 1.8); c.roof = -1
+			if is_free(p, 0.4, c) and city.sees(v.pos + Vector3(0, 1, 0), p + Vector3(0, 1, 0)): c.pos = p; done = true; break
+		if not done: var p := v.to_world(Vector3(-v.hw - 0.7, 0, 0)); p.y = 0; c.pos = free_spot(p, 0.4, c, v.pos)
 		c.vel = v.vel3() * 0.6; c.grounded = true
 	c.act = {}; ev(["pos", c.id, c.pos, c.roof, c.lp, c.vel])
 func enter(c: Chr, v: Veh, s: int) -> void:
@@ -558,9 +637,16 @@ func stop_sell(v: Veh) -> void:
 	for k in cust: if k.veh == v.id and k.st < 2: k.st = 3; k.t = 0.0
 func _spawn_cust(v: Veh) -> void:
 	var p := Vector3.ZERO
-	for i in 12:
+	# nur dort loslaufen, von wo aus man auch wirklich zum Fenster kommt
+	var at := _queue(v, 0); var way := PackedVector3Array(); var fall := Vector3.INF
+	for i in 24:
 		var a := rng.randf() * TAU; p = v.pos + Vector3(cos(a), 0, sin(a)) * rng.randf_range(11, 18)
-		if city.clear(p, 0.6) and city.sees(p + Vector3(0, 1, 0), v.to_world(Vector3(3, 1, 0.6))): break
+		if not is_free(p, 0.6) or (i < 12 and not city.sees(p + Vector3(0, 1, 0), v.to_world(Vector3(3, 1, 0.6)))): continue
+		way = city.walk_path(p, at); var l := City._len(way)
+		if way.size() < 2 or way[-1].distance_to(at) > 2.3: continue
+		if l < 34.0: fall = p; break
+		if fall == Vector3.INF: fall = p
+	p = fall if fall != Vector3.INF else free_spot(at, 0.4)
 	var d := City.dist_at(v.pos); var f: String = D.NORMAL[rng.randi() % 4]
 	if rng.randf() < 0.22: f = D.DLIKE[d]
 	var o: int = owner[d]
@@ -570,8 +656,58 @@ func _spawn_cust(v: Veh) -> void:
 	var have: Array = v.tubs.map(func(t): return t.f)
 	if v.sig != "": have.append(v.sig)
 	if not have.has(f) and rng.randf() < 0.75 and have.size(): f = have[rng.randi() % have.size()]
-	cust.append({"id": nid(), "p": city.push(p, 0.5, 0, 1.5), "st": 0, "want": [f, rng.randi() % 2, rng.randf() < 0.3], "look": rng.randi(), "t": 0.0, "veh": v.id, "y": 0.0, "q": -1})
+	cust.append({"id": nid(), "p": city.push(p, 0.4, 0, 1.5), "st": 0, "want": [f, rng.randi() % 2, rng.randf() < 0.3], "look": rng.randi(), "t": 0.0, "veh": v.id, "y": 0.0, "q": -1})
 func queue_pos(v: Veh, i: int) -> Vector3: return v.to_world(Vector3(2.5 + i * 0.15, 0, 0.6 + i * 1.25))
+# Plätze der Schlange vor dem Fenster. Steht dort eine Laterne oder ein Auto, rückt der Platz daneben
+var _queues := {}
+func _queue(v: Veh, i: int) -> Vector3:
+	var q: Dictionary = _queues.get(v.id, {})
+	if q.is_empty() or q.stop.distance_to(v.pos) > 0.3:
+		q = {"stop": v.pos, "l": []}; _queues[v.id] = q
+		for n in 4:
+			var best := queue_pos(v, n); var found := false
+			for x: float in [0.0, 0.5, 1.0, -0.3]:
+				for z: float in [0.0, 0.5, -0.5, 1.0, -1.0, -1.6, -2.4, -3.2]:
+					var p := best + v.to_world(Vector3(x, 0, z)) - v.pos
+					if is_free(p, 0.4) and q.l.all(func(o): return o.distance_to(p) > 0.95): best = p; found = true; break
+				if found: break
+			q.l.append(best if found else free_spot(best, 0.4))
+	return q.l[mini(i, 3)]
+# Ein Kunde geht: auf dem Wegenetz, um Wagen herum, nie durch etwas hindurch
+func _cust_walk(k: Dictionary, goal: Vector3, sp: float, dt: float) -> void:
+	k.re = k.get("re", 0.0) - dt; var old: Vector3 = k.p
+	if k.re <= 0.0 or not k.has("path"): k.path = tidy(city.walk_path(k.p, goal)); k.pi = 0; k.re = 4.0; k.fine = false
+	var P: PackedVector3Array = k.path
+	while k.pi < P.size() - 1 and Vector2(P[k.pi].x - k.p.x, P[k.pi].z - k.p.z).length() < (0.35 if k.fine else 0.9): k.pi += 1
+	var q := goal if P.is_empty() or (k.pi >= P.size() - 1 and not k.fine) or k.p.distance_to(goal) < 0.6 else P[k.pi]
+	if k.fine and k.pi >= P.size() - 1 and k.p.distance_to(P[-1]) < 0.4: k.re = 0.0
+	if not k.fine: q = bots.around(k.p, q)
+	var d: Vector3 = q - k.p; d.y = 0; var l := d.length()
+	if l > 0.02:
+		k.p += d / l * minf(sp * dt, l); k.y = lerp_angle(k.y, D.yaw_of(d), 1 - exp(-10 * dt))
+	_cust_push(k, old)
+	# kommt nicht vom Fleck: feiner Weg um das Hindernis
+	if not k.has("mark") or k.p.distance_to(k.mark) > 0.7: k.mark = k.p; k.slow = 0.0
+	k.slow += dt
+	if k.slow > 1.2: k.slow = 0.0; k.mark = k.p; k.path = detour(k.p, goal); k.pi = 0; k.re = 3.0; k.fine = k.path.size() > 1
+func _cust_push(k: Dictionary, old: Vector3) -> void:
+	var p: Vector3 = k.p
+	for o in chrs:
+		var dx: float = p.x - o.pos.x; if dx > 0.6 or dx < -0.6 or not o.alive or o.veh >= 0 or o.roof >= 0 or o.pos.y > 1.2: continue
+		var dz: float = p.z - o.pos.z; var l := sqrt(dx * dx + dz * dz)
+		if l < 0.6 and l > 0.01: p.x += (dx - dz * 0.4) / l * (0.6 - l); p.z += (dz + dx * 0.4) / l * (0.6 - l)
+	for o in cust:
+		if o.id == k.id: continue
+		var dx: float = p.x - o.p.x; if dx > 0.6 or dx < -0.6: continue
+		var dz: float = p.z - o.p.z; var l := sqrt(dx * dx + dz * dz)
+		if l < 0.6 and l > 0.01: var w := 0.0 if k.st == 1 else (0.5 if o.st != 1 else 1.0); p.x += (dx - dz * 0.5) / l * (0.6 - l) * w; p.z += (dz + dx * 0.5) / l * (0.6 - l) * w
+	p = city.push(p, 0.35, 0, 1.6)
+	if city.push(p, 0.35, 0, 1.6).distance_to(p) > 0.02 and city.push(old, 0.35, 0, 1.6).distance_to(old) < 0.03: p = old
+	var q := shove(p, 0.35)
+	if q != p:
+		p = city.push(q, 0.35, 0, 1.6)
+		if p != q and shove(p, 0.3) != p: p = free_spot(p, 0.36)
+	k.p = p
 func _customers(dt: float) -> void:
 	var idx := {}
 	for k in cust.duplicate():
@@ -579,19 +715,27 @@ func _customers(dt: float) -> void:
 		if k.st < 2:
 			var v: Veh = vehs[k.veh]
 			if v.dead or v.sell.is_empty(): k.st = 3; k.t = 0.0; continue
-			var i: int = idx.get(k.veh, 0); idx[k.veh] = i + 1; k.q = i; goal = queue_pos(v, i)
-			if k.p.distance_to(goal) < 0.35:
+			var i: int = idx.get(k.veh, 0); idx[k.veh] = i + 1; k.q = i; goal = _queue(v, i); var reach := k.p.distance_to(goal) as float
+			if reach < 0.35 or (reach < 1.1 and k.get("slow", 0.0) > 0.7):
 				if k.st == 0 and i == 0: k.st = 1; k.t = 0.0; ev(["order", k.id])
-				k.y = v.yaw + PI / 2
+				k.y = lerp_angle(k.y, v.yaw + PI / 2, 1 - exp(-10 * dt)); k.wait = 0.0; _cust_push(k, k.p)
+				if reach < 0.35: continue
 			elif k.st == 1 and i > 0: k.st = 0
 			if k.st == 1 and k.t > 26.0: k.st = 3; k.t = 0.0; ev(["impatient", k.id])
+			# Weg ganz versperrt: Kunde gibt auf, dafür kommt ein anderer
+			k.wait = k.get("wait", 0.0) + dt
+			if k.st == 0 and k.wait > 20.0: k.st = 3; k.t = 0.0; notkunde += 1; if v.sell.get("neu", 0) < 2: v.sell.neu = v.sell.get("neu", 0) + 1; v.sell.left += 1; v.sell.next = maxf(v.sell.next, time + 2.0)
 		else:
-			sp = 2.4 if k.st == 2 else 5.5; var v: Veh = vehs[k.veh]; var a: Vector3 = (k.p - v.pos); a.y = 0; goal = k.p + a.normalized().rotated(Vector3.UP, 0.4 * sin(k.id)) * 4.0
+			sp = 2.4 if k.st == 2 else 5.5
 			if k.t > 7.0: cust.erase(k); continue
-		var d: Vector3 = goal - k.p; d.y = 0
-		if d.length() > 0.3:
-			var n := d.normalized(); k.p += n * minf(sp * dt, d.length()); if k.st != 0 or k.t < 11.0: k.p = city.push(k.p, 0.35, 0, 1.6)   # wer nicht hinfindet, läuft irgendwann quer durch
-			k.y = lerp_angle(k.y, D.yaw_of(n), 1 - exp(-10 * dt))
+			if not k.has("away"):
+				# weg vom Wagen, irgendwohin, wo man auch hinkommt
+				var a: Vector3 = k.p - vehs[k.veh].pos; a.y = 0; a = a.normalized(); k.away = k.p; k.re = 0.0
+				for i in 8:
+					var g := city.push(k.p + a.rotated(Vector3.UP, 0.4 * sin(k.id) + (i / 2) * 0.55 * (1.0 if i % 2 else -1.0)) * (sp * 7.0 - i), 0.5, 0, 1.6)
+					if city.clear(g, 0.45) and City._len(city.walk_path(k.p, g)) < sp * 11.0: k.away = g; break
+			goal = k.away
+		_cust_walk(k, goal, sp, dt)
 func front_cust(v: Veh) -> Dictionary:
 	for k in cust: if k.veh == v.id and k.st == 1: return k
 	return {}
@@ -857,7 +1001,8 @@ func _act_done(c: Chr, a: Dictionary) -> void:
 			if c.items.has("defi"): c.items.erase("defi")
 			if q.in_veh >= 0: vehs[q.in_veh].corpses.erase(q.id); q.in_veh = -1; q.pos = c.pos
 			if q.held_by >= 0: chrs[q.held_by].carry = {}; q.held_by = -1; q.pos = c.pos + D.fwd(c.yaw) * 0.8
-			q.pos = city.push(Vector3(q.pos.x, c.pos.y, q.pos.z), 0.4, c.pos.y, 1.6); q.roof = -1; q.alive = true; q.hp = D.REVIVE_HP; q.hit_t = 8.0; q.vel = Vector3.ZERO; q.mag = 10; q.weapon = "pistol"; q.carry = {}; c.revives += 1; stats.revive += 1; ev(["revive", q.id, c.id]); ev(["pos", q.id, q.pos, -1, Vector3.ZERO, Vector3.ZERO])
+			q.pos = city.push(Vector3(q.pos.x, c.pos.y, q.pos.z), 0.4, c.pos.y, 1.6); if c.pos.y < 0.3 and not is_free(q.pos, 0.39): q.pos = free_spot(q.pos, 0.4, q, c.pos)
+			q.roof = -1; q.alive = true; q.hp = D.REVIVE_HP; q.hit_t = 8.0; q.vel = Vector3.ZERO; q.mag = 10; q.weapon = "pistol"; q.carry = {}; c.revives += 1; stats.revive += 1; ev(["revive", q.id, c.id]); ev(["pos", q.id, q.pos, -1, Vector3.ZERO, Vector3.ZERO])
 		"grab":
 			var q: Chr = chrs[a.a]
 			if q.in_veh >= 0: vehs[q.in_veh].corpses.erase(q.id); q.in_veh = -1

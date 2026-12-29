@@ -33,6 +33,7 @@ var pond := {}                   # Teich im Park {pos, r}
 var astar := AStarGrid2D.new()
 var road := AStar2D.new()
 var rng := RandomNumberGenerator.new()
+var _late: Array = []            # genaue Kästen, die erst am Ende dazukommen: [Mitte, Drehung, x, z, Breite, Tiefe, Höhe]
 var _block: Array = []           # nur beim Aufbau: Flächen, die frei bleiben müssen
 var _sa := PackedVector2Array(); var _sb := PackedVector2Array(); var _se := PackedInt32Array(); var _si := PackedInt32Array()   # Straßenstücke
 var _sg: Array = []              # Raster -> Straßenstücke in der Nähe
@@ -55,7 +56,8 @@ func _init() -> void:
 	for i in roads.size(): for sg in [1.0, -1.0]: _row(roads[i], sg)
 	for d in 9: _yard(d)
 	_furniture(); _shoreline(); _cars()
-	for i in _block: on[i] = 0; y0[i] = 999.0; y1[i] = 999.0
+	for i in _block: _gone(i)
+	_more()
 	_nav()
 
 # ================================================================ Form der Insel (auch in shaders/ground.gdshader)
@@ -271,6 +273,14 @@ func _near(p: Vector3, r: float) -> PackedInt32Array:
 	for gx in range(ax, cx + 1):
 		for gz in range(az, cz + 1): o.append_array(grid[gx + gz * GN])
 	return o
+# Unterkante der Decke über dem Kopf (999 = freier Himmel)
+func ceil_y(p: Vector3, head: float, r := 0.25) -> float:
+	var y := 999.0
+	for i in grid[_g(p.x) + _g(p.z) * GN]:
+		if not on[i] or y0[i] < head - 0.05 or y0[i] >= y: continue
+		var dx := p.x - bx[i]; var dz := p.z - bz[i]
+		if absf(dx * bc[i] - dz * bs[i]) < hx[i] + r and absf(dx * bs[i] + dz * bc[i]) < hz[i] + r: y = y0[i]
+	return y
 func floor_y(p: Vector3, r := 0.25) -> float:
 	var y := 0.0
 	for i in grid[_g(p.x) + _g(p.z) * GN]:
@@ -334,7 +344,7 @@ func _open(d: int, want: Vector3, r: float, road_gap := 0.0) -> Vector3:
 	return Vector3.INF
 func _shop(kind: String, p: Vector3, yaw: float, d: int) -> void: shops.append({"kind": kind, "pos": p, "d": d, "yaw": yaw})
 func _dealer(d: int, want: Vector3) -> void:
-	var p := _open(d, want, 3.0); var yaw := D.yaw_of(road_near(p) - p); place("b_stand", p, yaw, 2.8, 1.8, 2.4, [], false); _shop("dealer", loc(p, yaw, 0, -1.9), yaw, d)
+	var p := _open(d, want, 3.0); var yaw := D.yaw_of(road_near(p) - p); place("b_stand", p, yaw, 2.8, 1.8, 2.4, [], false); _shop("dealer", loc(p, yaw, 0, -1.9), yaw, d); _late.append([p, yaw, 0, -1.0, 0.5, 0.5, 1.8])   # der Händler selbst
 	var l := maxf(1.0, road_dist(p) - 7.0); _block.append(lbox(p, yaw, 0, -1.0 - l / 2, 2.6, l, 1.0))   # Weg zur Straße
 func _market(d: int, ring: Callable, sg: float, a: float) -> void:
 	var q := _front(ring, sg, a, 16, 11); place("b_supermarkt", q[0], q[1], 16, 11, 5); _shop("markt", loc(q[0], q[1], 0, -7.2), q[1], d)
@@ -365,7 +375,7 @@ func _landmarks(k: int) -> void:
 			var p := _open(d, at(m - g * 0.10, 146), 9.5)
 			if p != Vector3.INF: pond = {"pos": p, "r": 8.5}; for i in 4: box(p.x, p.z, 16.2, 6.8, 0.6, 0.0, i * PI / 4)
 		5:
-			var q := _front(rc, -1.0, m, 8, 8); place("h_s1", q[0], q[1], 8, 8, 7, [Color("8fe0e0"), Color("fffaf0"), Color("d8553a")])
+			var q := _front(rc, -1.0, m, 8, 8); _late.append([q[0], q[1], 0, 0, 8.8, 8.2, 7]); place("h_s1", q[0], q[1], 8, 8, 7, [Color("8fe0e0"), Color("fffaf0"), Color("d8553a")])
 		7: var q := _front(rb, -1.0, m, 24, 13); place("b_bahnhof", q[0], q[1], 24, 13, 9)
 		8:
 			var q := _front(rb, -1.0, m, 20, 13); place("b_fabrik", q[0], q[1], 20, 13, 7); q = _front(rc, -1.0, m - g * 0.12, 20, 13); place("b_fabrik", q[0], q[1], 20, 13, 7)
@@ -433,7 +443,7 @@ func _row(e: Dictionary, sg: float) -> void:
 		s += (w + rng.randf_range(0.05, 0.5)) * clampf(ro / maxf(1.0, (p + n * LOT).length()) if e.len > 0 and absf(t.dot(p.normalized())) < 0.5 else 1.0, 0.85, 1.6)
 func tree(p: Vector3, m := "") -> void:
 	if not clear(p, 1.2) or road_dist(p) < LOT + 0.6: return
-	put(m if m != "" else "d_tree" if rng.randf() < 0.6 else "d_tree2", p, rng.randf() * TAU, [], rng.randf_range(0.85, 1.3)); box(p.x, p.z, 0.5, 0.5, 3)
+	put(m if m != "" else "d_tree" if rng.randf() < 0.6 else "d_tree2", p, rng.randf() * TAU, [], maxf(1.15, rng.randf_range(0.85, 1.3))); box(p.x, p.z, 0.5, 0.5, 3)   # Krone beginnt über Kopfhöhe
 func _pt(d: int, r0: float, r1: float, gap: float, cl: float) -> Vector3:
 	for i in 60:
 		var a: float = rng.randf() * TAU if d == 4 else SEC[d] * PI / 4 + rng.randf_range(-0.5, 0.5); var p := at(a, rng.randf_range(r0, r1))
@@ -456,6 +466,7 @@ func _yard(d: int) -> void:
 		for i in 3 if d == 4 else 5:
 			var p := _pt(d, r0, r1, 4.0, 6.2); if p == Vector3.INF: break
 			var y := D.yaw_of(road_near(p) - p); var m := rng.randi() % 5; if not fits(p, y, 8.8, 8.8, 1.6): continue
+			_late.append([p, y, 0, 0, [8.2, 8.8, 9.2, 8.8, 8.2][m], 8.8 if m == 2 else 8.2, 6.2])
 			place("h_%d" % m, p, y, 8.4, 8.2, [6.2, 9.1, 6.2, 12.0, 9.1][m], [Color(WALLS[d][rng.randi() % 5]), Color(SHUT[rng.randi() % 5]), Color(ROOFS[rng.randi() % 5])])
 	for i in 2 if d == 4 else 4:
 		for q in 30:
@@ -539,6 +550,52 @@ func _nav() -> void:
 		var q := astar.get_point_position(open_cell(l.pos)); var p := Vector3(q.x, 0, q.y); var w := walk_path(p, c)
 		if w.size() > 1 and w[-1].distance_to(c) < 4 and p.distance_to(l.pos) < 4 and in_lager(p) < 0 and ok.all(func(o): return o.pos.distance_to(p) > 2.5): l.pos = p; ok.append(l)
 	loot = ok
+	# Fundkisten sind fest, solange etwas drin ist. Versperrt eine den einzigen Durchgang, rückt sie daneben
+	ok = []
+	for l in loot:
+		var at := _cell(l.pos)
+		for o in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(2, 0), Vector2i(0, 2), Vector2i(-2, 0), Vector2i(0, -2)]:
+			var q: Vector2i = at + o
+			if astar.is_point_solid(q) or astar.get_id_path(q, at).is_empty(): continue
+			astar.set_point_solid(q)
+			if _round(q): var g := astar.get_point_position(q); l.pos = Vector3(g.x, 0, g.y); ok.append(l); break
+			astar.set_point_solid(q, false)
+	loot = ok
+	for i in loot.size(): loot[i].box = box(loot[i].pos.x, loot[i].pos.z, 1.06, 0.82, 0.68, 0.0, i * 1.7)
+# Kommt man um ein Feld herum?
+func _round(q: Vector2i) -> bool:
+	var l: Array = []
+	for o in [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]:
+		var p: Vector2i = q + o
+		if p.x >= 0 and p.y >= 0 and p.x < 252 and p.y < 252 and not astar.is_point_solid(p): l.append(p)
+	for i in range(1, l.size()): var n := astar.get_id_path(l[0], l[i]).size(); if n == 0 or n > 16: return false
+	return l.size() > 1
+# Was an den Modellen übersteht und beim Aufstellen keine Rolle spielt: [x, z, Breite, Tiefe, Höhe, Zusatzdrehung]
+const MORE := {
+	"h_0": [[0, -4.12, 1.3, 0.3, 2.4]],
+	"h_1": [[0, -4.12, 1.3, 0.3, 2.4]],
+	"h_2": [[0, -4.37, 1.3, 0.3, 2.4]],
+	"h_3": [[0, -4.12, 1.3, 0.3, 2.4]],
+	"h_4": [[0, -4.12, 1.3, 0.3, 2.4]],
+	"h_villa": [[0, -5.12, 1.3, 0.3, 2.4]],
+	"b_lager": [[-10, 0, 0.4, 17.3, 6.6], [10, 0, 0.4, 17.3, 6.6], [-6.35, -8.52, 7.7, 0.36, 6.6], [6.35, -8.52, 7.7, 0.36, 6.6]],
+	"b_supermarkt": [[4.5, -6.15, 2.6, 1.3, 0.9], [-4.6, -6.15, 1.2, 1.3, 0.9], [0, -5.55, 12.6, 0.24, 5]],
+	"b_werkstatt": [[6.0, -5.55, 2.0, 0.85, 3]],
+	"b_halle": [[0, 0, 18.8, 12, 6]],
+	"b_kran": [[3.03, 3.03, 0.42, 0.42, 10], [-3.03, 3.03, 0.42, 0.42, 10], [3.03, -3.03, 0.42, 0.42, 10], [-3.03, -3.03, 0.42, 0.42, 10]],
+	"b_rad": [[4.45, 1.83, 0.9, 0.55, 8], [-4.45, 1.83, 0.9, 0.55, 8], [4.45, -1.83, 0.9, 0.55, 8], [-4.45, -1.83, 0.9, 0.55, 8]],
+	"b_zelt": [[0, 0, 14, 5.8, 7], [0, 0, 14, 5.8, 7, 1], [0, 0, 14, 5.8, 7, 2], [0, 0, 14, 5.8, 7, 3], [0, -6.95, 3, 0.3, 3]],
+	"b_brunnen": [[0, 0, 7, 2.9, 0.7], [0, 0, 7, 2.9, 0.7, 1], [0, 0, 7, 2.9, 0.7, 2], [0, 0, 7, 2.9, 0.7, 3]],
+	"b_silo": [[0, 0, 4.8, 2, 9], [0, 0, 4.8, 2, 9, 1], [0, 0, 4.8, 2, 9, 2], [0, 0, 4.8, 2, 9, 3]]}
+func _gone(i: int) -> void: on[i] = 0; y0[i] = 999.0; y1[i] = 999.0
+func _more() -> void:
+	for l in _late: lbox(l[0], l[1], l[2], l[3], l[4], l[5], l[6])
+	for p in props:
+		if p[0] in ["b_silo", "d_palm"]:
+			for i in _near(p[1], 0.1): if absf(bx[i] - p[1].x) < 0.01 and absf(bz[i] - p[1].z) < 0.01 and y0[i] < 1.0: _gone(i)
+		if p[0] == "d_palm": lbox(p[1], p[2], -0.12 * p[4], 0, 0.62 * p[4], 0.44 * p[4], 3)   # der Stamm ist schief
+		for b in MORE.get(p[0], []): lbox(p[1], p[2] + (b[5] * PI / 4 if b.size() > 5 else 0.0), b[0], b[1], b[2], b[3], b[4])
+	if not pond.is_empty(): for i in 4: box(pond.pos.x, pond.pos.z, 17.8, 7.4, 0.6, 0.0, i * PI / 4)
 func _gate_nav(t: int, open: bool) -> void:
 	var g: Array = LagerPlan.GATE; var c := _cell(lager[t].door)
 	for x in range(c.x - 6, c.x + 7):
