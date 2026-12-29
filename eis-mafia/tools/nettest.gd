@@ -20,7 +20,7 @@ func run() -> void:
 		m.s.hurt(c, 30, m.s.chrs[4], "x") ; m.s.time = 200.0; m.s.hurt(c, 30, m.s.chrs[4], "x"); await w(0.5); m.s.die(c, m.s.chrs[4], "x"); await w(1.0); c.alive = true; c.hp = 50; m.s.ev(["revive", c.id, -1]); m.s.ev(["pos", c.id, c.pos, -1, Vector3.ZERO, Vector3.ZERO]); m.s._police(0)
 		ok(await until(func(): return m.net.peers.is_empty(), 20), "Abmeldung"); ok(c.peer == 0, "Bot übernimmt"); await w(1.0); ok(m.s.winner < 0, "Runde läuft weiter")
 	else:
-		await w(0.6); m.net.join("127.0.0.1"); ok(await until(func(): return m.mode == "game", 14), "im Spiel"); await w(0.5); ok(m.me.name == "client", "eigene Figur"); m.yaw = PI
+		await w(0.6); m.net.join(OS.get_environment("IP") if OS.has_environment("IP") else "127.0.0.1"); ok(await until(func(): return m.mode == "game", 14), "im Spiel"); await w(0.5); ok(m.me.name == "client", "eigene Figur"); m.yaw = PI
 		m.set_meta("bot_in", {"f": 1.0, "sprint": true}); await w(1.2); m.set_meta("bot_in", {"fire": true, "aim": true}); await w(0.8); ok(m.me.mag < 10, "Munition vom Gastgeber: %d" % m.me.mag); m.set_meta("bot_in", {}); await w(0.4)
 		var v: Veh = m.s.truck_of(0)
 		for i in 30:
