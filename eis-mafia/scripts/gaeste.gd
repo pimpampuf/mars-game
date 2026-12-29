@@ -48,7 +48,7 @@ func tick(dt: float) -> void:
 			continue
 		match c.gk:
 			"spion":
-				if near(c) > D.SPY.away or c.gt > D.SPY.max: var f := fam(c); var m: int = c.mark; weg(c); s.ev(["spyaway", m, f]); angriff(f, m)
+				if (near(c) > D.SPY.away and c.gt > D.SPY.min) or c.gt > D.SPY.max: var f := fam(c); var m: int = c.mark; weg(c); s.ev(["spyaway", m, f]); angriff(f, m)
 				elif c.veh >= 0: _fahren(c, dt)
 			"helfer": if c.gt > D.SPY.stay: s.ev(["poof", c.pos]); weg(c)
 			"killer": if c.gt > D.KILLTIME: s.ev(["poof", c.pos]); weg(c)

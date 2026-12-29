@@ -17,11 +17,19 @@ func click(b: MouseButton) -> void:
 func pic(t: String) -> void:
 	if dir == "": return
 	n += 1; await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_jpg("%s/%d_%s.jpg" % [dir, n, t], 0.85)
+# Gastgeber schaut nur zu und macht die ersten beiden Kunden zu besonderen
+var od_ids := []
+func _gast() -> bool:
+	if m.s == null: return true
+	for q in m.s.cust:
+		if m.autotest.has("odd") and m.s.vehs[q.veh].team == m.me.team and q.st == 0 and (od_ids.size() < 2 or od_ids.has(q.id)):
+			if not od_ids.has(q.id): od_ids.append(q.id); q.odd = m.autotest.odd; q.wants = []; if q.odd == "fress": m.s._mehr(q, m.s.vehs[q.veh]); print("Gastgeber: Kunde ", q.id, " ", q.odd, " ", q.wants)
+	return m.net.peers.is_empty()
 func opts() -> Array: return m.s.options(m.me).map(func(o): return o.label)
 func run() -> void:
 	await w(0.5); var role: String = m.autotest.get("role", "")
 	if role == "host":
-		m.net.host(); await until(func(): return m.net.peers.size() > 0, 20); m.play(true); if not m.autotest.has("zwei"): await until(func(): return m.net.peers.is_empty(), 200); get_tree().quit(); return
+		m.net.host(); await until(func(): return m.net.peers.size() > 0, 20); m.play(true); if not m.autotest.has("zwei"): await until(_gast, 200); get_tree().quit(); return
 		var hs: Sim = m.s; var hv: Veh = hs.truck_of(m.me.team); await until(func(): return hv.seats[1] >= 0 and hs.chrs[hv.seats[1]].peer > 1 and not hv.sell.is_empty(), 60)
 		m.me.pos = hv.to_world(Vector3(0, 0, 4.6)); hs.go_in(m.me, hv); await w(0.5); await key(KEY_Q); ok(await until(func(): return m.me.seat == 3, 3), "Gastgeber steht daneben am Fenster, Platz %d" % m.me.seat)
 		var got := await sell(hs, hv, 9, 45.0); ok(got > 0, "Gastgeber hat %d verkauft" % got); print("host FERTIG Fehler: ", err); await until(func(): return m.net.peers.is_empty(), 60); get_tree().quit(); return
@@ -59,7 +67,7 @@ func sell(s: Sim, v: Veh, n_: int, sec: float) -> int:
 		var l := s.at_front(v); if l.is_empty(): return {}
 		return l[-1] if m.me.seat == 3 else l[0]
 	while i < n_ and s.time < end:
-		if s.host and m.autotest.has("odd"): for q in s.cust: if q.st == 0 and q.odd == "" and i < 2: q.odd = m.autotest.odd; q.more = D.ODDS[q.odd].get("more", 1) - 1
+		if s.host and m.autotest.has("odd"): for q in s.cust: if q.st == 0 and q.odd == "" and i < 2: q.odd = m.autotest.odd; q.wants = []; if q.odd == "fress": s._mehr(q, v)
 		if v.sell.is_empty(): print("Halt zu Ende"); break
 		if mine.call().is_empty(): await w(0.1); continue
 		await w(0.3); var k: Dictionary = mine.call(); if k.is_empty(): continue

@@ -63,7 +63,8 @@ func event(e: Array) -> void:
 		"inspect":
 			if e[1] == T and e[4] == "influ": toast("Das Video geht viral! Alle wollen euer Eis." if e[3] else "Shitstorm! Der Influencer macht euer Eis im Netz fertig.", Ui.MINT if e[3] else Color("ff5a4a")); snd.ui("take" if e[3] else "lost", 0)
 			elif e[1] == T: toast("Das war der Lebensmittelkontrolleur. Alles sauber, das spricht sich rum!" if e[3] else "Das war der Lebensmittelkontrolleur! Fehler gefunden, eure Beliebtheit stürzt ab.", Ui.MINT if e[3] else Color("ff5a4a")); snd.ui("take" if e[3] else "lost", 0)
-		"oma": if e[1] == T: toast("Oma erzählt: „%s? Die waren gerade hier: %s!“" % [D.TEAM[e[2]], D.DIST[e[3]]], Ui.GOLD)
+		"omaweg": if e[1] == T: toast("„Passt schon, Oma!“", Ui.MINT)
+		"oma": if e[1] == T: toast("Oma erzählt: „Hier war sonst noch keiner von euch Eisleuten.“" if e[2] < 0 else "Oma erzählt: „%s? Die waren gerade hier: %s!“" % [D.TEAM[e[2]], D.DIST[e[3]]], Ui.GOLD)
 		"fake": if e[1] == T: toast("Das Geld war falsch! %d $ sind wieder weg." % e[2], Color("ff5a4a")); snd.ui("lost", -2)
 		"killer": if e[1] == T: toast("ACHTUNG! Der Kunde zieht eine Waffe!", Color("ff5a4a")); snd.ui("warn", 2)
 		"spyrun": if e[1] == T: toast("Er hat was gemerkt und haut ab! Spion von: %s. Schaltet ihn aus!" % D.TEAM[e[2]], Color("ff5a4a")); snd.ui("warn", 2)
@@ -290,10 +291,10 @@ func _theke(W: float, H: float, v: Veh) -> void:
 		# nur bei den ersten Kunden: sagen, wie es geht
 		if th.base < 0: need = "Schau auf die Waffeln oder Becher und klick"
 		elif not th.ready(): need = "Schau auf den Kübel und halte die Maustaste gedrückt"
-		elif k[0].want[2] and v.spr > 0 and not th.spr: need = "Halte die Maustaste auf der Streuseldose, dann gib das Eis dem Kunden"
+		elif Sim.want_for(k[0], th.f, th.base)[2] and v.spr > 0 and not th.spr: need = "Halte die Maustaste auf der Streuseldose, dann gib das Eis dem Kunden"
 		else: need = "Schau den Kunden an und klick"
 	if need != "": var w := tw(B, need, 21) + 36; rr(Rect2(W / 2 - w / 2, 142, w, 38), Color(CR, 0.94), 13, 3); txt(Vector2(W / 2, 168), need, 21, INK, 1, false, 0)
-	txt(Vector2(W / 2, H - 78), ("R Kunden wegschicken    " if k.size() else "") + ("X Eis wegwerfen    B selbst essen    " if th.base >= 0 else "") + "1 bis %d zum Kübel schauen" % maxi(1, fl.size()), 17, Color(CR, 0.9), 1, false, 5)
+	txt(Vector2(W / 2, H - 78), ("R Kunden wegschicken    " if k.size() else "R Passt schon, Oma    " if s.cust.any(func(q): return q.veh == v.id and q.st == 1 and q.odd == "oma2") else "") + ("X Eis wegwerfen    B selbst essen    " if th.base >= 0 else "") + "1 bis %d zum Kübel schauen" % maxi(1, fl.size()), 17, Color(CR, 0.9), 1, false, 5)
 func _markers(W: float, H: float, T: int) -> void:
 	var cp: Vector3 = main.cam.global_position
 	for c in s.chrs:
@@ -319,18 +320,25 @@ func _markers(W: float, H: float, T: int) -> void:
 		var v: Veh = s.vehs[k.veh]; if v.team != T and d > 14: continue
 		var q := scr(p); var z := clampf(9.0 / d, 0.6, 1.25)
 		if main.ego >= 0 and me.at_window(): z = 1.35; q = scr(p + Vector3(0, -1.0, 0)) + Vector2(240 if s.sellers(v) < 2 or v.to_local(k.p).z > 0.6 else -240, -60); q = q.clamp(Vector2(330, 316), Vector2(W - 200, H - 360))
-		var kk: float = clampf(1.0 - k.t / Sim.patience(k), 0, 1); var r := 40 * z; draw_colored_polygon(PackedVector2Array([q + Vector2(-10, r * 0.8), q + Vector2(10, r * 0.8), q + Vector2(0, r + 22 * z)]), INK); draw_circle(q, r + 5, INK); draw_circle(q, r, CR); draw_arc(q, r - 3, -PI / 2, -PI / 2 + TAU * kk, 40, Ui.MINT if kk > 0.5 else Ui.GOLD if kk > 0.25 else Color("ff5a4a"), 6)
+		var kk: float = clampf(1.0 - k.t / Sim.patience(k), 0, 1); var r := 40 * z; draw_colored_polygon(PackedVector2Array([q + Vector2(-10, r * 0.8), q + Vector2(10, r * 0.8), q + Vector2(0, r + 22 * z)]), INK)
+		if k.odd != "fress": draw_circle(q, r + 5, INK); draw_circle(q, r, CR); draw_arc(q, r - 3, -PI / 2, -PI / 2 + TAU * kk, 40, Ui.MINT if kk > 0.5 else Ui.GOLD if kk > 0.25 else Color("ff5a4a"), 6)
 		if k.odd == "oma2": txt(q + Vector2(0, 8), "$ $ $", int(22 * z), INK, 1); txt(q + Vector2(0, -r - 12), "zählt Kleingeld", int(20 * minf(z, 1.0)), CR, 1); continue
 		if k.odd == "suff":
 			# lallt: Buchstaben durcheinander, kein Bild
-			var wk := sin(Time.get_ticks_msec() / 260.0); txt(q + Vector2(wk * 6, 12), "hicks", int(22 * z), INK, 1); txt(q + Vector2(wk * 9, -r - 12), "%s, %s%s" % [_lall(D.FLAV[k.want[0]], k.id), _lall("Becher" if k.want[1] else "Waffel", k.id + 1), ", " + _lall("Streusel", k.id + 2) if k.want[2] else ""], int(20 * minf(z, 1.0)), CR, 1)
-		else: _order(q, k.want, z); txt(q + Vector2(0, -r - 12), "%s, %s%s" % [D.FLAV[k.want[0]], "Becher" if k.want[1] else "Waffel", ", Streusel" if k.want[2] else ""], int(20 * minf(z, 1.0)), CR, 1)
+			var wk := sin(Time.get_ticks_msec() / 260.0); txt(q + Vector2(wk * 6, 12), ["hicks", "zzz?", "hihi"][int(Time.get_ticks_msec() / 1500.0) % 3], int(22 * z), INK, 1); var qu: String = ["du bisch mein Freund...", "wo is mein Auto?", "schööne Musik...", "ich hab nix getrunken"][(k.id + int(k.t / 3.0)) % 4]; txt(q + Vector2(wk * 5, -r - 64), qu, int(18 * minf(z, 1.0)), Color(CR, 0.75), 1); txt(q + Vector2(wk * 9, -r - 12), "%s, %s%s" % [_lall(D.FLAV[k.want[0]], k.id), _lall("Becher" if k.want[1] else "Waffel", k.id + 1), ", " + _lall("Streusel", k.id + 2) if k.want[2] else ""], int(20 * minf(z, 1.0)), CR, 1)
+		if k.odd == "fress":
+			# alle Bestellungen nebeneinander
+			var ws: Array = k.wants; var br := 46 * z
+			draw_rect(Rect2(q.x - 5 - br * ws.size() * 0.5, q.y - r * 0.8, br * ws.size() + 10, r * 1.6), INK); draw_rect(Rect2(q.x - br * ws.size() * 0.5, q.y - r * 0.8 + 5, br * ws.size(), r * 1.6 - 10), CR)
+			for i in ws.size(): _order(q + Vector2((i - (ws.size() - 1) * 0.5) * br, 0), ws[i], z * 0.85); txt(q + Vector2(0, -r - 12 - 22 * (ws.size() - 1 - i)), "%s, %s%s" % [D.FLAV[ws[i][0]], "Becher" if ws[i][1] else "Waffel", ", Streusel" if ws[i][2] else ""], int(20 * minf(z, 1.0)), CR, 1)
+			txt(q + Vector2(0, -r - 16 - 22 * ws.size()), "Vielfraß", int(24 * minf(z, 1.0)), Ui.GOLD, 1, true); draw_rect(Rect2(q.x - 40 * z, q.y + r * 0.8, 80 * z * kk, 7), Ui.MINT if kk > 0.5 else Ui.GOLD if kk > 0.25 else Color("ff5a4a")); continue
+		if k.odd != "suff": _order(q, k.want, z); txt(q + Vector2(0, -r - 12), "%s, %s%s" % [D.FLAV[k.want[0]], "Becher" if k.want[1] else "Waffel", ", Streusel" if k.want[2] else ""], int(20 * minf(z, 1.0)), CR, 1)
 		var od: Dictionary = D.ODDS.get(k.odd, {}); if od.has("vis"): txt(q + Vector2(0, -r - 38), od.name, int(24 * minf(z, 1.0)), Ui.GOLD, 1, true)
-# Buchstaben fest durcheinanderwürfeln, der erste bleibt meistens nicht stehen
+# Buchstaben fest durcheinanderwürfeln, der erste stimmt immer
 static func _lall(w: String, sd: int) -> String:
 	var a := Array(w.to_lower().split("")); var r := RandomNumberGenerator.new(); r.seed = sd * 7919; var o := w.to_lower()
 	for n in 6:
-		for i in range(a.size() - 1, 0, -1): var j := r.randi_range(maxi(0, i - 3), i); var x = a[i]; a[i] = a[j]; a[j] = x
+		for i in range(a.size() - 1, 1, -1): var j := r.randi_range(maxi(1, i - 3), i); var x = a[i]; a[i] = a[j]; a[j] = x
 		o = "".join(a); if o != w.to_lower(): break
 	return o
 func _edge(p: Vector3, W: float, H: float) -> Vector2:

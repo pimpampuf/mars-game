@@ -200,6 +200,7 @@ func update(dt: float) -> void:
 	else: clt = 0.0
 	if s.scared: H = [Vector3(0.4, 0.98 + 0.12 * sin(t * 19), -0.05), Vector3(-0.4, 0.98 + 0.12 * cos(t * 21), -0.05)]; open = [true, true]; showgun = false
 	if mood != "" and not s.scared and not s.dead: var mo := _mood(H, open, feet, dt); bp.y += mo[0]; brot += mo[1]; hx += mo[2]; showgun = false
+	if kind == "civd" and not s.dead and Vector2(s.vel.x, s.vel.z).length() > 0.6: brot.z += 0.17 * sin(t * 7.5)   # watschelt
 	if kind == "civb" and not s.dead: brot.z += 0.2 * sin(t * 2.1); brot.x += 0.1 * sin(t * 1.3)
 	if kind == "civo" and not s.dead: brot.x -= 0.22; hx.x += 0.2
 	brot.x += pain * 0.22 * sin(pain * 9); brot.z += pain * 0.1
@@ -245,6 +246,7 @@ func _mood(H: Array, open: Array, feet: Array, dt: float) -> Array:
 		"warten":
 			var im := clampf((hurryk - 0.45) / 0.4, 0, 1); feet[0].y += maxf(0, sin(t * 13)) * 0.09 * im; hd_ = Vector3(0.12, sin(t * 1.3) * 0.25 + sin(t * 5) * 0.12 * im, 0)
 			if im > 0.3: H[0] = Vector3(0.3, 0.72 + 0.07 * sin(t * 11), -0.36); open[0] = true
+		"waehlt": hd_ = Vector3(0.22, 0.55 * clampf(sin(t * 1.6) * 3.0, -1, 1), 0.1 * sin(t * 0.8)); H[0] = Vector3(0.1, 0.92, -0.4); open[0] = true   # schaut von Kübel zu Kübel, Hand am Kinn
 		"eilig": up_ = absf(sin(t * 11)) * 0.07; for i in 2: feet[i].y += maxf(0, sin(t * 11 + i * PI)) * 0.16
 		"filmt": H[1] = Vector3(-0.2, 1.0 + 0.03 * sin(t * 3), -0.52); hd_ = Vector3(0.05, 0.25 * sin(t * 1.7), 0.15 * sin(t * 2.3)); H[0] = Vector3(0.42, 0.98, -0.25 + 0.03 * sin(t * 9)); open[0] = true
 		"lallt": H[0] = Vector3(0.34 + 0.12 * sin(t * 1.9), 0.75 + 0.14 * sin(t * 2.7), -0.42); open[0] = true; hd_ = Vector3(0.15 * sin(t * 1.4), 0.3 * sin(t * 1.1), 0.25 * sin(t * 1.7))

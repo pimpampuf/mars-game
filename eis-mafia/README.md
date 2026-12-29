@@ -12,9 +12,10 @@ freie Plätze spielen Bots. Regeln: Spielplan https://claude.ai/artifact/4evwQFY
 - **Im Eiswagen:** Ich-Sicht (`main.gd` `_ego_cam`, Hände in `ego.gd`). Wer hinten herumläuft, hat `roof` = Wagen und `lp.y` < 1
   (`Chr.inside()`), Orte und Hindernisse stehen in `veh.gd` (`STATIONS`, `STUFF`). Schüsse gehen nur durch Fenster und offene Türen.
 - **Eis verkaufen:** `theke.gd` macht das Eis (anschauen, Maustaste halten), nur beim Spieler selbst, erst das fertige Eis geht als Befehl `serve` an `sim.gd`. `eis.gd` zeigt ein Eis in der Hand.
-  Platz 1 und 3 im Wagen sind das Fenster, 3 nur für den zweiten Spieler. Trinkgeld, Geduld und verrückte Kunden (`ODDS`) stehen in `data.gd`. `--test=theke --teil=1` bis `3` macht Bilder davon.
+  Platz 1 und 3 im Wagen sind das Fenster, 3 nur für den zweiten Spieler. Trinkgeld, Geduld und besondere Kunden (`ODDS`, mit `vis` steht der Name über der Blase) stehen in `data.gd`. `--test=theke --teil=1`, `2`, `3` und `6` macht Bilder davon, `4` und `5` rechnen die Regeln nach.
+- **Kunden als Gegner:** `gaeste.gd` macht aus dem Spion eines Teams, seinen Handlangern und dem Killer richtige Figuren mit eigener Teamnummer (`D.GAST`, `D.KILLER`), damit sie bei keiner Familie mitzählen.
 - **Stadt:** `city.gd` baut die runde Insel, `lager_plan.gd` das Lager innen, `karte.gd` die Karten, `quality.gd` die Schärfe.
-- **Modelle:** `tools/export.py` (Blender als Python-Modul), danach `tools/pack_models.gd`. Töne: `tools/make_sounds.py`.
+- **Modelle:** `tools/export.py` (Blender als Python-Modul), danach `tools/pack_models.gd`. Nur einzelne: `python3 tools/export.py /tmp/raw p_civo i_tasche`, dann `godot --headless --path . -s tools/add_models.gd -- /tmp/raw`. Töne: `tools/make_sounds.py`.
 - **Prüfen:** `godot --path . -- --test=look --out=<Ordner>` macht Bilder (auch kampf, wagen, laden, rest, je mit 2 am Ende, innen bis innen4, stadt0 bis stadt5, karte),
   `--test=net --role=host` und `--role=client` gleichzeitig prüft den Mehrspieler (mit `--kampf` Schießen, Nachladen, Werfen, Schlagen), `--test=item` (allein oder mit den Rollen) prüft Kaufen, Finden, Benutzen, Sprinten und das Extraleben, `tools/vorrattest.gd` rechnet Vorräte und Taschen nach, `tools/simtest.gd` lässt Bots ganze Runden spielen.
 - **Mac-Fassung:** Einmal je Rechner `python -I tools/mac_uuid.py <Vorlagen>/macos.zip`, dann `godot --headless --path . --export-release Mac build/Eis-Mafia-Mac.zip`. Sie ist nicht bei Apple angemeldet,

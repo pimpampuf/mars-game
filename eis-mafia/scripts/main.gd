@@ -181,7 +181,8 @@ func press(k: Key) -> void:
 			if me.sprint and me.mv.length() > 0.1: me.dodge()
 			elif me.veh < 0 and not me.inside() and me.climb <= 0 and me.roll <= 0: me.duck = not me.duck; hud.did("duck")
 		KEY_R when selling():
-			var l := s.at_front(s.vehs[me.veh]); if l.size(): cmd(["away", theke.tgt.a if theke.tgt.get("k", "") == "cust" else l[0].id])
+			var l := s.at_front(s.vehs[me.veh]); var om: Array = s.cust.filter(func(k): return k.veh == me.veh and k.st == 1 and k.odd == "oma2")
+			if l.size() or om.size(): cmd(["away", theke.tgt.a if theke.tgt.get("k", "") == "cust" else l[0].id if l.size() else om[0].id])
 		KEY_X when selling(): theke.reset(); snd.ui("whoosh", -8)
 		KEY_R: cmd(["reload"])
 		KEY_V when me.veh >= 0: if s.box_of(me) >= 0 and not me.at_window(): outview = not outview; hud.blink = 1.0; snapcam = true

@@ -676,7 +676,7 @@ func _shoot(c: Chr, b: B, dt: float) -> void:
 	if sp > 0: p += vel * (l / sp) * 0.9; p.y += (2.0 if g else 4.5) * pow(l / sp, 2) * (1.0 if g else 1.0) - (0.0 if g else l * 0.05); if not isv: p.y -= 0.6
 	b.errt -= dt
 	if b.errt <= 0:
-		b.errt = 0.35; var e: float = deg_to_rad(ERR[s.skill]) * (1.6 if vel.length() > 6 else 1.0) * clampf(1.6 - b.seen * 0.25, 0.7, 1.6) * (0.6 if isv else 1.0); b.err = Vector2(s.rng.randfn(), s.rng.randfn() * 0.6) * e
+		b.errt = 0.35; var e: float = deg_to_rad(ERR[s.skill]) * (1.6 if vel.length() > 6 else 1.0) * clampf(1.6 - b.seen * 0.25, 0.7, 1.6) * (0.6 if isv or c.gk == "killer" else 1.0); b.err = Vector2(s.rng.randfn(), s.rng.randfn() * 0.6) * e
 	var d := (p - o).normalized(); var ty := D.yaw_of(d) + b.err.x; var tp := asin(clampf(d.y, -1, 1)) + b.err.y
 	c.aim = true; c.yaw = lerp_angle(c.yaw, ty, 1 - exp(-11 * dt)); c.pitch = lerpf(c.pitch, tp, 1 - exp(-11 * dt))
 	if b.react > 0 or absf(angle_difference(c.yaw, ty)) > 0.09: return

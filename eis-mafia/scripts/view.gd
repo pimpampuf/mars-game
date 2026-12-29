@@ -135,7 +135,9 @@ func _cust(dt: float) -> void:
 func _ice(c: Dictionary, k: Dictionary, p: Puppet, dt: float) -> void:
 	p.hurryk = k.t / Sim.patience(k)
 	if k.odd == "promi" and randf() < dt * 5: fx.p(c.pos + Vector3(randfn(0, 0.35), randf_range(0.4, 2.0), randfn(0, 0.35)), Vector3(0, 0.5, 0), 0.6, 0.07, 0.01, Color("fff2a0"), 0)
-	if k.odd == "promi" and k.st < 3 and randf() < dt * 0.9: var at: Vector3 = c.pos + Vector3(randf_range(-1.6, 1.6), randf_range(1.2, 2.1), randf_range(-1.6, 1.6)); fx.light(at, Color.WHITE, 3.0, 0.12, 6.0); fx.p(at, Vector3.ZERO, 0.1, 0.16, 0.04, Color.WHITE, 0)
+	if k.odd == "promi" and k.st < 3 and randf() < dt * 1.4:
+		# Blitzlicht: aus der Ferne größer, damit man es aus rund 60 m noch sieht
+		var at: Vector3 = c.pos + Vector3(randf_range(-1.6, 1.6), randf_range(1.2, 2.3), randf_range(-1.6, 1.6)); var far := clampf(at.distance_to(cam.global_position) / 14.0, 1.0, 5.0); fx.light(at, Color.WHITE, 3.0, 0.12, 6.0); fx.p(at, Vector3.ZERO, 0.1 if far < 1.5 else 0.16, 0.16 * far, 0.04 * far, Color.WHITE, 0)
 	if k.st == 5 and randf() < dt * 14: fx.p(c.pos + Vector3(0, 0.1, 0), Vector3(randfn(0, 0.6), 0.8, randfn(0, 0.6)), 0.4, 0.22, 0.04, Color("efe3d2"), 0)
 	if not c.ice.is_empty():
 		c.icet += dt; var t_: float = c.icet; var end := 0.75 if c.bad else 1.15 if c.again else 30.0 if k.st == 5 else 7.0
@@ -149,7 +151,7 @@ func _ice(c: Dictionary, k: Dictionary, p: Puppet, dt: float) -> void:
 	elif k.st == 3 or k.st >= 5: p.set_mood("")
 	elif k.odd == "oma2": p.set_mood("zaehlt")
 	elif not c.ice.is_empty(): pass
-	elif k.st == 1: p.set_mood({"eilig": "eilig", "influ": "filmt", "suff": "lallt"}.get(k.odd, "warten"))
+	elif k.st == 1: p.set_mood({"wankel": "waehlt", "wankel2": "waehlt", "eilig": "eilig", "influ": "filmt", "suff": "lallt"}.get(k.odd, "warten"))
 	else: p.set_mood("")
 func _mz(c: Chr) -> Vector3:
 	var p: Puppet = pup[c.id]
@@ -243,6 +245,7 @@ func event(e: Array) -> void:
 			if k:
 				k.ice = [e[4], e[3], e[5]]; k.icet = 0.0; k.bad = not e[7]; k.again = e[9]; k.p.hold_ice(e[4], e[3], 1.0, e[5]); k.p.set_mood("schlingt" if e[9] else "nimmt")
 				if e[9]: for q in s.cust: if q.id == e[2]: q.t = -1.2
+			if e[7] and not e[9] and k and k.p.kind == "civd": get_tree().create_timer(1.6).timeout.connect(func(): if snd and is_instance_valid(k.p): snd.at("burp", k.pos + Vector3(0, 1.6, 0), 3, randf_range(0.85, 1.05), 40); fx.p(k.pos + Vector3(0, 1.75, 0), Vector3(0, 0.6, 0), 0.9, 0.2, 0.5, Color(0.75, 0.95, 0.55, 0.6), 0))
 			if e[7] and e[6] == 0: snd.at("schleck", at, -2, randf_range(0.9, 1.15), 18)
 			elif e[7]: fx.hearts(at); snd.at("coin", at, 0, 1, 30); snd.at("schleck", at, -2, randf_range(0.9, 1.15), 18)
 			else: fx.smoke(at, 5, 0.6, Color("5a4a4a")); snd.at("wrong", at, 0, 1, 30)
@@ -263,7 +266,10 @@ func event(e: Array) -> void:
 		"thief": var k = cu.get(e[2]); if k: snd.at("warn", k.pos, 0, 1.3, 30)
 		"caught": var k = cu.get(e[2]); if k: k.bad = true; k.icet = 0.0; fx.hearts(k.pos + Vector3(0, 2, 0)); snd.at("coin", k.pos, 0, 1, 30); fx.text(k.pos + Vector3(0, 2.2, 0), "+%d $" % e[3], Color("8aff6a"), 1.3)
 		"away": var k = cu.get(e[2]); if k: k.sad = true; snd.at("wrong", k.pos, -8, 1.3, 20)
-		"change": var k = cu.get(e[1]); if k and me: snd.at("order", k.pos, -2, 0.75, 25); if s.box_of(me) >= 0 and me.pos.distance_to(k.pos) < 5: hud.toast("Doch lieber was anderes!", Ui.GOLD)
+		"change":
+			var k = cu.get(e[1])
+			for q in s.cust: if q.id == e[1]: q.t = 0.0
+			if k and me: snd.at("order", k.pos, -2, 0.75, 25); if s.box_of(me) >= 0 and me.pos.distance_to(k.pos) < 5: hud.toast("Doch lieber was anderes!", Ui.GOLD)
 		"order": var k = cu.get(e[1]); if k and me: snd.at("order", k.pos, -4, randf_range(0.9, 1.2), 25)
 		"enter": snd.at("door", s.vehs[e[2]].pos, -3, randf_range(0.9, 1.1), 30); vv[e[2]].bounce(0.5)
 		"door": if e[1] >= 0: snd.at("door", e[2] + Vector3(0, 1.5, 0), 0, randf_range(0.8, 0.95), 35); vv[e[1]].bounce(0.45)

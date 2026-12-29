@@ -6,7 +6,7 @@ func w(x: float) -> void: await get_tree().create_timer(x).timeout
 func frames(k: int) -> void: for i in k: await get_tree().process_frame
 func pic(t: String) -> void: await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_jpg("%s/t%s_%d_%s.jpg" % [m.autotest.out, m.autotest.get("teil", "1"), n, t], 0.88); n += 1
 func cust(i: int, want: Array, odd := "", t := 1.0) -> Dictionary:
-	var s: Sim = m.s; var v: Veh = s.truck_of(m.me.team); s._spawn_cust(v); var k: Dictionary = s.cust[-1]; k.p = s._queue(v, i); k.y = v.yaw + PI / 2; k.st = 1; k.q = i; k.t = t; k.want = want; k.odd = odd; k.more = 1 if odd == "fress" else 0; return k
+	var s: Sim = m.s; var v: Veh = s.truck_of(m.me.team); s._spawn_cust(v); var k: Dictionary = s.cust[-1]; k.p = s._queue(v, i); k.y = v.yaw + PI / 2; k.st = 1; k.q = i; k.t = t; k.want = want; k.odd = odd; k.wants = [want, ["zitrone", 0, false]] if odd == "fress" else []; return k
 func look(p: Vector3) -> void: var d: Vector3 = (p - m.cam.global_position).normalized(); m.yaw = D.yaw_of(d); m.pitch = asin(d.y)
 func run() -> void:
 	m.fill = false; m.play(); m.fill = true; var s: Sim = m.s; var v: Veh = s.truck_of(m.me.team); var th: Theke = m.theke; await frames(2)
@@ -41,11 +41,11 @@ func run() -> void:
 			var a := cust(0, ["schoko", 1, false], "promi"); var b := cust(1, ["chili", 0, true], "", 16.0); await frames(5); await pic("zwei"); th.base = 1; th.f = "schoko"; look(a.p + Vector3(0, 1.35, 0)); await frames(3); await pic("zwei_fertig")
 		"4":
 			# ohne Bilder: Geld und Beliebtheit für jeden Fall
-			set_process(false); m.set_physics_process(false); var d := City.dist_at(v.pos); var T: int = m.me.team; s.pop[d][T] = 60.0
-			for q in [["richtig schnell", "", 1.0, "schoko", 1, true, 20, 20.0], ["richtig langsam", "", 20.0, "schoko", 1, true, 12, 20.0], ["falsche Sorte", "", 1.0, "zitrone", 1, true, 2, -8.0], ["falscher Becher", "", 1.0, "schoko", 0, true, 2, -8.0], ["Promi", "promi", 1.0, "schoko", 1, true, 60, 20.0], ["Eilig", "eilig", 1.0, "schoko", 1, true, 44, 20.0], ["Kontrolleur zufrieden", "kontrolle", 1.0, "schoko", 1, true, 20, 30.0], ["Kontrolleur falsch", "kontrolle", 1.0, "vanille", 1, true, 2, -10.0], ["Spion bedient", "spion", 1.0, "schoko", 1, true, 20, 20.0], ["Dieb", "dieb", 1.0, "schoko", 1, true, 0, 0.0], ["Vielfraß erstes Eis", "fress", 1.0, "schoko", 1, true, 20, 0.0]]:
+			v.cups = 99; v.waffles = 99; set_process(false); m.set_physics_process(false); var d := City.dist_at(v.pos); var T: int = m.me.team; s.pop[d][T] = 60.0
+			for q in [["richtig schnell", "", 1.0, "schoko", 1, true, 20, D.POP_OK], ["richtig langsam", "", 20.0, "schoko", 1, true, 12, D.POP_OK], ["falsche Sorte", "", 1.0, "zitrone", 1, true, 2, maxf(-10.0, D.POP_BAD)], ["falscher Becher", "", 1.0, "schoko", 0, true, 2, maxf(-10.0, D.POP_BAD)], ["Promi ohne Streusel", "promi", 1.0, "schoko", 1, true, 20, D.POP_OK], ["Eilig", "eilig", 1.0, "schoko", 1, true, 44, D.POP_OK], ["Kontrolleur zufrieden", "kontrolle", 1.0, "schoko", 1, true, 20, D.POP_OK * 1.5], ["Kontrolleur falsch", "kontrolle", 1.0, "vanille", 1, true, 2, -10.0], ["Spion bedient", "spion", 1.0, "schoko", 1, true, 20, D.POP_OK], ["Dieb", "dieb", 1.0, "schoko", 1, true, 0, 0.0], ["Vielfraß erstes Eis", "fress", 1.0, "schoko", 1, true, 20, 0.0]]:
 				s.cust = []; m.me.cool = 0; s.pop[d][T] = 60.0; var k := cust(0, ["schoko", 1, false], q[1], q[2]); var g: int = s.money[T]; s.serve(m.me, q[3], q[4], false, k.id); var dp: float = s.pop[d][T] - 60.0
 				print("ok     " if s.money[T] - g == q[6] and absf(dp - q[7]) < 0.01 else "FEHLER ", "%s: %d $ (soll %d), Beliebtheit %.0f (soll %.0f), Zustand %d" % [q[0], s.money[T] - g, q[6], dp, q[7], k.st])
-			s.cust = []; m.me.cool = 0; s.pop[d][T] = 60.0; var k := cust(0, ["schoko", 1, false]); var g: int = s.money[T]; s.send_away(m.me, k.id); print("ok     " if s.money[T] == g and is_equal_approx(s.pop[d][T], 57.0) and k.st == 4 else "FEHLER ", "Wegschicken")
+			s.cust = []; m.me.cool = 0; s.pop[d][T] = 60.0; var k := cust(0, ["schoko", 1, false]); var g: int = s.money[T]; s.send_away(m.me, k.id); print("ok     " if s.money[T] == g and is_equal_approx(s.pop[d][T], 60.0 + D.POP_AWAY) and k.st == 4 else "FEHLER ", "Wegschicken")
 			# Spion: verrät den Wagen erst, wenn er weg ist, und nur einem Team
 			s.cust = []; s.tips = {}; m.me.cool = 0; k = cust(0, ["schoko", 1, false], "spion"); s.serve(m.me, "schoko", 1, false, k.id); for i in 20: s._customers(0.1)
 			var vor: bool = s.tips.is_empty(); for i in 15: s._customers(0.1)
@@ -62,10 +62,83 @@ func run() -> void:
 					if jagd and tt > 3.0: m.me.pos = m.me.pos.move_toward(k.p, 9.0 * 0.05)
 				print("ok     " if (s.money[T] - g2 == (30 if jagd else 0)) and weit > 20 else "FEHLER ", "Dieb ", "gejagt" if jagd else "läuft", ": nach %.1f s, %.0f m weit, Geld %+d" % [tt, weit, s.money[T] - g2])
 			# Warten am Platz: Der Unentschlossene ändert die Bestellung, ein normaler Kunde geht nach 26 Sekunden
-			s.cust = []; k = cust(0, ["schoko", 1, false], "wankel", 2.9); s._customers(0.2); print("ok     " if k.want[0] != "schoko" else "FEHLER ", "Unentschlossener will jetzt ", k.want[0])
+			s.cust = []; k = cust(0, ["schoko", 1, false], "wankel", 2.9); s._customers(0.2); print("ok     " if k.want[0] != "schoko" else "FEHLER ", "Unentschlossener will jetzt ", k.want[0]); s.leave(m.me); s.enter(m.me, v, 1); m.me.cool = 0; g = s.money[T]; s.serve(m.me, "schoko", 1, false, k.id); ok(s.money[T] - g > 5, "Altes Eis zählt noch 0,5 s: %+d $" % (s.money[T] - g))
 			s.cust = []; k = cust(0, ["schoko", 1, false], "", 25.0); s._customers(0.1); var da: bool = k.st == 1; k.t = 26.1; s._customers(0.1); print("ok     " if da and k.st == 4 else "FEHLER ", "Kunde geht, wenn es zu lange dauert")
 			# Eiliger wartet nur kurz
-			s.cust = []; v.spr = 5; var we := Sim.patience({"odd": "eilig"}); print("ok     " if we == 6.0 else "FEHLER ", "Eiliger wartet %.0f s" % we)
+			s.cust = []; v.spr = 5; var we := Sim.patience({"odd": "eilig"}); print("ok     " if we == 4.0 else "FEHLER ", "Eiliger wartet %.0f s" % we); s.cust = []; if m.me.veh < 0: s.enter(m.me, v, 1)
+			m.me.cool = 0; s.pop[d][T] = 60.0; k = cust(0, ["schoko", 1, true], "promi"); var g3: int = s.money[T]; s.serve(m.me, "schoko", 1, true, k.id); ok(s.money[T] - g3 == 84 and is_equal_approx(s.pop[d][T], 60.0 + D.POP_SPR), "Promi mit Streuseln: %d $, Beliebtheit %.0f" % [s.money[T] - g3, s.pop[d][T]])
+			s.cust = []; m.me.cool = 0; s.pop[d][T] = 60.0; k = cust(0, ["schoko", 1, true], "promi"); s.serve(m.me, "zitrone", 1, true, k.id); ok(is_equal_approx(s.pop[d][T], 50.0) or s.pop[d][T] == 44.0, "Promi falsches Eis, Beliebtheit %.0f" % s.pop[d][T])
 			var zahl := {}; v.seats[1] = m.me.id; for i in 400: v.sell = {"left": 3, "next": 1e9, "stop": v.pos}; s.cust = []; s._spawn_cust(v); var od: String = s.cust[0].odd; zahl[od] = zahl.get(od, 0) + 1
 			print("Verteilung: ", zahl)
+		"5": await neue(v, City.dist_at(v.pos), m.me.team)
+		"6":
+			var ks: Array = []; var od := ["oma", "influ", "suff", "team%d" % ((m.me.team + 1) % 4)]
+			for i in 4: ks.append(cust(i, ["zitrone", i % 2, true], od[i], 2.0)); ks[i].p = v.to_world(Vector3(3.2, 0, -2.6 + i * 1.7)); ks[i].y = v.yaw
+			set_physics_process(false); m.set_physics_process(false); m.set_process(false); await frames(1)
+			for t in ["vorn", "zaehlt"]:
+				for i in 14: m.view.update(0.05, 1.0)
+				m.cam.global_transform = Transform3D(Basis.IDENTITY, v.to_world(Vector3(-0.8, 1.7, 0))).looking_at(v.to_world(Vector3(3.2, 0.95, 0))); m.cam.fov = 58; m.hud.visible = false; m.view.vv[v.id].visible = false; m.vm.visible = false; await pic(t); ks[0].odd = "oma2"
+			m.set_process(true); m.hud.visible = true; m.view.vv[v.id].visible = true; ks[0].st = 4; ks[1].st = 4; ks[3].st = 4; ks[2].p = v.to_world(Vector3(2.6, 0, -0.4)); await frames(4); look(ks[2].p + Vector3(0, 1.6, 0)); await frames(3); await pic("blase"); ks[2].odd = "fress"; ks[2].wants = [["zitrone", 0, true], ["schoko", 1, false], ["erdbeere", 0, false]]; await frames(3); await pic("blase2")
 	get_tree().quit()
+
+func ok(b: bool, t: String) -> void: print("ok     " if b else "FEHLER ", t)
+var evs: Array = []
+func neue(v: Veh, d: int, T: int) -> void:
+	# ohne Bilder: Oma, Influencer, Betrunkener, Falschgeld, Killer, Team-Spion, harmlose Opfer
+	v.cups = 99; v.waffles = 99; set_process(false); m.set_physics_process(false); var s: Sim = m.s; s.time = 300.0; var F := (T + 1) % D.N; s.out.fill(false)
+	for c in s.chrs: if c != m.me: c.bot = null
+	var neu := func(odd: String) -> Dictionary:
+		s.cust = []; s.tips = {}; m.me.cool = 0; s.pop[d][T] = 60.0; s.money[T] = 500; m.me.aim = false; m.me.fire = false
+		m.me.alive = true; m.me.hp = 100; v.cups = 99; v.tubs = [{"f": "schoko", "n": 40}, {"f": "zitrone", "n": 40}]
+		if v.seats[1] >= 0 and v.seats[1] != m.me.id: s.leave(s.chrs[v.seats[1]])
+		if m.me.veh < 0: s.enter(m.me, v, 1)
+		v.sell = {"left": 3, "next": 1e9, "stop": v.pos, "odd": true}; var kn := cust(0, ["schoko", 1, false], odd); kn.war = true; return kn
+	var k: Dictionary = neu.call("oma"); s.serve(m.me, "schoko", 1, false, k.id); var g0: int = s.money[T]; v.seen = 5; for i in 60: s._customers(0.1)
+	var blockt: bool = k.st == 1 and s.money[T] == 500 and g0 == 500; for i in 15: s._customers(0.1)
+	ok(blockt and k.st == 2 and s.money[T] > 500 and s.tips.has(T), "Oma zahlt nach dem Zählen %d $, Hinweis %s" % [s.money[T] - 500, s.tips])
+	k = neu.call("oma"); s.serve(m.me, "schoko", 1, false, k.id); s._customers(0.1); m.me.cool = 0; s.send_away(m.me, k.id); ok(k.st == 2 and s.money[T] == 500 and s.tips.is_empty(), "Passt schon, Oma")
+	k = neu.call("fress"); k.wants = [["schoko", 1, false], ["vanille", 0, false], ["zitrone", 1, false]]; k.t = 5.0
+	for q0 in [["vanille", 0], ["schoko", 1], ["zitrone", 1]]: v.waffles = 9; v.tubs = [{"f": q0[0], "n": 9}]; m.me.cool = 0; s.serve(m.me, q0[0], q0[1], false, k.id); print("  Vielfraß ", k.wants.size(), " Zustand ", k.st, " Uhr ", k.t, " Geld ", s.money[T], " Beliebtheit ", s.pop[d][T])
+	ok(k.st == 2 and is_equal_approx(s.pop[d][T], 60.0 + D.POP_OK), "Vielfraß bekommt drei in beliebiger Reihenfolge")
+	for r in [true, false]: k = neu.call("influ"); s.serve(m.me, "schoko" if r else "zitrone", 1, false, k.id); ok(is_equal_approx(s.pop[d][T], 60.0 + 2.0 * D.POP_OK) if r else (s.pop[d][T] < 60), "Influencer %s: Beliebtheit %.0f" % ["richtig" if r else "falsch", s.pop[d][T]])
+	k = neu.call("influ"); s.pop[d][T] = 90.0; m.me.cool = 0; s.send_away(m.me, k.id); ok(is_equal_approx(s.pop[d][T], 90.0 + 3.0 * D.POP_AWAY) and s.money[T] == 500, "Influencer weggeschickt: Beliebtheit 80 auf %.0f" % s.pop[d][T])
+	k = neu.call("suff"); s.serve(m.me, "schoko", 1, false, k.id); ok(s.money[T] >= 512, "Betrunkener zahlt %d $, Blase: %s" % [s.money[T] - 500, Hud._lall("Stracciatella", 5)])
+	k = neu.call("falsch"); s.serve(m.me, "schoko", 1, false, k.id); var g1: int = s.money[T]; for i in 45: s._customers(0.1)
+	ok(g1 > 500 and s.money[T] == 500, "Falschgeld: erst %d, dann %d" % [g1, s.money[T]])
+	k = neu.call(""); s.hurt_cust(k.id, 50, m.me); ok(k.st == 6 and s.pop[d][T] < 60, "Harmloser getötet, Beliebtheit %.0f" % s.pop[d][T]); for i in 75: s._customers(0.1)
+	ok(s.cust.is_empty(), "Leiche des Kunden verschwindet")
+	k = neu.call("killer"); s.serve(m.me, "schoko", 1, false, k.id); for i in 16: s._customers(0.1)
+	var q: Chr = s.chrs[-1]; ok(q.gk == "killer" and q.alive, "Killer ist eine Figur: %s" % q.guest); var hp0: float = m.me.hp; if m.me.veh >= 0: s.leave(m.me)
+	for i in 600:
+		s.tick(1 / 60.0); if i % 100 == 0: print("  Killer ", q.pos, " ich ", m.me.pos, " Modus ", q.bot.mode, " Ziel ", q.bot.tgt, "/", q.bot.tv, " sicher ", s.is_safe(m.me), " mag ", q.mag, " feuer ", q.fire, " hp ", m.me.hp)
+	ok(m.me.hp < hp0 or not m.me.alive or not q.alive, "Killer trifft: Leben %.0f auf %.0f" % [hp0, m.me.hp]); m.me.alive = true; m.me.hp = 100; var g2: int = s.money[T]; if q.alive: s.hurt(q, 500, m.me, "pistol", false)
+	ok(not q.alive, "Killer ausgeschaltet, Geld %+d" % (s.money[T] - g2)); for i in 420: s.tick(1 / 60.0)
+	ok(q.guest == "-", "Platz des Killers wieder frei")
+	# Spion merkt das Zielen und flieht
+	m.me.alive = true; m.me.hp = 100
+	k = neu.call("team%d" % F); s.leave(m.me); m.me.hp = 100; m.me.pos = k.p + v.to_world(Vector3(0, 0, 5)) - v.pos; var a: Vector3 = (k.p + Vector3(0, 1.1, 0) - m.me.eye()).normalized(); m.me.yaw = D.yaw_of(a); m.me.pitch = asin(a.y)
+	for i in 10: s._customers(0.1)
+	var ruhig: bool = s.cust.has(k); m.me.aim = true
+	for i in 6: a = (k.p + Vector3(0, 1.1, 0) - m.me.eye()).normalized(); m.me.yaw = D.yaw_of(a); m.me.pitch = asin(a.y); s._customers(0.1)
+	q = null
+	for c in s.chrs: if c.gk == "spion": q = c
+	ok(ruhig and q != null and not s.cust.has(k), "Spion flieht erst, wenn jemand zielt"); m.me.aim = false
+	if q:
+		var p0 := q.pos; var t := 0.0; var fuhr := false
+		while q.gk == "spion" and t < 70: s.tick(1 / 60.0); t += 1 / 60.0; fuhr = fuhr or q.veh >= 0; stirbt(s, q); if q.gk == "spion": evs = [q.pos.distance_to(p0)]; m.me.alive = true; m.me.pos = p0; m.me.hp = 100
+		var h := s.chrs.filter(func(c): return c.gk == "helfer"); ok(h.size() == 2, "Spion entkommt nach %.0f s, %.0f m, gefahren: %s, Handlanger: %d" % [t, evs[0], fuhr, h.size()])
+		t = 0.0; var nah := 1e9; var weg := 0.0; var vh: float = v.hp; var hv: float = v.hp
+		while s.chrs.any(func(c): return c.gk == "helfer") and t < 60:
+			s.tick(1 / 60.0); t += 1 / 60.0; m.me.hp = 100; m.me.alive = true; weg += maxf(0, vh - v.hp); v.hp = 1000.0; vh = v.hp
+			for c in h: if c.gk == "helfer": nah = minf(nah, c.pos.distance_to(v.pos))
+		ok(t > 40 and t < 53, "Handlanger weg nach %.0f s, kamen bis %.0f m, Schaden am Wagen %.0f" % [t, nah, weg])
+	# unerkannt
+	k = neu.call("team%d" % F); s.serve(m.me, "schoko", 1, false, k.id); var ut := 0.0; var uw := 0.0
+	while s.cust.has(k) and ut < 70: s._customers(0.1); ut += 0.1; uw = maxf(uw, k.p.distance_to(v.pos))
+	print("Unerkannt weg nach %.0f s, %.0f m" % [ut, uw])
+	ok(s.chrs.filter(func(c): return c.gk == "helfer").size() == 2, "Unerkannter Spion bringt zwei Handlanger")
+	var n0 := s.chrs.size(); for c in s.chrs: if c.guest != "" and c.guest != "-": s.gaeste.weg(c)
+	s.gaeste.angriff(F, T); ok(s.chrs.size() == n0, "Plätze werden wieder benutzt"); print("Figuren gesamt ", n0)
+func stirbt(s: Sim, q: Chr) -> void:
+	for e in s.events: if e[0] == "die" and e[1] == q.id: print("  Spion stirbt: ", e, " Platz ", q.pos, " durch ", s.chrs[e[2]].name if e[2] >= 0 else "-")
+	s.events.clear()

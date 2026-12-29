@@ -28,6 +28,7 @@ var sig_t := 0.0             # wann sie wiederkommt (Spielzeit), 0 = nichts
 var waffles := 0; var cups := 0; var spr := 0
 var arms: Array = []
 var corpses: Array = []
+var seen := -1   # fremder Wagen, der zuletzt in der Nähe war
 var sell := {}               # {left, next, stop}
 var nitro := 4.0
 var boosting := false
