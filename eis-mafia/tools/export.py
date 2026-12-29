@@ -165,6 +165,51 @@ def civ_head(kind):
             for sx in(-1,1): sweep(h,[(sx*.29,0,.1),(sx*.33,.03,-.12),(sx*.3,0,-.3)],[.09,.1,.03],hr)
         else: lathe(h,[(.31,.0),(.3,.14),(.2,.27),(0,.32)],hr,(0,.03,.08),sm=3); prism(h,[(-.2,0),(-.12,-.17),(.12,-.17),(.2,0)],.03,hr,(0,-.22,.15),(pi/2+.1,0,0),bev=.01)
     return b
+# Verrückte Kunden, die man schon von weitem erkennt: p = Promi, e = eilig, d = Vielfraß
+def odd_torso(kind):
+    def b(r):
+        g=grp(r,(0,0,-HZ))
+        if kind=='p':   # Goldjacke, weißer Pelzkragen, Sternkette
+            gold=mat('#ffc62e',.22,.75); lathe(g,[(0,.24),(.2,.25),(.31,.33),(.35,.5),(.345,.55),(0,.55)],mat('#f4f0ff',.4),sm=2,ang=80); lathe(g,[(0,.42),(.4,.44),(.39,.62),(.36,.86),(.31,1.02),(.2,1.13),(.12,1.17),(0,1.17)],gold,sm=3,ang=80)
+            ball(g,.3,mat('#2a1040',.35),(0,-.19,.8),(.52,.7,1.0))
+            for i in range(15): a=2*pi*i/15; ball(g,.105+.02*(i%2),mat('#fffafc',.95),(cos(a)*.31,sin(a)*.27,1.05+.05*sin(a)))
+            for sx in(-1,1):
+                for i in range(4): ball(g,.085,mat('#fffafc',.95),(sx*(.2+.02*i),-.33-.012*i,.93-.12*i))
+            P=[(cos(pi/2+i*pi/5)*(.095 if i%2==0 else .042),sin(pi/2+i*pi/5)*(.095 if i%2==0 else .042)) for i in range(10)]; prism(g,P,.04,mat('#ffe45a',.1,.95,.4),(0,-.425,.76),bev=.008)
+        elif kind=='e': # Anzug, die Krawatte weht über die Schulter
+            lathe(g,[(0,.24),(.2,.25),(.3,.34),(.36,.52),(.37,.68),(.34,.86),(.29,1.02),(.2,1.13),(.12,1.17),(0,1.17)],suit('#5c6b80','#5c6b80','#ffffff','#ff2f3a','#3a4658'),s=(1,.93,1),sm=4,ang=80)
+            sweep(g,[(0,-.25,1.08),(.12,-.33,1.04),(.27,-.25,1.12),(.38,-.02,1.17),(.46,.24,1.1),(.5,.42,1.2)],[.03,.05,.065,.075,.08,.01],mat('#ff2f3a',.45),flat=.3,seg=12)
+        else:           # Riesenbauch, das Hemd reicht nicht bis unten, Lätzchen
+            t=kit.tint(0); sk=kit.tint(2,.5); lathe(g,[(0,.2),(.36,.2),(.56,.3),(.63,.44),(0,.46)],kit.tint(1),sm=3,ang=80); lathe(g,[(0,.4),(.63,.42),(.69,.52),(.66,.62),(0,.62)],sk,sm=3,ang=80); ball(g,.03,mat('#8a4a34',.7),(0,-.685,.52),(1,.4,1))
+            lathe(g,[(0,.56),(.7,.565),(.715,.66),(.66,.82),(.5,1.0),(.32,1.12),(.14,1.18),(0,1.18)],t,sm=4,ang=80); torus(g,.7,.02,t,(0,0,.57))
+            bib=mat('#fffaf0',.6); ball(g,.36,bib,(0,-.36,.86),(.95,.72,.86)); ball(g,.05,mat('#ff5a8a',.4),(-.1,-.625,.86),(1.2,.3,1)); ball(g,.04,mat('#7a4326',.4),(.12,-.625,.8),(1,.3,1.3)); ball(g,.03,mat('#8dd84a',.4),(.03,-.62,.96),(1,.3,1))
+    return b
+def odd_head(kind):
+    def b(r):
+        h=grp(r,(0,0,.2)); sk=kit.tint(2,.5); hr=kit.tint(3); ball(h,.3,sk,(0,0,.02),(1,.94,1)); ball(h,.22,sk,(0,-.05,-.13),(1.12,1,.72)); ball(h,.06,sk,(0,-.32,0))
+        for sx in(-1,1): ball(h,.07,sk,(sx*.3,.02,0),(.5,.8,1.1))
+        if kind=='p':   # Haartolle, riesige Sternbrille, breites Lächeln, Ohrringe
+            bl=mat('#ffe27a',.35); ball(h,.33,bl,(0,.07,.08),(1.03,.95,.98)); sweep(h,[(-.2,-.12,.26),(-.06,-.3,.42),(.14,-.26,.52),(.3,-.05,.46)],[.12,.17,.16,.04],bl); sweep(h,[(-.24,.0,.24),(-.1,-.1,.44),(.1,-.02,.52),(.26,.12,.4)],[.12,.16,.15,.04],bl)
+            for sx in(-1,1):
+                P=[(cos(pi/2+i*pi/5)*(.185 if i%2==0 else .105),sin(pi/2+i*pi/5)*(.185 if i%2==0 else .105)) for i in range(10)]; prism(h,P,.05,mat('#ff3fa0',.12,0,.25,0,1),(sx*.15,-.315,.09),(0,0,sx*.2),bev=.012); P2=[(x*.68,y*.68) for x,y in P]; prism(h,P2,.03,mat('#1a0a24',.04,0,0,0,1),(sx*.15,-.342,.09),(0,0,sx*.2),bev=.006); ball(h,.045,mat('#ffe45a',.1,.95),(sx*.33,.0,-.12))
+            sweep(h,[(-.13,-.27,-.1),(0,-.325,-.17),(.13,-.27,-.1)],.034,mat('#ffffff',.2))
+        elif kind=='e': # Haare nach hinten geweht, Glupschaugen, Schweiß, Telefon am Ohr
+            ball(h,.31,hr,(0,.06,.09),(1,.93,.9)); [sweep(h,[(x,-.1,.3),(x*1.1,.14,.42),(x*1.3,.42,.38+.06*i%.12)],[.09,.1,.01],hr,seg=12) for i,x in enumerate((-.2,-.07,.07,.2))]
+            for sx in(-1,1): ball(h,.115,mat(S,.12,0,0,0,1),(sx*.12,-.235,.1),(1,.62,1.2)); ball(h,.036,mat(INK,.05,0,0,0,1),(sx*.105,-.303,.1),(1,.5,1.1)); box(h,(.15,.05,.032),hr,(sx*.13,-.27,.28),(0,sx*-.35,0),bev=.012)
+            ball(h,.075,mat('#5a1a1a',.6),(0,-.27,-.14),(1.35,.55,.9)); box(h,(.15,.03,.035),mat('#ffffff',.3),(0,-.305,-.105),bev=.01)
+            for p,q in(((-.25,-.22,.24),.035),((.29,-.16,.16),.04),((.22,-.26,-.02),.028),((-.3,-.13,.02),.032)): ball(h,q,mat('#8fe0ff',.05,0,.2,0,1),p,(1,.8,1.5))
+            box(h,(.05,.12,.27),mat('#1c1c26',.2),(-.36,-.06,-.02),(.25,0,0),bev=.02); box(h,(.012,.09,.2),mat('#6ad8ff',.2,0,1.2),(-.388,-.06,-.02),(.25,0,0),bev=.004)
+        else:           # Hängebacken, Dreifachkinn, Zunge raus, Rest vom letzten Eis
+            for sx in(-1,1): ball(h,.17,sk,(sx*.2,-.12,-.1),(1,1,.95)); ball(h,.06,mat('#ff8a80',.6),(sx*.23,-.262,-.05),(1,.4,.8)); ball(h,.07,mat(S,.12,0,0,0,1),(sx*.105,-.25,.1),(1,.55,1.05)); ball(h,.04,mat(INK,.05,0,0,0,1),(sx*.1,-.288,.09),(1,.5,1.1)); box(h,(.13,.05,.035),hr,(sx*.11,-.27,.2),(0,sx*-.2,0),bev=.012)
+            for q,z in((.3,-.25),(.36,-.34)): ball(h,q,sk,(0,.02,z),(1.05,.95,.42))
+            ball(h,.09,mat('#6a1a22',.6),(0,-.27,-.13),(1.4,.5,.75)); ball(h,.06,mat('#ff6a7a',.35),(.03,-.325,-.17),(1,.7,1.1)); ball(h,.045,mat('#ff9ac8',.4),(-.16,-.29,-.12),(1.2,.4,1)); ball(h,.03,mat('#7a4326',.4),(.17,-.29,-.17),(1.2,.4,1))
+            ball(h,.31,hr,(0,.05,.1),(1,.95,.86)); sweep(h,[(0,-.08,.34),(.03,-.2,.43),(.1,-.26,.36)],[.05,.05,.005],hr,seg=10)
+    return b
+def koffer(r): box(r,(.13,.46,.34),mat('#6a3a1e',.4),(0,0,-.3),bev=.04); box(r,(.14,.47,.03),mat('#4a2612',.4),(0,0,-.24),bev=.005); torus(r,.07,.018,mat('#4a2612',.4),(0,0,-.1),(0,pi/2,0)); [box(r,(.15,.05,.05),brass(),(0,y,-.22),bev=.006) for y in(-.13,.13)]
+def fat_limbs():
+    t=lambda:kit.tint(0); p=lambda:kit.tint(1); sk=lambda:kit.tint(2,.5)
+    bake('p_civd_uarm',lambda r:sweep(r,[(0,0,.04),(0,0,-.1),(0,0,-.31)],[.2,.2,.165],t(),seg=20,n=3,ang=80)); bake('p_civd_farm',lambda r:(sweep(r,[(0,0,0),(0,0,-.13),(0,0,-.28)],[.155,.165,.115],sk(),seg=20,n=3,ang=80),ball(r,.155,sk(),u=20,v=12)))
+    bake('p_civd_thigh',lambda r:sweep(r,[(0,0,.05),(0,0,-.1),(0,0,-.27)],[.27,.26,.2],p(),seg=20,n=3,ang=80)); bake('p_civd_shin',lambda r:(sweep(r,[(0,0,0),(0,0,-.14),(0,0,-.25)],[.2,.19,.16],p(),seg=20,n=3,ang=80),ball(r,.2,p(),u=20,v=12)))
 # ------------------------------------------------------------------ Wagen
 TM=lambda:kit.tint(0,.25); TD=lambda:kit.tint(1,.35)
 from innen import *
@@ -319,6 +364,8 @@ if __name__=='__main__':
     bake('p_foot',foot)
     for s,n in((-1,'l'),(1,'r')): bake('p_hand_'+n,handb(s)); bake('p_open_'+n,handb(s,True)); bake('p_civ_hand_'+n,handb(s,True,lambda:kit.tint(2,.5)))
     for k in 'mfk': bake('p_civ%s_torso'%k,civ_torso(k)); bake('p_civ%s_head'%k,civ_head(k))
+    for k in 'ped': bake('p_civ%s_torso'%k,odd_torso(k)); bake('p_civ%s_head'%k,odd_head(k))
+    fat_limbs(); bake('i_koffer',koffer,q=.6)
     for w,fn in WEAP.items(): bake('w_'+w,lambda r,fn=fn:fn(r),rz=-pi/2 if w!='bomb' else 0,scale=1.35,q=.6)
     H=-pi/2; T=1.2
     bake('t_body',truck_body,H,T,q=.62); bake('t_inside',truck_inside,H,T,q=.6); bake('t_door_l',truck_door(1),H,T,q=.6); bake('t_door_r',truck_door(-1),H,T,q=.6); bake('t_steer',steer,H,T,q=1.4); bake('t_horns',horns,H,T); bake('t_wheel',wheel_b(.42),H,T)

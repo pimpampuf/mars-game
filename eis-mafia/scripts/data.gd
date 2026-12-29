@@ -32,13 +32,16 @@ const TIP_FULL := 5.0
 const TIP_END := 14.0
 const PATIENCE := 26.0
 # Verrückte Kunden: Anteil und was sie anders machen
-const ODD := 0.2
+# "vis": sieht besonders aus und trägt seinen Namen. Alle anderen erkennt man erst hinterher
+const ODD := 0.3
 const ODDS := {
-	"promi": {"name": "Promi", "pay": 3.0, "info": "zahlt dreifach"},
-	"fress": {"name": "Vielfraß", "more": 2, "info": "will noch eins"},
-	"eilig": {"name": "Hat es eilig", "wait": 11.0, "tip": 2.5, "info": "viel Trinkgeld"},
-	"wankel": {"name": "Unentschlossen", "change": 3.0, "info": "überlegt es sich anders"},
-	"wankel2": {"name": "Unentschlossen"}}
+	"promi": {"name": "Promi", "vis": true, "pay": 3.0},
+	"fress": {"name": "Vielfraß", "vis": true, "more": 2},
+	"eilig": {"name": "Hat es eilig", "vis": true, "wait": 6.0, "tip": 4.0},
+	"wankel": {"change": 3.0}, "wankel2": {},
+	"spion": {"after": 3.0, "dur": 45.0},              # verrät dem nächsten Gegnerteam so lange den Wagen
+	"dieb": {"speed": 6.6, "dur": 18.0, "reward": 30}, # Sprinten schafft 9 m/s
+	"kontrolle": {"good": 1.5, "bad": -25.0}}          # Beliebtheit: Faktor, wenn alles stimmt, und Strafe
 const POP_FLOOR := 50.0
 const SIG_BACK := 120.0
 const REGEN_WAIT := 20.0

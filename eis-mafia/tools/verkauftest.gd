@@ -1,5 +1,5 @@
 extends Node
-# Eis selbst machen und verkaufen, nur mit Hinschauen und echten Tasten: --test=verkauf [--bilder=<Ordner>] [--odd=promi|fress|eilig|wankel]
+# Eis selbst machen und verkaufen, nur mit Hinschauen und echten Tasten: --test=verkauf [--bilder=<Ordner>] [--odd=promi|fress|eilig|wankel|spion|dieb|kontrolle]
 # Mit --role=host und --role=client gleichzeitig: Der Mitspieler verkauft. Mit --zwei bei beiden: Der Gastgeber steht daneben am Fenster
 var m; var err := 0; var dir := ""; var n := 0
 func _ready() -> void: m = get_parent(); m.my_team = int(m.autotest.get("team", "0")); m.fill = m.autotest.has("voll"); dir = m.autotest.get("bilder", ""); run()

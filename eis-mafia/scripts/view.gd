@@ -108,14 +108,14 @@ func _cust(dt: float) -> void:
 	for k in s.cust:
 		on[k.id] = true
 		if not cu.has(k.id):
-			var kd: String = ["civm", "civf", "civk"][k.look % 3]; var p: Puppet = null
+			var kd: String = {"promi": "civp", "fress": "civd", "eilig": "cive"}.get(k.odd, ["civm", "civf", "civk"][k.look % 3]); var p: Puppet = null
 			for q in pool: if q.kind == kd: p = q; pool.erase(q); break
 			if p == null: p = Puppet.new(); add_child(p); p.setup(kd)
 			p.visible = true; p.first = true; var sk := ["f0c8a0", "d89a6a", "8a5a3a", "f8d8b8"]; var hr := ["3a2418", "7a4a20", "e0b050", "1a1414", "b04a20"]; var cl := ["4aa3d8", "e8605a", "f0c040", "6ab86a", "b070d0", "f08a3a", "50c0b0"]
 			for m in p.all: D.tint(m, [Color(cl[(k.look >> 3) % 7]), Color(cl[(k.look >> 6) % 7]).darkened(0.45), Color(sk[(k.look >> 9) % 4]), Color(hr[(k.look >> 11) % 5])])
 			cu[k.id] = {"p": p, "pos": k.p, "ice": [], "icet": 0.0, "bad": false, "again": false, "sad": false}; p.st.pos = k.p; p.hold_ice(-1); p.set_mood("")
-			p.scale = {"fress": Vector3(1.32, 1.06, 1.32), "eilig": Vector3(0.92, 0.96, 0.92)}.get(k.odd, Vector3.ONE)
-			if k.odd == "promi": for m in p.all: D.tint(m, [Color("ffd24a"), Color("5a2a8a")])
+			if k.odd == "promi": for m in p.all: D.tint(m, [Color("ffc62e"), Color("f4f0ff")])
+			elif k.odd == "eilig": for m in p.all: D.tint(m, [Color("5c6b80"), Color("3a4658")])
 		var c: Dictionary = cu[k.id]; var p: Puppet = c.p; var np: Vector3 = c.pos.lerp(k.p, 1 - exp(-14 * dt)); p.st.vel = (np - c.pos) / maxf(dt, 0.001); c.pos = np; p.st.pos = np; p.st.yaw = k.y; p.st.scared = k.st == 3; _ice(c, k, p, dt)
 		var vis: bool = np.distance_squared_to(cam.global_position) < 6400; p.visible = vis
 		if vis: p.update(dt)
@@ -125,8 +125,10 @@ func _cust(dt: float) -> void:
 func _ice(c: Dictionary, k: Dictionary, p: Puppet, dt: float) -> void:
 	p.hurryk = k.t / Sim.patience(k)
 	if k.odd == "promi" and randf() < dt * 5: fx.p(c.pos + Vector3(randfn(0, 0.35), randf_range(0.4, 2.0), randfn(0, 0.35)), Vector3(0, 0.5, 0), 0.6, 0.07, 0.01, Color("fff2a0"), 0)
+	if k.odd == "promi" and k.st < 3 and randf() < dt * 0.9: var at: Vector3 = c.pos + Vector3(randf_range(-1.6, 1.6), randf_range(1.2, 2.1), randf_range(-1.6, 1.6)); fx.light(at, Color.WHITE, 3.0, 0.12, 6.0); fx.p(at, Vector3.ZERO, 0.1, 0.16, 0.04, Color.WHITE, 0)
+	if k.st == 5 and randf() < dt * 14: fx.p(c.pos + Vector3(0, 0.1, 0), Vector3(randfn(0, 0.6), 0.8, randfn(0, 0.6)), 0.4, 0.22, 0.04, Color("efe3d2"), 0)
 	if not c.ice.is_empty():
-		c.icet += dt; var t_: float = c.icet; var end := 0.75 if c.bad else 1.15 if c.again else 7.0
+		c.icet += dt; var t_: float = c.icet; var end := 0.75 if c.bad else 1.15 if c.again else 30.0 if k.st == 5 else 7.0
 		if t_ > end:
 			if c.bad:
 				var at: Vector3 = c.pos + D.fwd(k.y) * 0.7; snd.at("splat", at, -6, 1.3, 20); for i in 10: fx.p(at + Vector3(0, 0.15, 0), fx.rv(1.6) + Vector3(0, 1.6, 0), 0.5, 0.1, 0.02, D.FCOL[c.ice[1]], 8)
@@ -134,7 +136,7 @@ func _ice(c: Dictionary, k: Dictionary, p: Puppet, dt: float) -> void:
 		else: p.hold_ice(c.ice[0], c.ice[1], 1.0 - 0.75 * clampf((t_ - 0.6) / (end - 0.6), 0, 1) if not c.bad else 1.0, c.ice[2] and t_ < end * 0.6)
 	if k.st == 2: p.set_mood("nimmt")
 	elif k.st == 4: p.set_mood("traurig" if c.sad else "sauer")
-	elif k.st == 3: p.set_mood("")
+	elif k.st == 3 or k.st == 5: p.set_mood("")
 	elif not c.ice.is_empty(): pass
 	elif k.st == 1: p.set_mood("eilig" if k.odd == "eilig" else "warten")
 	else: p.set_mood("")
@@ -230,12 +232,15 @@ func event(e: Array) -> void:
 			if k:
 				k.ice = [e[4], e[3], e[5]]; k.icet = 0.0; k.bad = not e[7]; k.again = e[9]; k.p.hold_ice(e[4], e[3], 1.0, e[5]); k.p.set_mood("schlingt" if e[9] else "nimmt")
 				if e[9]: for q in s.cust: if q.id == e[2]: q.t = -1.2
-			if e[7]: fx.hearts(at); snd.at("coin", at, 0, 1, 30); snd.at("schleck", at, -2, randf_range(0.9, 1.15), 18)
+			if e[7] and e[6] == 0: snd.at("whoosh", at, 0, 0.9, 30)
+			elif e[7]: fx.hearts(at); snd.at("coin", at, 0, 1, 30); snd.at("schleck", at, -2, randf_range(0.9, 1.15), 18)
 			else: fx.smoke(at, 5, 0.6, Color("5a4a4a")); snd.at("wrong", at, 0, 1, 30)
 			if mine and ego >= 0 and s.box_of(me) == c.veh: at.y -= 0.75   # sonst steht es am Fenster hinter den Anzeigen
-			if mine:
+			if mine and e[6] > 0:
 				fx.text(at, "+%d $" % e[6], Color("8aff6a") if e[7] else Color("ff7a5a"), 1.3)
 				if e[8] > 0: fx.text(at + Vector3(0, 0.45, 0), "%d $ Trinkgeld" % e[8], Ui.GOLD, 0.95)
+		"thief": var k = cu.get(e[2]); if k: snd.at("warn", k.pos, 0, 1.3, 30)
+		"caught": var k = cu.get(e[2]); if k: k.bad = true; k.icet = 0.0; fx.hearts(k.pos + Vector3(0, 2, 0)); snd.at("coin", k.pos, 0, 1, 30); fx.text(k.pos + Vector3(0, 2.2, 0), "+%d $" % e[3], Color("8aff6a"), 1.3)
 		"away": var k = cu.get(e[2]); if k: k.sad = true; snd.at("wrong", k.pos, -8, 1.3, 20)
 		"change": var k = cu.get(e[1]); if k and me: snd.at("order", k.pos, -2, 0.75, 25); if s.box_of(me) >= 0 and me.pos.distance_to(k.pos) < 5: hud.toast("Doch lieber was anderes!", Ui.GOLD)
 		"order": var k = cu.get(e[1]); if k and me: snd.at("order", k.pos, -4, randf_range(0.9, 1.2), 25)

@@ -146,6 +146,7 @@ func _second() -> void:
 			if pop[d][t] > D.POP_FLOOR and owner[d] == t: pop[d][t] = maxf(D.POP_FLOOR, pop[d][t] - 0.05)
 			elif owner[d] != t and time - attack[d][0] > 120 and pop[d][t] > 0: pop[d][t] = maxf(0, pop[d][t] - 0.1)
 	stops = stops.filter(func(q): return q.until > time)
+	for t in tips.keys(): if tips[t].until < time or vehs[tips[t].v].dead or vehs[tips[t].v].team == t: tips.erase(t)
 	# Anwohner petzen
 	if int(time) % 9 == 0:
 		for c in chrs:
@@ -664,8 +665,9 @@ func _spawn_cust(v: Veh) -> void:
 	if v.sig != "": have.append(v.sig)
 	if not have.has(f) and rng.randf() < 0.75 and have.size(): f = have[rng.randi() % have.size()]
 	# höchstens ein verrückter Kunde je Halt
-	var odd := ""; if rng.randf() < D.ODD and not v.sell.get("odd", false): odd = ["promi", "fress", "eilig", "wankel"][rng.randi() % 4]; v.sell.odd = true
-	cust.append({"id": nid(), "p": city.push(p, 0.4, 0, 1.5), "st": 0, "want": [f, rng.randi() % 2, rng.randf() < 0.3], "look": rng.randi(), "t": 0.0, "veh": v.id, "y": 0.0, "q": -1, "odd": odd, "more": D.ODDS[odd].get("more", 1) - 1 if odd != "" else 0})
+	var odd := ""; if rng.randf() < D.ODD and not v.sell.get("odd", false): odd = ["promi", "fress", "eilig", "wankel", "spion", "dieb", "kontrolle"][rng.randi() % 7]; v.sell.odd = true
+	if odd == "eilig" and have.size() and not have.has(f): f = have[rng.randi() % have.size()]
+	cust.append({"id": nid(), "p": city.push(p, 0.4, 0, 1.5), "st": 0, "want": [f, rng.randi() % 2, v.spr > 0 if odd == "eilig" else rng.randf() < 0.3], "look": rng.randi(), "t": 0.0, "veh": v.id, "y": 0.0, "q": -1, "odd": odd, "more": D.ODDS[odd].get("more", 1) - 1 if odd != "" else 0})
 # Wie viele gerade am Fenster stehen, mindestens einer
 func sellers(v: Veh) -> int: return 2 if v.seats.size() > 3 and v.seats[1] >= 0 and v.seats[3] >= 0 else 1
 static func patience(k: Dictionary) -> float: return D.ODDS[k.odd].get("wait", D.PATIENCE) if k.get("odd", "") != "" else D.PATIENCE
@@ -739,24 +741,32 @@ func _customers(dt: float) -> void:
 				i = n if time < v.sell.get("pause", 0.0) else 0
 				while used.has(i): i += 1
 				used[i] = k.id
+			if k.st == 1 and k.odd == "wankel" and k.t > D.ODDS.wankel.change:
+				# sieht etwas Besseres in der Auslage
+				k.odd = "wankel2"; var l: Array = v.tubs.map(func(t): return t.f).filter(func(f): return f != k.want[0]); if v.sig != "" and v.sig != k.want[0]: l.append(v.sig)
+				if l.size(): k.want = [l[rng.randi() % l.size()], k.want[1], k.want[2]]; ev(["change", k.id])
+			if k.st == 1 and k.t > patience(k):
+				k.st = 4; k.t = 0.0; ev(["impatient", k.id])
+				if k.odd == "kontrolle": _inspect(k, v, false)
+				continue
 			k.q = i; goal = _queue(v, i); var reach := k.p.distance_to(goal) as float
 			if reach < 0.35 or (reach < 1.1 and k.get("slow", 0.0) > 0.7):
 				if k.st == 0 and i < n: k.st = 1; k.t = 0.0; ev(["order", k.id])
 				k.y = lerp_angle(k.y, v.yaw + PI / 2, 1 - exp(-10 * dt)); k.wait = 0.0; _cust_push(k, k.p)
 				if reach < 0.35: continue
 			elif k.st == 1 and i >= n: k.st = 0
-			if k.st == 1 and k.odd == "wankel" and k.t > D.ODDS.wankel.change:
-				# sieht etwas Besseres in der Auslage
-				k.odd = "wankel2"; var l: Array = v.tubs.map(func(t): return t.f).filter(func(f): return f != k.want[0]); if v.sig != "" and v.sig != k.want[0]: l.append(v.sig)
-				if l.size(): k.want = [l[rng.randi() % l.size()], k.want[1], k.want[2]]; ev(["change", k.id])
-			if k.st == 1 and k.t > patience(k): k.st = 4; k.t = 0.0; ev(["impatient", k.id])
 			# Weg ganz versperrt: Kunde gibt auf, dafür kommt ein anderer
 			k.wait = k.get("wait", 0.0) + dt
 			if k.st == 0 and k.wait > 20.0: k.st = 3; k.t = 0.0; notkunde += 1; if v.sell.get("neu", 0) < 2: v.sell.neu = v.sell.get("neu", 0) + 1; v.sell.left += 1; v.sell.next = maxf(v.sell.next, time + 2.0)
 		else:
-			sp = 2.4 if k.st == 2 else 2.9 if k.st == 4 else 5.5
+			sp = 2.4 if k.st == 2 else 2.9 if k.st == 4 else D.ODDS.dieb.speed if k.st == 5 else 5.5
+			if k.odd == "spion" and k.st != 3 and k.t > D.ODDS.spion.after and not k.has("told"): k.told = true; _betray(vehs[k.veh])
+			if k.st == 5 and _catch(k): continue
 			if k.t < (1.0 if k.st == 2 else 0.8 if k.st == 4 else 0.0): k.y = lerp_angle(k.y, vehs[k.veh].yaw + PI / 2, 1 - exp(-10 * dt)); _cust_push(k, k.p); continue   # kurz stehen: nehmen und kosten, oder schimpfen
-			if k.t > 8.0: cust.erase(k); continue
+			if k.t > (D.ODDS.dieb.dur if k.st == 5 else 8.0):
+				if k.st == 5: ev(["escaped", vehs[k.veh].team])
+				cust.erase(k); continue
+			if k.st == 5 and k.has("away") and k.p.distance_to(k.away) < 2.0: k.erase("away")
 			if not k.has("away"):
 				# weg vom Wagen, irgendwohin, wo man auch hinkommt
 				var a: Vector3 = k.p - vehs[k.veh].pos; a.y = 0; a = a.normalized(); k.away = k.p; k.re = 0.0
@@ -769,6 +779,27 @@ func front_cust(v: Veh) -> Dictionary:
 	for k in cust: if k.veh == v.id and k.st == 1: return k
 	return {}
 func at_front(v: Veh) -> Array: return cust.filter(func(k): return k.veh == v.id and k.st == 1)
+# Spion: Das nächste Gegnerteam sieht den Wagen eine Weile auf der Karte
+var tips := {}                 # Team -> {v, until}
+func _betray(v: Veh) -> void:
+	var best := -1; var bd := 1e9
+	for o in vehs:
+		if o.kind != "truck" or o.dead or o.team < 0 or o.team >= D.N or o.team == v.team or out[o.team]: continue
+		var l: float = o.pos.distance_to(v.pos)
+		if l < bd: bd = l; best = o.team
+	if best < 0 or v.dead or v.team < 0: return
+	tips[best] = {"v": v.id, "until": time + D.ODDS.spion.dur}; ev(["spy", v.team, best, v.id])
+# Dieb: Wer vom bestohlenen Team nah genug herankommt, hat ihn
+func _catch(k: Dictionary) -> bool:
+	if k.t < 1.5: return false      # kleiner Vorsprung
+	var tm: int = vehs[k.veh].team
+	for c in chrs:
+		if c.team != tm or not c.alive or c.veh >= 0 or c.pos.distance_to(k.p) > 1.7: continue
+		k.st = 4; k.t = 0.0; money[tm] += D.ODDS.dieb.reward; popular(City.dist_at(k.p), tm, D.POP_OK); ev(["caught", c.id, k.id, D.ODDS.dieb.reward]); return true
+	return false
+func _inspect(k: Dictionary, v: Veh, good: bool) -> void:
+	ev(["inspect", v.team, k.id, good])
+	if not good: popular(City.dist_at(v.pos), v.team, D.ODDS.kontrolle.bad)
 # Kunden wegschicken: kein Geld, etwas weniger beliebt, zählt als bedient. Der Nächste kommt erst im normalen Abstand
 func send_away(c: Chr, kid := -1) -> void:
 	if not c.at_window() or vehs[c.veh].kind != "truck" or c.cool > 0: return
@@ -794,11 +825,14 @@ func serve(c: Chr, f: String, cupp: int, spr: bool, kid := -1) -> void:
 		if not tub.is_empty(): tub.n -= 1; if tub.n <= 0: v.tubs.erase(tub); ev(["msgt", v.team, "Kübel %s ist leer." % D.FLAV[f]])
 	c.cool = 0.5
 	var right: bool = f == k.want[0] and cupp == k.want[1]; var d := City.dist_at(v.pos); var tm := v.team
+	if right and k.odd == "dieb":
+		k.st = 5; k.t = 0.0; ev(["serve", c.id, k.id, f, cupp, spr, 0, true, 0, false]); ev(["thief", tm, k.id]); return
 	if right:
 		var o: Dictionary = D.ODDS.get(k.odd, {}); var tip := roundi(D.TIP * clampf((D.TIP_END - k.t) / (D.TIP_END - D.TIP_FULL), 0, 1) * o.get("tip", 1.0) * o.get("pay", 1.0))
 		var pay := roundi((D.PRICE_ICE + (8 if spr and k.want[2] else 0) + (4 if f in D.FAMS else 0)) * o.get("pay", 1.0)) + tip; money[tm] += pay
 		var p := D.POP_SPR if spr and k.want[2] else (0.0 if k.want[2] else D.POP_OK)
 		if owner[d] >= 0 and owner[d] != tm and f == D.FAMS[owner[d]]: p *= 2.0
+		if k.odd == "kontrolle": p *= D.ODDS.kontrolle.good; _inspect(k, v, true)
 		if k.more > 0:
 			# Vielfraß: schlingt es runter und bestellt gleich noch eins
 			k.more -= 1; k.t = -1.2; var l: Array = v.tubs.map(func(t): return t.f); if v.sig != "": l.append(v.sig)
@@ -806,7 +840,9 @@ func serve(c: Chr, f: String, cupp: int, spr: bool, kid := -1) -> void:
 			ev(["serve", c.id, k.id, f, cupp, spr, pay, true, tip, true]); return
 		k.st = 2; k.t = 0.0; c.served += 1; stats.served += 1; ev(["serve", c.id, k.id, f, cupp, spr, pay, true, tip, false]); popular(d, tm, p)
 	else:
-		money[tm] += 2; k.st = 4; k.t = 0.0; ev(["serve", c.id, k.id, f, cupp, spr, 2, false, 0, false]); popular(d, tm, D.POP_BAD)
+		money[tm] += 2; k.st = 4; k.t = 0.0; ev(["serve", c.id, k.id, f, cupp, spr, 2, false, 0, false])
+		if k.odd == "kontrolle": _inspect(k, v, false)
+		else: popular(d, tm, D.POP_BAD)
 func popular(d: int, t: int, p: float) -> void:
 	var o: int = owner[d]
 	if p <= 0: pop[d][t] = maxf(D.POP_FLOOR if o == t else 0.0, pop[d][t] + p); return

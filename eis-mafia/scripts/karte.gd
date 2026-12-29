@@ -121,6 +121,8 @@ func _things(at: Callable, k: float, lim: float, up: float) -> void:
 	if not big: for d in 9: if attacked(d): var p: Vector2 = at.call(City.center(d)); if not inside.call(p): _pin(p, lim, func(q): _badge(q, 12, Color("ff4a3a")); hud.txt_on(over, q + Vector2(0, 8), "!", 22, Ui.CREAM, 1, true, 0), Color("ff4a3a"), City.center(d))
 	var tr := s.truck_of(T); var me: Chr = hud.me
 	if tr: var a: float = tr.yaw - (yaw if not big else 0.0); _pin(at.call(tr.pos), lim, func(p): _truck(p, a, 13 * k, D.COL[T], true), D.COL[T], tr.pos)
+	# vom Spion verraten
+	if s.tips.has(T): var e: Veh = s.vehs[s.tips[T].v]; if e.team >= 0 and e.team < D.N: var a: float = e.yaw - (yaw if not big else 0.0); _pin(at.call(e.pos), lim, func(p): over.draw_arc(p, (14 + 10 * fmod(t, 1.0)) * k, 0, TAU, 32, Color(Ui.GOLD, 1 - fmod(t, 1.0)), 4 * k, true); _truck(p, a, 13 * k, D.COL[e.team], true), Ui.GOLD, e.pos)
 	for c in s.chrs:
 		if c.team != T or c == me: continue
 		var p: Vector2 = at.call(c.pos)

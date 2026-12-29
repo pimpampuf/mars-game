@@ -19,8 +19,8 @@ var stepcb: Callable
 var all: Array = []
 
 func setup(k: String, cols := []) -> void:
-	kind = k; seed_ = randf() * 100; fat = {"cheese": 1.16, "ink": 0.92, "chili": 1.0, "atom": 1.0, "gold": 1.1, "uni": 0.94, "mint": 1.05, "soap": 0.98}.get(k, 0.95)
-	body = Node3D.new(); add_child(body); var civ := k.begins_with("civ"); var p := "p_civ_" if civ else "p_%s_" % k
+	kind = k; seed_ = randf() * 100; fat = {"cheese": 1.16, "ink": 0.92, "chili": 1.0, "atom": 1.0, "gold": 1.1, "uni": 0.94, "mint": 1.05, "soap": 0.98, "civd": 1.75}.get(k, 0.95)
+	body = Node3D.new(); add_child(body); var civ := k.begins_with("civ"); var p := "p_civd_" if k == "civd" else "p_civ_" if civ else "p_%s_" % k
 	torso = D.mi("p_%s_torso" % k, body); head = Node3D.new(); body.add_child(head); all = [torso, D.mi("p_%s_head" % k, head)]
 	hat = Node3D.new(); head.add_child(hat)
 	if not civ: all.append(D.mi("p_%s_hat" % k, hat))
@@ -29,6 +29,7 @@ func setup(k: String, cols := []) -> void:
 		ua.append(D.mi(p + "uarm", body)); fa.append(D.mi(p + "farm", body)); th.append(D.mi(p + "thigh", self)); sh.append(D.mi(p + "shin", self)); ft.append(D.mi("p_foot", self))
 		hd.append(D.mi(("p_civ_hand_" if civ else "p_hand_") + ("l" if i == 0 else "r"), body)); op.append(D.mi(("p_civ_hand_" if civ else "p_open_") + ("l" if i == 0 else "r"), body))
 	for a in [ua, fa, th, sh, ft, hd, op]: all.append_array(a)
+	if k == "cive": D.mi("i_koffer", hd[1])
 	gun = Node3D.new(); body.add_child(gun); prop = Node3D.new(); body.add_child(prop)
 	if cols.size():
 		for m in all: D.tint(m, cols)
@@ -219,13 +220,15 @@ func update(dt: float) -> void:
 	var hk := 1 - exp(-(38.0 if aimk > 0.5 else 24.0) * dt)
 	for i in 2:
 		var sx := 1.0 if i == 0 else -1.0; h0[i] = h0[i].lerp(H[i], hk); if gun.get_child_count() and (i == 0 or s.two) and rel >= 1: h0[i] = H[i]
-		var shd := Vector3(sx * 0.27 * fat, 0.55, 0); var hp: Vector3 = h0[i]; var dd := hp - shd
+		var shd := Vector3(sx * 0.27 * fat, 0.55, 0); var hp: Vector3 = h0[i]
+		if kind == "civd": shd = Vector3(sx * 0.44, 0.58, -0.14); if hp.y > 0.35: hp += Vector3(sx * 0.06, 0.02, -0.2)   # am Bauch vorbei
+		var dd := hp - shd
 		if dd.length() > 0.66: hp = shd + dd.normalized() * 0.66
 		if i == 0 and ice and ice.visible and s.sit == "": ice.transform = Transform3D(Basis.from_euler(Vector3(0.15, 0, 0)).scaled(Vector3.ONE * 1.25), hp + Vector3(-0.01, 0.0, -0.05))
 		_limb(ua[i], fa[i], shd, hp, UA, FA, pole[i]); var h: Node3D = op[i] if open[i] else hd[i]; hd[i].visible = far_ < 2 and not open[i]; op[i].visible = far_ < 2 and open[i]
 		var bb: Basis = hrot[i]; h.transform = Transform3D(bb if not open[i] else (fa[i].transform.basis as Basis).orthonormalized(), hp)
 		# Beine hängen an der Hüfte des Körpers
-		var hipp: Vector3 = body.transform * Vector3(sx * 0.16, 0.02, 0); var fp: Vector3 = whole * feet[i]; var fd := fp - hipp
+		var hipp: Vector3 = body.transform * Vector3(sx * (0.27 if kind == "civd" else 0.16), 0.02, 0); var fp: Vector3 = whole * feet[i]; var fd := fp - hipp
 		if fd.length() > TH + SH: fp = hipp + fd.normalized() * (TH + SH)
 		_limb(th[i], sh[i], hipp, fp, TH, SH, whole.basis * Vector3(sx * 0.25, 0.1, -1)); ft[i].transform = Transform3D(whole.basis * Basis.from_euler(Vector3(frot[i], -sx * 0.18 + (0.0), 0)), fp)
 var ice: Eis = null; var mood := ""; var moodt := 0.0; var hurryk := 0.0      # Kunden: Eis in der Hand, Laune

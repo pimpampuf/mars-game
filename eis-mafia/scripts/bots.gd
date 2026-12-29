@@ -122,6 +122,10 @@ func _hunt_target(t: int, v: Veh, q: T) -> int:
 		if s.owner[d] == t and s.time - s.attack[d][0] < 25 and s.attack[d][1] != t:
 			var e := s.truck_of(s.attack[d][1])
 			if e and City.dist_at(e.pos) == d and e.pos.distance_to(v.pos) < 230: return e.id
+	# Ein Spion hat geplaudert
+	if s.tips.has(t):
+		var e: Veh = s.vehs[s.tips[t].v]
+		if not e.dead and e.team >= 0 and e.team != t and e.pos.distance_to(v.pos) < 260: return e.id
 	if s.time < q.hunt_cd: return -1
 	var best := -1; var bs := 0.0; var end := clampf((s.time - 480) / 480.0, 0, 1)
 	for e in s.vehs:

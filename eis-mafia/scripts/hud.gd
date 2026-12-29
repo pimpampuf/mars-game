@@ -54,6 +54,13 @@ func event(e: Array) -> void:
 		"sigback": if e[1] == T: toast("Eure Signature ist wieder im Wagen.", Ui.MINT)
 		"stopdone": var v: Veh = s.vehs[e[1]]; if v.team == T: toast("Alle 5 Kunden bedient. Weiter zum nächsten Platz!", Ui.GOLD)
 		"impatient": var k = main.view.cu.get(e[1]); if k and k.pos.distance_to(me.pos) < 12: toast("Dem Kunden hat es zu lange gedauert.", Color("ff9a5a"))
+		"thief": if e[1] == T: toast("Ein Dieb! Er haut mit dem Eis ab. Hinterher!", Color("ff5a4a")); snd.ui("warn", 1)
+		"caught": var c: Chr = s.chrs[e[1]]; if c.team == T: toast("Dieb erwischt! Er zahlt %d $." % e[3], Ui.MINT); snd.ui("take", -2)
+		"escaped": if e[1] == T: toast("Der Dieb ist entwischt.", Color("ff9a5a"))
+		"spy":
+			if e[1] == T: toast("Das war ein Spion! Euer Wagen ist verraten an: %s." % D.TEAM[e[2]], Color("ff5a4a")); snd.ui("warn", 1)
+			elif e[2] == T: toast("Ein Spion verrät euch den Wagen: %s. Schaut auf die Karte!" % D.TEAM[e[1]], Ui.GOLD); snd.ui("take", -2)
+		"inspect": if e[1] == T: toast("Das war der Lebensmittelkontrolleur. Alles sauber, das spricht sich rum!" if e[3] else "Das war der Lebensmittelkontrolleur! Fehler gefunden, eure Beliebtheit stürzt ab.", Ui.MINT if e[3] else Color("ff5a4a")); snd.ui("take" if e[3] else "lost", 0)
 		"police": toast("DIE POLIZEI KOMMT! Sie jagt alle.", Color("7aa8ff")); snd.ui("warn", 3)
 		"coolrob": toast("Kühllaster geknackt! Kübel liegen auf der Straße.", Color("9ae8ff"))
 		"open": if e[1] == me.id: open_panel(e[2], e[3])
@@ -284,6 +291,8 @@ func _markers(W: float, H: float, T: int) -> void:
 		var d := me.pos.distance_to(tr.pos)
 		if d > 14: var q := _edge(tr.pos + Vector3(0, 4.6, 0), W, H); _cone(q, D.FCOL[D.FAMS[T]], 1.0); txt(q + Vector2(0, 36), "%d m" % int(d), 16, CR, 1)
 	for k in s.cust:
+		if k.st == 5 and s.vehs[k.veh].team == T and me.alive:
+			var c5 = main.view.cu.get(k.id); if c5: var q5 := _edge(c5.pos + Vector3(0, 2.6, 0), W, H); txt(q5, "DIEB!", 26, Color("ff5a4a"), 1, true); txt(q5 + Vector2(0, 24), "%d m" % int(me.pos.distance_to(c5.pos)), 16, CR, 1)
 		if k.st != 1: continue
 		var cv = main.view.cu.get(k.id); if cv == null: continue
 		var p: Vector3 = cv.pos + Vector3(0, 2.7, 0); var d := cp.distance_to(p); if d > 28 or not front(p): continue
@@ -292,7 +301,7 @@ func _markers(W: float, H: float, T: int) -> void:
 		if main.ego >= 0 and me.at_window(): z = 1.35; q = scr(p + Vector3(0, -1.0, 0)) + Vector2(240 if s.sellers(v) < 2 or v.to_local(k.p).z > 0.6 else -240, -60); q = q.clamp(Vector2(330, 316), Vector2(W - 200, H - 360))
 		var kk: float = clampf(1.0 - k.t / Sim.patience(k), 0, 1); var r := 40 * z; draw_colored_polygon(PackedVector2Array([q + Vector2(-10, r * 0.8), q + Vector2(10, r * 0.8), q + Vector2(0, r + 22 * z)]), INK); draw_circle(q, r + 5, INK); draw_circle(q, r, CR); draw_arc(q, r - 3, -PI / 2, -PI / 2 + TAU * kk, 40, Ui.MINT if kk > 0.5 else Ui.GOLD if kk > 0.25 else Color("ff5a4a"), 6)
 		_order(q, k.want, z); txt(q + Vector2(0, -r - 12), "%s, %s%s" % [D.FLAV[k.want[0]], "Becher" if k.want[1] else "Waffel", ", Streusel" if k.want[2] else ""], int(20 * minf(z, 1.0)), CR, 1)
-		if k.odd != "": var od: Dictionary = D.ODDS.get(k.odd.trim_suffix("2"), {}); txt(q + Vector2(0, -r - 38), od.name, int(24 * minf(z, 1.0)), Ui.GOLD, 1, true)
+		var od: Dictionary = D.ODDS.get(k.odd, {}); if od.has("vis"): txt(q + Vector2(0, -r - 38), od.name, int(24 * minf(z, 1.0)), Ui.GOLD, 1, true)
 func _edge(p: Vector3, W: float, H: float) -> Vector2:
 	var q := scr(p); if not front(p): q = Vector2(W, H) - q; q.y = H if absf(q.x - W / 2) < W * 0.45 else q.y
 	return q.clamp(Vector2(270, 150), Vector2(W - 270, H - 210))
