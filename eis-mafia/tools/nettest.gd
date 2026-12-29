@@ -1,0 +1,31 @@
+extends Node
+# Zwei Spiele über das Netz: --test=net --role=host | client. Prüft, ob beide dasselbe sehen.
+var m; var role := ""; var err := 0; var t0 := 0
+func _ready() -> void: m = get_parent(); role = m.autotest.role; m.my_name = role; run()
+func w(x: float) -> void: await get_tree().create_timer(x).timeout
+func ok(b: bool, t: String) -> void: print(role, " ", "ok     " if b else "FEHLER ", t); err += 0 if b else 1
+func until(f: Callable, sec: float) -> bool:
+	for i in int(sec * 20):
+		if f.call(): return true
+		await w(0.05)
+	return f.call()
+func run() -> void:
+	await w(0.3)
+	if role == "host":
+		ok(m.net.host(), "Port offen"); ok(Net.decode(m.net.code) == Net.local_ip(), "Code %s <-> %s" % [m.net.code, Net.local_ip()]); ok(await until(func(): return m.net.peers.size() == 1, 10), "Mitspieler da"); m.play(true)
+		var c: Chr = m.s.chrs[m.net.peers.values()[0].chr]; ok(c.name == "client" and c.team == 0, "Platz im gleichen Team"); var p0 := c.pos
+		ok(await until(func(): return c.pos.distance_to(p0) > 3, 6), "sieht Mitspieler laufen"); ok(await until(func(): return c.mag < 10, 6), "Schuss kommt an")
+		c.pos = m.s.truck_of(0).pos; ok(await until(func(): return c.veh >= 0, 8), "Mitspieler steigt ein")
+		var v: Veh = m.s.truck_of(0); m.s.swap_seat(c, 0); var q := v.pos; ok(await until(func(): return v.pos.distance_to(q) > 6, 8), "Mitspieler fährt den Wagen %.1f" % v.pos.distance_to(q))
+		m.s.hurt(c, 30, m.s.chrs[4], "x") ; m.s.time = 200.0; m.s.hurt(c, 30, m.s.chrs[4], "x"); await w(0.5); m.s.die(c, m.s.chrs[4], "x"); await w(1.0); c.alive = true; c.hp = 50; m.s.ev(["revive", c.id, -1]); m.s.ev(["pos", c.id, c.pos, -1, Vector3.ZERO, Vector3.ZERO]); m.s._police(0)
+		ok(await until(func(): return m.net.peers.is_empty(), 20), "Abmeldung"); ok(c.peer == 0, "Bot übernimmt"); await w(1.0); ok(m.s.winner < 0, "Runde läuft weiter")
+	else:
+		await w(0.6); m.net.join("127.0.0.1"); ok(await until(func(): return m.mode == "game", 14), "im Spiel"); await w(0.5); ok(m.me.name == "client", "eigene Figur"); m.yaw = PI
+		m.set_meta("bot_in", {"f": 1.0, "sprint": true}); await w(1.2); m.set_meta("bot_in", {"fire": true, "aim": true}); await w(0.8); ok(m.me.mag < 10, "Munition vom Gastgeber: %d" % m.me.mag); m.set_meta("bot_in", {}); await w(0.4)
+		var v: Veh = m.s.truck_of(0)
+		for i in 40:
+			if m.me.veh >= 0: break
+			m.me.pos = v.to_world(Vector3(-2.0, 0, 0)); m.me.roof = -1; m.me.vel = Vector3.ZERO; await w(0.12); for o in m.s.options(m.me): if o.k == "enter": m.cmd(["act", "enter", o.a])
+		ok(m.me.veh == v.id, "eingestiegen"); await until(func(): return m.me.seat == 0, 3); ok(m.me.seat == 0, "am Steuer"); m.set_meta("bot_in", {"f": 1.0, "r": 0.3}); await w(3.0); ok(v.vel.length() > 3, "Tempo %.1f" % v.vel.length()); m.set_meta("bot_in", {}); 
+		ok(await until(func(): return not m.me.alive, 8), "Tod kommt an"); ok(await until(func(): return m.me.alive, 6), "Wiederbelebt"); ok(await until(func(): return m.s.chrs.size() > 12, 5), "Polizei-Figuren da"); var s0: float = m.s.time; await w(1.0); ok(m.s.time > s0 + 0.5, "Uhr läuft"); print("Netz-Ereignisse ok, Wagen ", m.s.vehs.size()); m.to_menu(); await w(0.5); ok(m.mode == "menu", "Menü")
+	print(role, " FERTIG Fehler: ", err); get_tree().quit()

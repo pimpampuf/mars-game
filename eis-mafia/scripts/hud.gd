@@ -182,7 +182,7 @@ func _mapbase(r: Rect2, big: bool, T: int) -> void:
 	var kk := 1.6 if big else 1.0
 	for v in s.vehs:
 		if v.dead: continue
-		if v.kind == "truck" and v.team == T: _arrow(mpt(v.pos, r), v.yaw, 9 * kk, D.COL[T].lightened(0.25), true)
+		if v.kind == "truck" and v.team == T: _arrow(mpt(v.pos, r), v.yaw, 9 * kk, CR, true)
 		elif v.kind == "truck" and v.team < 0: var p := mpt(v.pos, r); draw_circle(p, 3.5 * kk, INK); draw_circle(p, 2.3 * kk, Color("d8d0c8"))
 		elif v.kind == "cool": _arrow(mpt(v.pos, r), v.yaw, 7 * kk, Color("9ae8ff"), true)
 		elif not v.sell.is_empty() or (v.seats[0] >= 0 and s.spotted.has(v.seats[0])): _arrow(mpt(v.pos, r), v.yaw, 9 * kk, D.COL[clampi(v.team, 0, 4)], true)
@@ -248,7 +248,7 @@ func _vehicle(W: float, H: float) -> void:
 func _markers(W: float, H: float, T: int) -> void:
 	var cp: Vector3 = main.cam.global_position
 	for c in s.chrs:
-		if c == me or c.in_veh >= 0: continue
+		if c == me or c.in_veh >= 0 or (c.veh >= 0 and c.veh == me.veh): continue
 		var d := cp.distance_to(c.pos)
 		if c.team == T:
 			var p: Vector3 = main.view.pup[c.id].global_position + Vector3(0, 2.45 if c.alive else 1.2, 0); var edge = not c.alive; if not front(p) or (c.alive and d > 90): if not edge: continue

@@ -8,7 +8,10 @@ var veh := {}               # Wagen -> {e: Motor, m: Melodie}
 var music: AudioStreamPlayer
 var s: Sim
 func _ready() -> void:
-	for f in ResourceLoader.list_directory("res://sounds"): if f.ends_with(".wav") or f.ends_with(".ogg"): lib[f.get_basename()] = load("res://sounds/" + f)
+	for f in ResourceLoader.list_directory("res://sounds"):
+		if f.ends_with(".wav"): 
+			var w: AudioStreamWAV = load("res://sounds/" + f); var n := f.get_basename(); lib[n] = w
+			if n in ["engine", "moped", "siren", "menu"] or n.begins_with("mel_"): w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = 0; w.loop_end = int(w.get_length() * w.mix_rate)
 	for i in 28: var p := AudioStreamPlayer3D.new(); p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE; p.unit_size = 7; add_child(p); pool.append(p)
 	for i in 6: var p := AudioStreamPlayer.new(); add_child(p); uip.append(p)
 	music = AudioStreamPlayer.new(); add_child(music)

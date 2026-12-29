@@ -68,7 +68,8 @@ func stop() -> void:
 func listen() -> void:
 	found = {}
 	if udp: udp.close()
-	udp = PacketPeerUDP.new(); udp.bind(FIND)
+	udp = PacketPeerUDP.new()
+	if udp.bind(FIND) != OK: udp = null
 func _process(dt: float) -> void:
 	if udp == null: return
 	if online():
@@ -76,7 +77,7 @@ func _process(dt: float) -> void:
 			beacon -= dt
 			if beacon <= 0: beacon = 1.0; udp.put_packet(("EISMAFIA|%s|%d" % [main.my_name.replace("|", " "), peers.size() + 1]).to_utf8_buffer())
 	else:
-		while udp.get_available_packet_count():
+		while udp.get_available_packet_count() > 0:
 			var q := udp.get_packet().get_string_from_utf8().split("|")
 			if q.size() == 3 and q[0] == "EISMAFIA": found[udp.get_packet_ip()] = {"name": q[1].left(18), "n": int(q[2]), "t": Time.get_ticks_msec()}
 		for k in found.keys(): if Time.get_ticks_msec() - found[k].t > 4000: found.erase(k)

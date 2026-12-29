@@ -15,7 +15,7 @@ func _ready() -> void:
 	snd = Snd.new(); add_child(snd); apply_cfg(); to_menu()
 	var a := OS.get_cmdline_user_args()
 	for q in a: if q.begins_with("--"): var kv := q.substr(2).split("="); autotest[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	if autotest.has("test"): add_child(load("res://tools/%s.gd" % ("dbg" if autotest.test == "dbg" else "playtest")).new())
+	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest"}.get(autotest.test, "playtest")).new())
 func load_cfg() -> void:
 	var c := ConfigFile.new(); if c.load("user://einstellungen.cfg") != OK: return
 	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); sens = c.get_value("a", "sens", 1.0); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "gfx", 2)
@@ -199,7 +199,7 @@ func _camera(dt: float, a: float) -> void:
 			else:
 				if look_t > 1.2 and v.speed() > 2 and c == me: yaw = lerp_angle(yaw, vy + (PI if v.vel.dot(v.fwd2()) < -3 else 0.0), 1 - exp(-2.6 * dt)); pitch = lerpf(pitch, -0.2, 1 - exp(-2 * dt))
 				if c != me: y = vy; p = -0.22
-				foc = vp + Vector3(0, 2.6 if v.kind == "truck" else 1.7, 0); d = 9.5 if v.kind in ["truck", "cool"] else 6.5; want = 72 + clampf(v.speed() * 0.6, 0, 16) + (8 if v.boosting else 0)
+				foc = vp + Vector3(0, 3.5 if v.kind == "truck" else 1.7, 0); d = 9.5 if v.kind in ["truck", "cool"] else 6.5; want = 72 + clampf(v.speed() * 0.6, 0, 16) + (8 if v.boosting else 0)
 			if c == me: view.set_meta("seat", c.seat)
 		else:
 			view.set_meta("seat", -1); foc = view.cpos(c, a) + Vector3(0, 1.62, 0); side = 0.62; d = 4.0
