@@ -59,8 +59,24 @@ func _show(w: String, p: String) -> void:
 		cur[1] = p; for q in prop.get_children(): q.queue_free()
 		if p != "": D.mi(p, prop)
 
+# Nah wird alles berechnet und alles wirft Schatten. Weiter weg fallen erst Schatten der kleinen Teile, dann die Hände weg.
+var far_ := -1
+func _far(l: int) -> void:
+	far_ = l
+	for m in all: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l == 0 or (l == 1 and (m == torso or m == all[1])) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if l >= 2: for i in 2: hd[i].visible = false; op[i].visible = false
 func update(dt: float) -> void:
 	dt = minf(dt, 0.05); t += dt; var s := st; global_position = s.pos
+	var cam := get_viewport().get_camera_3d()
+	if cam and not first:
+		var d2 := cam.global_position.distance_squared_to(s.pos); var l := 0 if d2 < 784 else 1 if d2 < 2500 else 2
+		if l != far_: _far(l)
+		if d2 > 150 and not hatfly and not cam.is_position_in_frustum(s.pos + Vector3(0, 1, 0)):
+			# Nicht im Bild: nur Zeiten und Schritte (Ton) weiterzählen, Haltung kommt beim nächsten Anblick von selbst
+			var sp0 := Vector2(s.vel.x, s.vel.z).length(); var o_ := ph; ph += sp0 * dt / lerpf(0.75, 1.75, clampf(sp0 / 9.0, 0, 1)) * PI; rotation.y = s.yaw; vy = s.vel.y; wasg = s.grounded; bs = 0
+			swing = 1.0; rel = minf(1, rel + dt / reld); give = 1.0; thro = 1.0; pain = 0.0; up = minf(1, up + dt / 0.75); fall = minf(1, fall + dt / 0.55) if s.dead else 0.0
+			if s.grounded and sp0 > 0.8 and stepcb.is_valid() and floorf(o_ / PI) != floorf(ph / PI): stepcb.call(self, clampf((sp0 - 3.5) / 4.0, 0, 1))
+			return
 	# ---- geglättete Größen
 	var plat := s.vel; v2 = v2.lerp(plat, 1 - exp(-14 * dt)); var loc := Vector3(v2.x, 0, v2.z).rotated(Vector3.UP, -s.yaw); var sp := loc.length()
 	if first: first = false; hip = s.yaw; rotation.y = s.yaw
@@ -174,7 +190,7 @@ func update(dt: float) -> void:
 		var sx := 1.0 if i == 0 else -1.0; h0[i] = h0[i].lerp(H[i], hk); if gun.get_child_count() and (i == 0 or s.two) and rel >= 1: h0[i] = H[i]
 		var shd := Vector3(sx * 0.27 * fat, 0.55, 0); var hp: Vector3 = h0[i]; var dd := hp - shd
 		if dd.length() > 0.66: hp = shd + dd.normalized() * 0.66
-		_limb(ua[i], fa[i], shd, hp, UA, FA, pole[i]); var h: Node3D = op[i] if open[i] else hd[i]; hd[i].visible = not open[i]; op[i].visible = open[i]
+		_limb(ua[i], fa[i], shd, hp, UA, FA, pole[i]); var h: Node3D = op[i] if open[i] else hd[i]; hd[i].visible = far_ < 2 and not open[i]; op[i].visible = far_ < 2 and open[i]
 		var bb: Basis = hrot[i]; h.transform = Transform3D(bb if not open[i] else (fa[i].transform.basis as Basis).orthonormalized(), hp)
 		# Beine hängen an der Hüfte des Körpers
 		var hipp: Vector3 = body.transform * Vector3(sx * 0.16, 0.02, 0); var fp: Vector3 = whole * feet[i]; var fd := fp - hipp

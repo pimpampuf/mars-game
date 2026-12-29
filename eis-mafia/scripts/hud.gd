@@ -3,9 +3,10 @@ extends Control
 # Alle Anzeigen im Spiel. Fast alles wird direkt gezeichnet, nur Läden und Befehle sind echte Knöpfe.
 var main = null; var watching: Chr = null; var bigmap := false; var panel: Control = null; var pkeys: Array = []
 var toasts: Array = []; var feeds: Array = []; var hm := 0.0; var hmh := false; var dmg: Array = []; var red := 0.0; var kick_ := 0.0; var tut := {}; var hpv := 100.0; var moneyv := 0.0; var moneyb := 0.0; var t := 0.0; var popv := {}; var fin := 0.0; var shopi := -1; var pk := ""; var ibig := 0.0
+var karte: Karte
 var s: Sim; var me: Chr; var F: Font; var B: Font
 const INK := Ui.INK; const CR := Ui.CREAM
-func _ready() -> void: Ui.fonts(); F = Ui.F; B = Ui.B; set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; process_mode = PROCESS_MODE_ALWAYS
+func _ready() -> void: Ui.fonts(); F = Ui.F; B = Ui.B; set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; process_mode = PROCESS_MODE_ALWAYS; karte = Karte.new(); karte.hud = self; add_child(karte)
 func start() -> void: toasts = []; feeds = []; dmg = []; red = 0; tut = {}; close_panel(); bigmap = false; fin = 0; watching = null; hpv = 100; for k in ["e"]: popv = {}
 func did(k: String) -> void: tut[k] = true
 func toast(m: String, c := Ui.CREAM) -> void:
@@ -104,15 +105,32 @@ func finish() -> void:
 	var b := Ui.button("Zurück ins Menü", Ui.PINK, 28); b.pressed.connect(func(): main.to_menu()); c.add_child(b)
 
 # ---- Zeichnen
-func txt(p: Vector2, m: String, sz: int, c := Ui.CREAM, al := 0, head := false, ol := 7) -> void:
-	var f := F if head else B; var w := f.get_string_size(m, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x; p.x -= [0.0, w / 2, w][al]
-	if ol: draw_string_outline(f, p, m, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, ol, Color(INK, c.a))
-	draw_string(f, p, m, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
-func rr(r: Rect2, c: Color, rad := 8, bw := 0, bc := Ui.INK) -> void: draw_style_box(Ui.box(c, rad, bw, bc, 0), r)
-func bar(r: Rect2, k: float, c: Color, bg := Color(0.17, 0.08, 0.13, 0.75)) -> void:
-	rr(r, bg, int(r.size.y / 2)); if k > 0.01: rr(Rect2(r.position + Vector2(3, 3), Vector2(maxf(r.size.y - 6, (r.size.x - 6) * minf(k, 1)), r.size.y - 6)), c, int(r.size.y / 2 - 3))
+static var _bx := {}; static var _tw := {}
+static func sbox(c: Color, rad: int, bw: int, bc: Color) -> StyleBoxFlat:
+	var k := [c.to_rgba32(), rad, bw, bc.to_rgba32()]; var b: StyleBoxFlat = _bx.get(k)
+	if b == null: if _bx.size() > 500: _bx.clear()
+	if b == null: b = Ui.box(c, rad, bw, bc, 0); _bx[k] = b
+	return b
+static func tw(f: Font, m: String, sz: int) -> float:
+	var k := [f, m, sz]; var w: float = _tw.get(k, -1.0)
+	if w < 0: if _tw.size() > 1500: _tw.clear()
+	if w < 0: w = f.get_string_size(m, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x; _tw[k] = w
+	return w
+func txt_on(o: CanvasItem, p: Vector2, m: String, sz: int, c := Ui.CREAM, al := 0, head := false, ol := 7) -> void:
+	var f := F if head else B; if al: p.x -= tw(f, m, sz) * (0.5 if al == 1 else 1.0)
+	if ol: o.draw_string_outline(f, p, m, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, ol, Color(INK, c.a))
+	o.draw_string(f, p, m, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
+func txt(p: Vector2, m: String, sz: int, c := Ui.CREAM, al := 0, head := false, ol := 7) -> void: txt_on(self, p, m, sz, c, al, head, ol)
+func rr_on(o: CanvasItem, r: Rect2, c: Color, rad := 8, bw := 0, bc := Ui.INK) -> void: o.draw_style_box(sbox(c, rad, bw, bc), r)
+func rr(r: Rect2, c: Color, rad := 8, bw := 0, bc := Ui.INK) -> void: draw_style_box(sbox(c, rad, bw, bc), r)
+func bar_on(o: CanvasItem, r: Rect2, k: float, c: Color, bg := Color(0.17, 0.08, 0.13, 0.75)) -> void:
+	rr_on(o, r, bg, int(r.size.y / 2)); if k > 0.01: rr_on(o, Rect2(r.position + Vector2(3, 3), Vector2(maxf(r.size.y - 6, (r.size.x - 6) * minf(k, 1)), r.size.y - 6)), c, int(r.size.y / 2 - 3))
+func bar(r: Rect2, k: float, c: Color, bg := Color(0.17, 0.08, 0.13, 0.75)) -> void: bar_on(self, r, k, c, bg)
 func scr(p: Vector3) -> Vector2: return main.cam.unproject_position(p) * size / Vector2(get_viewport().get_visible_rect().size)
 func front(p: Vector3) -> bool: return (p - main.cam.global_position).dot(-main.cam.global_basis.z) > 0.3
+func _process(dt: float) -> void:
+	if main and main.s and main.me: s = main.s; me = main.me; karte.update(dt, bigmap, visible and main.mode == "game" and panel == null and s.winner < 0)
+	elif karte: karte.visible = false
 func _draw() -> void:
 	s = main.s; me = main.me; if s == null or me == null: return
 	var dt := get_process_delta_time(); t += dt; var W := size.x; var H := size.y; var T := me.team; var tc: Color = D.COL[T]
@@ -129,13 +147,13 @@ func _draw() -> void:
 		if pk != "end": txt(Vector2(W / 2, H * 0.3), "GEWONNEN!" if s.winner == T else "VORBEI", int(130 * (1.4 - 0.4 * k)), Ui.GOLD if s.winner == T else CR, 1, true, 26)
 		return
 	if panel: _toasts(W, dt); return
+	if bigmap: draw_rect(Rect2(0, 0, W, H), Color(0.12, 0.04, 0.08, 0.72)); return
 	if me.alive: _cross(W, H)
 	else:
 		txt(Vector2(W / 2, H * 0.17), "Du bist umgekippt", 52, CR, 1, true, 14); var left := s.wipe[T] as float
 		txt(Vector2(W / 2, H * 0.17 + 36), "Zurück am Lager in %d s" % int(ceil(left)) if s.alive_n(T) == 0 and left > 0 else "Dein Team kann dich wiederbeleben." + ("  Du schaust %s zu, Klick wechselt." % watching.name if watching else ""), 23, CR, 1)
-	_top(W, T, dt); _map(W, H, T); _team(H, T); _gear(W, H); _toasts(W, dt); _feed(W, dt)
+	_top(W, T, dt); _team(H, T); _gear(W, H); _toasts(W, dt); _feed(W, dt)
 	if me.alive: _prompts(W, H); _vehicle(W, H); _tut(W, H)
-	if bigmap: _bigmap(W, H, T)
 func _cross(W: float, H: float) -> void:
 	var c := Vector2(W, H) / 2; if me.veh >= 0 and not s.gunner(me): return
 	var g := 7.0 + kick_ * 14 + (0.0 if me.aim else 5.0) + (8.0 if not me.grounded else 0.0)
@@ -161,44 +179,7 @@ func _top(W: float, T: int, _dt: float) -> void:
 	if s.time < D.SAFE: txt(Vector2(W / 2, 92), "Startviertel geschützt: noch %d s" % int(D.SAFE - s.time), 19, Ui.MINT, 1)
 	elif s.time > D.POLICE_VOTE and not s.police: txt(Vector2(W / 2, 92), "P: für die Polizei stimmen" if not s.votes.has(T) else "Ihr seid für die Polizei", 19, Color("9ac0ff"), 1)
 	# Geld
-	txt(Vector2(W - 28, 56), "%d $" % int(round(moneyv)), int(46 + moneyb * 10), Ui.GOLD, 2, true, 12)
-	# Viertel, in dem man ist
-	var d := City.dist_at(me.pos if me.alive or watching == null else watching.pos); var o: int = s.owner[d]; var p := Vector2(W - 28, 92); txt(p, D.DIST[d], 26, CR, 2, true, 9); txt(p + Vector2(0, 25), "gehört niemandem" if o < 0 else "euer Viertel" if o == T else "gehört: " + D.TEAM[o], 18, CR if o < 0 else D.COL[o].lightened(0.35), 2)
-	var y := p.y + 38
-	for q in 4:
-		var v: float = popv.get([d, q], s.pop[d][q]); v = lerpf(v, s.pop[d][q], 0.08); popv[[d, q]] = v
-		if v > 0.5: bar(Rect2(W - 228, y, 200, 17), v / 100, D.COL[q]); if q == o: draw_line(Vector2(W - 128, y), Vector2(W - 128, y + 17), Color(CR, 0.5), 2)
-		if v > 0.5: y += 21
-	if o != T: txt(Vector2(W - 28, y + 18), "Beliebtheit 100 = euer Viertel", 15, Color(CR, 0.8), 2, false, 5)
-func mpt(p: Vector3, r: Rect2) -> Vector2: return r.position + (Vector2(p.x, p.z) + Vector2(188, 188)) / 376.0 * r.size
-func _mapbase(r: Rect2, big: bool, T: int) -> void:
-	rr(r.grow(6), INK, 16); var c := r.size.x * 120.0 / 376.0; var o0 := mpt(Vector3(-180, 0, -180), r); rr(r, Color("5b5660"), 10)
-	for d in 9:
-		var o: int = s.owner[d]; var q := o0 + Vector2(d % 3, d / 3) * c; var col: Color = D.COL[o] if o >= 0 else Color("cdbfae"); var at: bool = o == T and s.attack[d][1] >= 0 and s.attack[d][1] != T and s.time - s.attack[d][0] < 12
-		if at and fmod(t, 0.6) < 0.3: col = Color.WHITE
-		for bz in 2: for bx in 2: rr(Rect2(q + Vector2(bx, bz) * c / 2 + Vector2.ONE * c * 0.035, Vector2.ONE * c * 0.43), col, 3 if not big else 8)
-		if big:
-			var m := q + Vector2(c / 2, 30); txt(m, D.DIST[d], 21, CR, 1, true, 8); txt(Vector2(m.x, q.y + c - 46), "mag " + D.FLAV[D.DLIKE[d]], 14, CR, 1, false, 5); var y := q.y + c - 14; for k in 4: if s.pop[d][k] > 0.5: bar(Rect2(q.x + 16, y - 6, c - 32, 12), s.pop[d][k] / 100, D.COL[k].lightened(0.15)); y -= 14
-	for q in s.city.shops: var p := mpt(q.pos, r); var k := 1.9 if big else 1.0; draw_circle(p, 4.4 * k, INK); draw_circle(p, 3 * k, {"markt": Color("4fd0ff"), "dealer": Color("ff5ad0"), "werkstatt": Color("ffd23c")}[q.kind]); if big: txt(p + Vector2(0, -10), {"markt": "Markt", "dealer": "Schwarzmarkt", "werkstatt": "Werkstatt"}[q.kind], 13, CR, 1, false, 5)
-	for i in 4: var p := mpt(s.city.lager[i].pos, r); var k := 1.7 if big else 1.0; draw_rect(Rect2(p - Vector2(5, 5) * k, Vector2(10, 10) * k), INK); draw_rect(Rect2(p - Vector2(3.4, 3.4) * k, Vector2(6.8, 6.8) * k), D.COL[i].lightened(0.4)); if big: txt(p + Vector2(0, 24), "Lager", 13, CR, 1, false, 5)
-	var kk := 1.6 if big else 1.0
-	for v in s.vehs:
-		if v.dead: continue
-		if v.kind == "truck" and v.team == T: _arrow(mpt(v.pos, r), v.yaw, 9 * kk, CR, true)
-		elif v.kind == "truck" and v.team < 0: var p := mpt(v.pos, r); draw_circle(p, 3.5 * kk, INK); draw_circle(p, 2.3 * kk, Color("d8d0c8"))
-		elif v.kind == "cool": _arrow(mpt(v.pos, r), v.yaw, 7 * kk, Color("9ae8ff"), true)
-		elif not v.sell.is_empty() or (v.seats[0] >= 0 and s.spotted.has(v.seats[0])): _arrow(mpt(v.pos, r), v.yaw, 9 * kk, D.COL[clampi(v.team, 0, 4)], true)
-	for c2 in s.chrs:
-		if c2.team == T:
-			var p := mpt(c2.pos, r)
-			if c2.alive: _arrow(p, main.yaw if c2 == me else c2.yaw, (8 if c2 == me else 6) * kk, Color.WHITE if c2 == me else Ui.MINT, false)
-			else: txt(p + Vector2(0, 6), "X", int(17 * kk), Color("ff5a5a"), 1, true, 5)
-		elif c2.alive and c2.team < 5 and s.spotted.has(c2.id): var p := mpt(c2.pos, r); draw_circle(p, 5 * kk, INK); draw_circle(p, 3.4 * kk, D.COL[c2.team])
-func _arrow(p: Vector2, yaw: float, k: float, c: Color, box: bool) -> void:
-	var f := Vector2(-sin(yaw), -cos(yaw)); var r := Vector2(-f.y, f.x); var a := PackedVector2Array([p + f * k, p + r * k * 0.7 - f * k * 0.7, p - f * k * (0.7 if box else 0.35), p - r * k * 0.7 - f * k * 0.7]); var b := PackedVector2Array(); for q in a: b.append(p + (q - p) * 1.45)
-	draw_colored_polygon(b, INK); draw_colored_polygon(a, c)
-func _map(_W: float, _H: float, T: int) -> void: _mapbase(Rect2(24, 24, 220, 220), false, T); txt(Vector2(134, 270), "M  Karte", 15, Color(CR, 0.8), 1, false, 5)
-func _bigmap(W: float, H: float, T: int) -> void: draw_rect(Rect2(0, 0, W, H), Color(0.12, 0.04, 0.08, 0.6)); var q := minf(H - 120, 820); _mapbase(Rect2(W / 2 - q / 2, H / 2 - q / 2 + 10, q, q), true, T)
+	txt(Vector2(W - 28, 66), "%d $" % int(round(moneyv)), int(46 + moneyb * 10), Ui.GOLD, 2, true, 12)
 func _team(H: float, T: int) -> void:
 	var y := H - 40.0; var w := 330.0; bar(Rect2(24, y - 12, w, 34), hpv / 100, Color("ff5a5a") if me.hp < 30 else Ui.MINT if me.hp > 60 else Ui.GOLD); draw_line(Vector2(24 + w / 2, y - 8), Vector2(24 + w / 2, y + 18), Color(INK, 0.5), 2); txt(Vector2(24 + w / 2, y + 14), "%d" % int(ceil(me.hp)), 24, CR, 1, true, 7); txt(Vector2(30, y - 22), me.name, 24, D.COL[T].lightened(0.4), 0, true)
 	var bx := 24.0
@@ -228,7 +209,7 @@ func _prompts(W: float, H: float) -> void:
 		return
 	var o := s.options(me); var y := H * 0.62; if me.veh >= 0: y = H - 128
 	for i in mini(2, o.size()):
-		var m: String = o[i].label; var w := B.get_string_size(m, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x + 70; var x := W / 2 - w / 2; if me.veh >= 0: x = W / 2 + (-w - 8 if i == 0 else 8)
+		var m: String = o[i].label; var w := tw(B, m, 23) + 70; var x := W / 2 - w / 2; if me.veh >= 0: x = W / 2 + (-w - 8 if i == 0 else 8)
 		rr(Rect2(x, y, w, 42), Color(INK, 0.82), 14); rr(Rect2(x + 6, y + 6, 32, 30), CR if i == 0 else Ui.GOLD, 8); txt(Vector2(x + 22, y + 30), "E" if i == 0 else "F", 23, INK, 1, true, 0); txt(Vector2(x + 50, y + 29), m, 23, CR, 0, false, 0); if me.veh < 0: y += 50
 func _vehicle(W: float, H: float) -> void:
 	if me.veh < 0: return
@@ -282,9 +263,9 @@ func _toasts(W: float, dt: float) -> void:
 	var y := 186.0
 	for q in toasts.duplicate():
 		q[2] += dt; if q[2] > 4.2: toasts.erase(q); continue
-		var k := minf(1, q[2] * 7); var a := 1 - smoothstep(3.6, 4.2, q[2]); var c: Color = q[1]; c.a = a; var w := F.get_string_size(q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x; rr(Rect2(W / 2 - w / 2 - 20, y - 30 - (1 - k) * 20, w + 40, 42), Color(INK, 0.78 * a), 16); txt(Vector2(W / 2, y - (1 - k) * 20), q[0], 27, c, 1, true, 0); y += 49 * a
+		var k := minf(1, q[2] * 7); var a := 1 - smoothstep(3.6, 4.2, q[2]); var c: Color = q[1]; c.a = a; var w := tw(F, q[0], 27); rr(Rect2(W / 2 - w / 2 - 20, y - 30 - (1 - k) * 20, w + 40, 42), Color(INK, 0.78 * a), 16); txt(Vector2(W / 2, y - (1 - k) * 20), q[0], 27, c, 1, true, 0); y += 49 * a
 func _feed(W: float, dt: float) -> void:
-	var y := 300.0
+	var y := 104.0
 	for q in feeds.duplicate():
 		q[2] += dt; if q[2] > 7: feeds.erase(q); continue
 		var c: Color = q[1]; c.a = 1 - smoothstep(6, 7, q[2]); txt(Vector2(W - 28, y), q[0], 18, c, 2, false, 6); y += 25
@@ -304,4 +285,4 @@ func _tut(W: float, _H: float) -> void:
 	elif me.seat == 1 and not v.sell.is_empty(): m = "Schau in die Blase: Sorte mit 1 bis %d wählen, Linksklick Waffel, Rechtsklick Becher." % main.flavs().size()
 	elif me.seat == 1: m = "Kein Kunde da. Mit Q ans Steuer und weiterfahren."
 	if m == "": return
-	var w := B.get_string_size(m, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x; rr(Rect2(W / 2 - w / 2 - 18, 104, w + 36, 38), Color(CR, 0.94), 13, 3); txt(Vector2(W / 2, 130), m, 21, INK, 1, false, 0)
+	var w := tw(B, m, 21); rr(Rect2(W / 2 - w / 2 - 18, 104, w + 36, 38), Color(CR, 0.94), 13, 3); txt(Vector2(W / 2, 130), m, 21, INK, 1, false, 0)

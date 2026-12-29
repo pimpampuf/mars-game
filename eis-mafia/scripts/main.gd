@@ -3,29 +3,26 @@ extends Node3D
 var s: Sim; var view: View; var me: Chr = null
 var hud: Hud; var net: Net; var snd: Snd; var menu: Menu
 var cam: Camera3D
-var my_name := "Boss"; var my_team := 0; var skill := 1; var sens := 1.0; var vol := 0.8; var gfx := 2
+var my_name := "Boss"; var my_team := 0; var skill := 1; var sens := 1.0; var vol := 0.8; var gfx := 1; var quality: Quality
 var yaw := 0.0; var pitch := -0.1; var dist := 4.0; var fov := 70.0; var mode := "menu"
 var watch := 0; var look_t := 0.0; var recoil := 0.0; var paused := false; var flav := 0; var campos := Vector3.ZERO; var camfoc := Vector3.ZERO; var snapcam := true
 var firing := false; var hot_t := 0.0; var autotest := {}; var climbfix := 0.0; var ended := false; var menu_a := 0.0
 var bomb_t := 0.0
 func _ready() -> void:
-	process_mode = PROCESS_MODE_ALWAYS; load_cfg(); cam = Camera3D.new(); cam.far = 900; cam.near = 0.12; add_child(cam); cam.make_current(); var al := AudioListener3D.new(); cam.add_child(al); al.make_current()
+	process_mode = PROCESS_MODE_ALWAYS; quality = Quality.new(); quality.main = self; load_cfg(); add_child(quality); cam = Camera3D.new(); cam.far = 900; cam.near = 0.12; add_child(cam); cam.make_current(); var al := AudioListener3D.new(); cam.add_child(al); al.make_current()
 	net = Net.new(); net.name = "Net"; net.main = self; add_child(net)
 	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.main = self; cl.add_child(hud); menu = Menu.new(); menu.main = self; cl.add_child(menu)
 	snd = Snd.new(); add_child(snd); apply_cfg(); to_menu()
 	var a := OS.get_cmdline_user_args()
 	for q in a: if q.begins_with("--"): var kv := q.substr(2).split("="); autotest[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "perf": "perftest"}.get(autotest.test, "playtest")).new())
+	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "perf": "perftest", "karte": "kartentest"}.get(autotest.test, "playtest")).new())
 func load_cfg() -> void:
 	var c := ConfigFile.new(); if c.load("user://einstellungen.cfg") != OK: return
-	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); sens = c.get_value("a", "sens", 1.0); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "gfx", 2)
+	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); sens = c.get_value("a", "sens", 1.0); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "grafik", 1); quality.show_fps = c.get_value("a", "fps", true); quality.r.h = c.get_value("a", "hoehe", 1080.0)
 func save_cfg() -> void:
-	var c := ConfigFile.new(); for k in [["name", my_name], ["team", my_team], ["skill", skill], ["sens", sens], ["vol", vol], ["gfx", gfx]]: c.set_value("a", k[0], k[1])
+	var c := ConfigFile.new(); for k in [["name", my_name], ["team", my_team], ["skill", skill], ["sens", sens], ["vol", vol], ["grafik", gfx], ["fps", quality.show_fps], ["hoehe", quality.r.h if gfx == 1 else 1080.0]]: c.set_value("a", k[0], k[1])
 	c.save("user://einstellungen.cfg")
-func apply_cfg() -> void:
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, vol))); var vp := get_viewport(); vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][gfx]; vp.scaling_3d_scale = [0.6, 0.8, 1.0][gfx]; vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if gfx < 2 else Viewport.SCALING_3D_MODE_BILINEAR
-	RenderingServer.directional_shadow_atlas_set_size([2048, 2048, 4096][gfx], true)
-	if view: view.city.env.ssao_enabled = gfx == 2; view.city.sun.directional_shadow_max_distance = [70, 100, 130][gfx]
+func apply_cfg() -> void: AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, vol))); quality.apply(gfx, view)
 func _clear() -> void:
 	if view: view.queue_free(); view = null
 	s = null; me = null; ended = false; paused = false; snapcam = true
