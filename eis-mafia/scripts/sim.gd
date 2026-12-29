@@ -643,7 +643,12 @@ func music(c: Chr) -> void:
 	if not v.sell.is_empty(): stop_sell(v); return
 	var why := sell_block(v)
 	if why != "": ev(["msg", c.id, why]); return
-	v.sell = {"left": D.CUSTOMERS, "next": time + 2.5, "stop": v.pos}; ev(["music", v.id])
+	v.sell = {"left": D.CUSTOMERS, "next": time + 2.5, "stop": v.pos, "n": 0, "slots": [], "typen": []}; ev(["music", v.id])
+	# der wievielte Kunde verrückt ist
+	var an: int = D.ODD_N[rng.randi() % D.ODD_N.size()]
+	while v.sell.slots.size() < an:
+		var p := rng.randi() % D.CUSTOMERS
+		if not v.sell.slots.has(p): v.sell.slots.append(p)
 	if c.peer != 0 and c.seat == 0 and v.seats[1] < 0: swap_seat(c, 1)   # hinten ist niemand: gleich selbst ans Fenster
 	var d := City.dist_at(v.pos); var o: int = owner[d]
 	if o >= 0 and o != v.team: attack[d] = [time, v.team]; ev(["attack", o, d, v.team])
@@ -682,12 +687,18 @@ func _spawn_cust(v: Veh) -> void:
 	var have: Array = v.tubs.map(func(t): return t.f)
 	if v.sig != "": have.append(v.sig)
 	if not have.has(f) and rng.randf() < 0.75 and have.size(): f = have[rng.randi() % have.size()]
-	# höchstens ein verrückter Kunde je Halt
-	var odd := ""; if rng.randf() < D.ODD and not v.sell.get("odd", false): odd = _pick_odd(v); v.sell.odd = true
+	# ein oder zwei verrückte Kunden je Halt, nie zweimal derselbe. nach: einer kam nicht durch, dafür kommt ein anderer
+	var odd := ""; var nr: int = v.sell.get("n", 0); v.sell.n = nr + 1
+	if v.sell.get("slots", []).has(nr) or v.sell.get("nach", false):
+		if not v.sell.slots.has(nr): v.sell.nach = false
+		odd = _pick_odd(v); v.sell.get_or_add("typen", []).append("team" if odd.begins_with("team") else odd)
 	if odd == "killer": gaeste.war[v.team] = true
+	var sp := -1; if odd == "spion": var sl := spy_fams("spion", v.team); sp = sl[rng.randi() % sl.size()]
 	if odd in ["eilig", "fress", "suff"] and have.size() and not have.has(f): f = have[rng.randi() % have.size()]
 	cust.append({"id": nid(), "p": city.push(p, 0.4, 0, 1.5), "st": 0, "want": [f, rng.randi() % 2, true if odd == "promi" else v.spr > 0 if odd == "eilig" else rng.randf() < 0.3], "look": rng.randi(), "t": 0.0, "veh": v.id, "y": 0.0, "q": -1, "odd": odd, "wants": []})
 	if odd == "fress": _mehr(cust[-1], v)
+	if sp >= 0: cust[-1].sp = sp; ev(["spysent", sp, false])
+	elif odd.begins_with("team"): ev(["spysent", int(odd.substr(4)), true])
 # Wie viele gerade am Fenster stehen, mindestens einer
 # Der Vielfraß will zwei oder drei verschiedene Eis auf einmal
 func _mehr(k: Dictionary, v: Veh) -> void:
@@ -801,10 +812,10 @@ func _customers(dt: float) -> void:
 			elif k.st == 1 and i >= n: k.st = 0
 			# Weg ganz versperrt: Kunde gibt auf, dafür kommt ein anderer
 			k.wait = k.get("wait", 0.0) + dt
-			if k.st == 0 and k.wait > 20.0: k.st = 3; k.t = 0.0; notkunde += 1; if v.sell.get("neu", 0) < 2: v.sell.neu = v.sell.get("neu", 0) + 1; v.sell.left += 1; v.sell.next = maxf(v.sell.next, time + 2.0)
+			if k.st == 0 and k.wait > 20.0: k.st = 3; k.t = 0.0; notkunde += 1; if v.sell.get("neu", 0) < 2: v.sell.neu = v.sell.get("neu", 0) + 1; v.sell.left += 1; v.sell.next = maxf(v.sell.next, time + 2.0); v.sell.nach = v.sell.get("nach", false) or k.odd != ""
 		else:
 			sp = 3.4 if k.st in [2, 4] and k.odd.begins_with("team") else 2.4 if k.st == 2 else 2.9 if k.st == 4 else D.ODDS.dieb.speed if k.st == 5 else 5.5
-			if k.odd == "spion" and k.st != 3 and k.t > D.ODDS.spion.after and not k.has("told"): k.told = true; _betray(vehs[k.veh])
+			if k.odd == "spion" and k.st != 3 and k.t > D.ODDS.spion.after and not k.has("told"): k.told = true; _betray(vehs[k.veh], k.get("sp", -1))
 			if k.st == 5 and _catch(k): continue
 			if k.odd == "falsch" and k.st == 2 and k.t > D.ODDS.falsch.after and k.has("fake"): var ft: int = vehs[k.veh].team; if ft >= 0 and ft < D.N: var n := mini(k.fake, money[ft]); money[ft] -= n; ev(["fake", ft, n, k.id]); k.erase("fake"); k.odd = "falsch2"; k.erase("away")   # bummelt danach noch in der Nähe herum
 			if k.odd == "killer" and k.st == 2 and k.t > D.KILL.draw and alive_n(vehs[k.veh].team) > 1:
@@ -851,11 +862,25 @@ func front_cust(v: Veh) -> Dictionary:
 	for k in cust: if k.veh == v.id and k.st == 1 and k.odd != "oma2": return k
 	return {}
 func at_front(v: Veh) -> Array: return cust.filter(func(k): return k.veh == v.id and k.st == 1 and k.odd != "oma2")
-# Spion: Das nächste Gegnerteam sieht den Wagen eine Weile auf der Karte
+# Spion: Ein zufälliges Gegnerteam sieht den Wagen eine Weile auf der Karte. Das verratene Team erfährt nichts
 var tips := {}                 # Team -> {v, until}
-func _betray(v: Veh) -> void:
-	var o := _nearest(v); if o == null or v.dead or v.team < 0: return
-	var best := o.team; tips[best] = {"v": v.id, "until": time + D.ODDS.spion.dur}; ev(["spy", v.team, best, v.id])
+var spied := {"spion": {}, "team": {}}   # welche Teams schon einen erfolgreichen Spion hatten, getrennt nach Art
+# Welche Teams jetzt einen Spion zum Wagen von mark schicken können: Erst wenn alle noch lebenden einen hatten, geht es von vorne los
+func spy_fams(kind: String, mark: int) -> Array:
+	var da := range(D.N).filter(func(t): return not out[t]); var l := da.filter(func(t): return not spied[kind].has(t))
+	if l.is_empty(): l = da
+	return l.filter(func(t): return t != mark and not cust.any(func(k): return k.get("sp", -1) == t if kind == "spion" else k.odd == "team%d" % t) and not (kind == "team" and chrs.any(func(c): return c.gk == "spion" and c.alive and c.team == D.GAST + t)))
+func spy_done(kind: String, t: int) -> void:
+	if range(D.N).all(func(x): return out[x] or spied[kind].has(x)): spied[kind].clear()
+	spied[kind][t] = true
+func _betray(v: Veh, best: int) -> void:
+	if v.dead or v.team < 0 or v.team == best: return
+	if best < 0:
+		var l := spy_fams("spion", v.team)
+		if l.is_empty(): return
+		best = l[rng.randi() % l.size()]
+	if out[best]: return
+	spy_done("spion", best); tips[best] = {"v": v.id, "until": time + D.ODDS.spion.dur}; ev(["spy", v.team, best, v.id])
 # Dieb: Wer vom bestohlenen Team nah genug herankommt, hat ihn
 func _catch(k: Dictionary) -> bool:
 	if k.t < 1.5: return false      # kleiner Vorsprung
@@ -885,8 +910,8 @@ func _inspect(k: Dictionary, v: Veh, good: bool, bad := 0.0) -> void:
 	ev(["inspect", v.team, k.id, good, k.odd])
 	if not good: popular(City.dist_at(v.pos), v.team, bad if bad < 0 else D.ODDS[k.odd].bad)
 func _pick_odd(v: Veh) -> String:
-	var leute: bool = time > D.SAFE and chrs.any(func(c): return c.team == v.team and c.peer != 0); var fams := range(D.N).filter(func(t): return t != v.team and not out[t])
-	var l := D.ODD_PICK.filter(func(o): return ((leute and fams.size()) or not D.ODDS[o].get("leute", false)) and (o != "dieb" or v.tubs.size() > 0) and (o != "killer" or (not gaeste.war.has(v.team) and alive_n(v.team) > 1))); var sum := 0.0
+	var leute: bool = time > D.SAFE and chrs.any(func(c): return c.team == v.team and c.peer != 0); var fams := spy_fams("team", v.team)
+	var l := D.ODD_PICK.filter(func(o): return not v.sell.get("typen", []).has(o) and (leute or not D.ODDS[o].get("leute", false)) and (o != "team" or fams.size() > 0) and (o != "dieb" or v.tubs.size() > 0) and (o != "spion" or spy_fams("spion", v.team).size() > 0) and (o != "killer" or (not gaeste.war.has(v.team) and alive_n(v.team) > 1))); var sum := 0.0
 	for o in l: sum += D.ODDS[o].get("w", 1.0)
 	var x := rng.randf() * sum
 	for o in l:

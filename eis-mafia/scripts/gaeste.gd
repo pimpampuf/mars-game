@@ -24,6 +24,7 @@ func flieht(k: Dictionary) -> Chr:
 # Er ist entkommen: zwei Angreifer seines Teams kommen
 func angriff(f: int, mark: int) -> void:
 	var v := s.truck_of(mark); if v == null or s.out[f] or s.out[mark]: return
+	s.spy_done("team", f)
 	for i in 2:
 		var p := Vector3.INF
 		for j in 30:

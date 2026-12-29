@@ -60,8 +60,8 @@ func event(e: Array) -> void:
 		"escaped": if e[1] == T: toast("Der Dieb ist entwischt. Kübel %s ist weg." % D.FLAV[e[2]], Color("ff9a5a"))
 		"sleep": if me.at_window() and s.at_front(s.vehs[me.veh]).any(func(q): return q.id == e[1]): toast("Er ist eingeschlafen! Klick ihn wach.", Ui.GOLD)
 		"spy":
-			if e[1] == T: toast("Das war ein Spion! Euer Wagen ist verraten an: %s." % D.TEAM[e[2]], Color("ff5a4a")); snd.ui("warn", 1)
-			elif e[2] == T: toast("Ein Spion verrät euch den Wagen: %s. Schaut auf die Karte!" % D.TEAM[e[1]], Ui.GOLD); snd.ui("take", -2)
+			if e[2] == T: toast("Ein Spion verrät euch den Wagen: %s. Schaut auf die Karte!" % D.TEAM[e[1]], Ui.GOLD); snd.ui("take", -2)
+		"spysent": if e[1] == T: toast("Ein Spion von euch ist unterwegs zu einem Eiswagen. Entkommt er, greifen zwei Handlanger an!" if e[2] else "Ein Spion ist für euch unterwegs. Gleich verrät er euch einen Eiswagen.", Ui.GOLD); snd.ui("pick", 0)
 		"inspect":
 			if e[1] == T and e[4] == "influ": toast("Das Video geht viral! Alle wollen euer Eis." if e[3] else "Shitstorm! Der Influencer macht euer Eis im Netz fertig.", Ui.MINT if e[3] else Color("ff5a4a")); snd.ui("take" if e[3] else "lost", 0)
 			elif e[1] == T: toast("Das war der Lebensmittelkontrolleur. Alles sauber, das spricht sich rum!" if e[3] else "Das war der Lebensmittelkontrolleur! Fehler gefunden, eure Beliebtheit stürzt ab.", Ui.MINT if e[3] else Color("ff5a4a")); snd.ui("take" if e[3] else "lost", 0)

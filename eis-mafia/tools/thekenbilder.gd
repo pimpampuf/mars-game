@@ -50,6 +50,29 @@ func run() -> void:
 			s.cust = []; s.tips = {}; m.me.cool = 0; k = cust(0, ["schoko", 1, false], "spion"); s.serve(m.me, "schoko", 1, false, k.id); for i in 20: s._customers(0.1)
 			var vor: bool = s.tips.is_empty(); for i in 15: s._customers(0.1)
 			print("ok     " if vor and s.tips.size() == 1 and s.tips.values()[0].v == v.id and not s.tips.has(T) else "FEHLER ", "Spion verrät: ", s.tips)
+			# Spione gehen reihum, Art getrennt, ausgeschiedene Teams zählen nicht
+			s.cust = []; s.tips = {}
+			for kind in ["spion", "team"]:
+				s.spied[kind] = {}; var folge := []; var fehler := false
+				for i in 200:
+					var mk := i % D.N; var l: Array = s.spy_fams(kind, mk)
+					if l.is_empty(): fehler = fehler or s.spied[kind].size() != D.N - 1 or s.spied[kind].has(mk); continue
+					var f: int = l[s.rng.randi() % l.size()]; fehler = fehler or f == mk or (s.spied[kind].has(f) and s.spied[kind].size() < D.N); s.spy_done(kind, f); folge.append(f)
+				var runden := true
+				for i in range(0, folge.size() - D.N, D.N): var r := folge.slice(i, i + D.N); r.sort(); runden = runden and r == range(D.N)
+				print("ok     " if runden and not fehler and folge.size() > 100 else "FEHLER ", "Reihum ", kind, ": ", folge.slice(0, 12))
+			s.spied = {"spion": {}, "team": {}}; s.out[(T + 1) % D.N] = true; for i in range(2, D.N): s.spy_done("spion", (T + i) % D.N)
+			print("ok     " if s.spy_fams("spion", T).is_empty() and s._pick_odd(v) != "spion" else "FEHLER ", "Nur noch das eigene Team übrig: kein Spion"); s.out[(T + 1) % D.N] = false; s.spied = {"spion": {}, "team": {}}
+			var za := {"spion": 0, "team": 0}; for i in 20000: var o: String = s._pick_odd(v); if o.begins_with("team"): za.team += 1
+			for i in 20000: if s._pick_odd(v) == "spion": za.spion += 1
+			print("Anteil an den besonderen Kunden in %: Spion ", za.spion / 200.0, ", Team-Spion ", za.team / 200.0)
+			# Je Halt ein oder zwei verrückte Kunden, nie zweimal derselbe
+			var alt: Dictionary = v.sell; var je := {}; var gut := true
+			for i in 300:
+				v.sell = {}; v.vel = Vector2.ZERO; s.stops = []; s.cust = []; s.music(m.me); if v.sell.is_empty(): gut = false; break
+				for j in D.CUSTOMERS: s._spawn_cust(v)
+				var od := s.cust.map(func(q): return "team" if q.odd.begins_with("team") else q.odd).filter(func(q): return q != ""); je[od.size()] = je.get(od.size(), 0) + 1; gut = gut and od.size() in [1, 2] and (od.size() < 2 or od[0] != od[1]) and s.cust.size() == 5
+			print("ok     " if gut else "FEHLER ", "Verrückte je Halt: ", je); v.sell = alt; s.cust = []; s.stops = []; s.gaeste.war = {}
 			# Kontrolleur wartet zu lange
 			s.cust = []; s.pop[d][T] = 60.0; k = cust(0, ["schoko", 1, false], "kontrolle", 15.5); s._customers(0.1); print("ok     " if k.st == 4 and s.pop[d][T] == 50.0 else "FEHLER ", "Kontrolleur zu lange, Beliebtheit ", s.pop[d][T])
 			# Dieb: entwischt, oder wird zu Fuß mit Vorsprung eingeholt (Sprint 9 m/s, erst nach 3 Sekunden)
@@ -72,7 +95,7 @@ func run() -> void:
 			s.cust = []; v.spr = 5; var we := Sim.patience({"odd": "eilig"}); print("ok     " if we == 4.0 else "FEHLER ", "Eiliger wartet %.0f s" % we); s.cust = []; if m.me.veh < 0: s.enter(m.me, v, 1)
 			m.me.cool = 0; s.pop[d][T] = 60.0; k = cust(0, ["schoko", 1, true], "promi"); var g3: int = s.money[T]; s.serve(m.me, "schoko", 1, true, k.id); ok(s.money[T] - g3 == 84 and is_equal_approx(s.pop[d][T], 60.0 + D.POP_SPR), "Promi mit Streuseln: %d $, Beliebtheit %.0f" % [s.money[T] - g3, s.pop[d][T]])
 			s.cust = []; m.me.cool = 0; s.pop[d][T] = 60.0; k = cust(0, ["schoko", 1, true], "promi"); s.serve(m.me, "zitrone", 1, true, k.id); ok(is_equal_approx(s.pop[d][T], 50.0) or s.pop[d][T] == 44.0, "Promi falsches Eis, Beliebtheit %.0f" % s.pop[d][T])
-			var zahl := {}; v.seats[1] = m.me.id; for i in 400: v.sell = {"left": 3, "next": 1e9, "stop": v.pos}; s.cust = []; s._spawn_cust(v); var od: String = s.cust[0].odd; zahl[od] = zahl.get(od, 0) + 1
+			var zahl := {}; v.seats[1] = m.me.id; for i in 400: v.sell = {"left": 3, "next": 1e9, "stop": v.pos, "slots": [0]}; s.cust = []; s._spawn_cust(v); var od: String = s.cust[0].odd; zahl[od] = zahl.get(od, 0) + 1
 			print("Verteilung: ", zahl)
 		"5": await neue(v, City.dist_at(v.pos), m.me.team)
 		"6":

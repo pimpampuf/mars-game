@@ -30,7 +30,7 @@ func run() -> void:
 	await w(0.5); var role: String = m.autotest.get("role", "")
 	if role == "host":
 		m.net.host(); await until(func(): return m.net.peers.size() > 0, 20); m.play(true); if not m.autotest.has("zwei"): await until(_gast, 200); get_tree().quit(); return
-		var hs: Sim = m.s; var hv: Veh = hs.truck_of(m.me.team); await until(func(): return hv.seats[1] >= 0 and hs.chrs[hv.seats[1]].peer > 1 and not hv.sell.is_empty(), 60)
+		var hs: Sim = m.s; var hv: Veh = hs.truck_of(m.me.team); await until(func(): return hv.seats[1] >= 0 and hs.chrs[hv.seats[1]].peer > 1 and not hv.sell.is_empty(), 60); if not hv.sell.is_empty(): hv.sell.slots = []
 		m.me.pos = hv.to_world(Vector3(0, 0, 4.6)); hs.go_in(m.me, hv); await w(0.5); await key(KEY_Q); ok(await until(func(): return m.me.seat == 3, 3), "Gastgeber steht daneben am Fenster, Platz %d" % m.me.seat)
 		var got := await sell(hs, hv, 9, 45.0); ok(got > 0, "Gastgeber hat %d verkauft" % got); print("host FERTIG Fehler: ", err); await until(func(): return m.net.peers.is_empty(), 60); get_tree().quit(); return
 	if role == "client": await w(1.0); m.menu._join("127.0.0.1"); await until(func(): return m.mode == "game", 25)
@@ -47,7 +47,8 @@ func run() -> void:
 	await until(func(): return v.speed() < 1.0, 6)
 	print("Steuer? Platz ", m.me.seat, " Plätze ", v.seats, " Verkauf ", v.sell, " Tempo ", v.speed(), " ", s.options(m.me).map(func(o): return o.k), " ", m.me.act)
 	if v.sell.is_empty(): await key(KEY_F)
-	ok(await until(func(): return not v.sell.is_empty(), 2), "Musik an (%s)" % s.sell_block(v)); await w(0.5)
+	ok(await until(func(): return not v.sell.is_empty(), 2), "Musik an (%s)" % s.sell_block(v)); if s.host: v.sell.slots = []
+	await w(0.5)
 	if m.me.seat == 0: await key(KEY_Q); await w(0.4); await pic("musik_hinten"); await key(KEY_Q)
 	ok(await until(func(): return m.me.seat == 1, 2), "am Fenster"); await w(0.3); var g0: int = s.money[m.me.team]
 	if m.autotest.has("weg") and s.host:
