@@ -415,7 +415,7 @@ func _row(e: Dictionary, sg: float) -> void:
 		elif x < (0.55 if d in [1, 4] else 0.35 if d in [0, 5, 7] else 0.15): m = "h_s%d" % (rng.randi() % 5); h = 7; w = 8.6
 		else:
 			var i := rng.randi() % 5; m = "h_%d" % i; h = [6.2, 9.1, 6.2, 12.0, 9.1][i]; dep = [8.0, 8.0, 8.5, 8.0, 8.0][i]; w = [8.0, 8.6, 9.0, 8.6, 8.0][i]
-		if skip == 0 and run > 4 and rng.randf() < 0.45: skip = rng.randf_range(2.6, 4.0); run = 0   # Durchgang in den Hof
+		if skip == 0 and run > 5 and rng.randf() < 0.4: skip = rng.randf_range(2.6, 4.0); run = 0   # Durchgang in den Hof
 		if skip > 0: s += skip; continue
 		var yaw := D.yaw_of(-n); var ok := false
 		for tr in 5:
@@ -442,6 +442,21 @@ func _pt(d: int, r0: float, r1: float, gap: float, cl: float) -> Vector3:
 func _yard(d: int) -> void:
 	# Höfe: Garagen, Bäume, Zäune, Fundkisten
 	var r0 := 20.0 if d == 4 else 62.0; var r1 := 50.0 if d == 4 else 166.0; var home := HOME_TEAM(d)
+	# Mitte großer Blöcke füllen: Hinterhäuser, im Gewerbe Hallen und Container
+	if d == 8 or d == 2:
+		for i in 7:
+			var p := _pt(d, r0, r1, 6.0, 7.0); if p == Vector3.INF: break
+			if i % 2: _containers(d, p, 6 if i % 4 == 1 else 3)
+			else:
+				var y := D.yaw_of(road_near(p) - p)
+				if roomy(p, y, 9.4, 6.4): place("b_halle" if d == 2 else "b_fabrik", p, y, 18.0 if d == 2 else 20.0, 12.0 if d == 2 else 13.0, 6.0, [Color(["4a7a9a", "9a5a4a", "5a8a7a"][i / 2 % 3])] if d == 2 else [])
+				elif d == 8: put("b_silo", p); box(p.x, p.z, 4.4, 4.4, 9)
+				else: _containers(d, p, 3)
+	elif d != 3:
+		for i in 3 if d == 4 else 5:
+			var p := _pt(d, r0, r1, 4.0, 6.2); if p == Vector3.INF: break
+			var y := D.yaw_of(road_near(p) - p); var m := rng.randi() % 5; if not fits(p, y, 8.8, 8.8, 1.6): continue
+			place("h_%d" % m, p, y, 8.4, 8.2, [6.2, 9.1, 6.2, 12.0, 9.1][m], [Color(WALLS[d][rng.randi() % 5]), Color(SHUT[rng.randi() % 5]), Color(ROOFS[rng.randi() % 5])])
 	for i in 2 if d == 4 else 4:
 		for q in 30:
 			var p := _pt(d, r0, r1, 6.0, 3.4); if p == Vector3.INF: break
@@ -450,7 +465,7 @@ func _yard(d: int) -> void:
 			place("b_garage", p, yaw, 4.6, 5.2, 3.1, [Color(WALLS[d][1])], false); loot.append({"pos": f, "rich": true}); break
 	for i in (3 if d == 4 else 9):
 		var p := _pt(d, r0, r1, 3.0, 1.0); if p != Vector3.INF: loot.append({"pos": p, "rich": i % 5 == 0})
-	for i in (90 if d == 3 else 10 if d == 4 else 8 if d in [2, 8] else 30):
+	for i in (90 if d == 3 else 10 if d == 4 else 12 if d in [2, 8] else 38):
 		var p := _pt(d, r0, r1, 1.0, 1.6); if p != Vector3.INF: tree(p, "d_palm" if d == 5 and i % 2 else "")
 	for i in (12 if d == 3 else 4):
 		var p := _pt(d, r0, r1, 1.5, 1.6); if p != Vector3.INF: var y := rng.randf() * TAU; put("d_bench", p, y); box(p.x, p.z, 1.6, 0.5, 0.5, 0.0, y)

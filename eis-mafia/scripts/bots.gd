@@ -336,7 +336,7 @@ func _decide(c: Chr, b: B) -> void:
 			if c.seat == 1 and cv.seats[0] < 0 and cv.sell.left <= 0 and s.front_cust(cv).is_empty(): s.swap_seat(c, 0); return
 		if cv.speed() < 2.0:
 			for m in dead_mates(t):
-				if (m.in_veh == cv.id or (m.in_veh < 0 and m.pos.distance_to(cv.pos) < 26 and m.held_by < 0 and _safe_revive(t, m, c))) and not _claimed(t, m.id, c) and (c.seat != 0 or s.alive_n(t) == 1): s.leave(c); b.think = 0; return
+				if (m.in_veh == cv.id or (m.in_veh < 0 and m.pos.distance_to(cv.pos) < 26 and m.held_by < 0 and _safe_revive(t, m, c))) and not _claimed(t, m.id, c) and (c.seat != 0 or s.alive_n(t) == 1) and b.skip.get("m%d" % m.id, 0.0) < s.time: b.skip["m%d" % m.id] = s.time + 12.0; s.leave(c); b.think = 0; return
 			if q.goal == "hunt" and c.seat == 1 and s.vehs[q.tgt].pos.distance_to(cv.pos) < 26 and s.vehs[q.tgt].speed() < 3: s.leave(c); return
 			if q.goal in ["heist", "defend"] and c.seat > 0 and (_heist_ok(q.tgt) if q.goal == "heist" else s.lager[t].open and s.city.in_lager(s.city.lager[t].in) >= 0 and _danger(t, s.city.lager[t].in, 14) > 0) and cv.pos.distance_to(q.pos) < 14 and s.time < q.until: s.leave(c); return
 			if not cv.sell.is_empty() and c.seat == 0 and cv.sell.left > 1 and b.tgt < 0 and _loot_near(cv.pos, 20, b) >= 0 and cv.seats[1] >= 0: s.leave(c); return

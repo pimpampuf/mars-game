@@ -23,6 +23,46 @@ func run() -> void:
 		inp({"f": 1.0}); await w(1.6); await shot("fahren"); inp({"f": 1.0, "r": 1.0}); await w(1.0); await shot("kurve"); inp({}); m.hud.bigmap = true; await w(0.4); await shot("karte"); m.hud.bigmap = false
 		v.pos = Vector3(-2.7, 0, -140); v.yaw = 0; v.vel = Vector2.ZERO; m.s.swap_seat(m.me, 0); await w(0.5); m.press(KEY_F); m.s.swap_seat(m.me, 1); await w(9.0); await shot("verkauf"); m.serve(0); await w(0.25); await shot("verkauf2")
 	var S; var v; var me
+	if k == "was":
+		# was kostet wie viel: jede Gruppe einmal ausblenden
+		RenderingServer.render_loop_enabled = true; m.get_viewport().disable_3d = false
+		m.play(); await w(0.6); S = m.s; S.time = 200; var c = S.chrs[3]; m.me.pos = c.pos + Vector3(4, 0, 4); m.yaw = 1.7; await w(0.2)
+		var grp := {}
+		for n in m.find_children("*", "GeometryInstance3D", true, false):
+			if n is Label3D or not n.visible: continue
+			var key := "?"
+			if n is MeshInstance3D and n.mesh: key = n.mesh.resource_name if n.mesh.resource_name != "" else n.mesh.get_class()
+			for z in D._lib: if n is MeshInstance3D and D._lib[z] == n.mesh: key = z
+			var q = n; while q and q != m.view.city and q.get_parent() != m.view: q = q.get_parent()
+			if q != m.view.city: key = q.get_class() + (q.get_script().resource_path.get_file() if q and q.get_script() else "")
+			key = key.left(3) if key[1] == "_" else key
+			if not grp.has(key): grp[key] = []
+			grp[key].append(n)
+		var ms := func(): return [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000]
+		for i in 6: await RenderingServer.frame_post_draw
+		var b0: Array = ms.call(); print("WAS alles ", b0); var out := []
+		for key in grp:
+			for n in grp[key]: n.layers = 0
+			for i in 2: await RenderingServer.frame_post_draw
+			var b1: Array = ms.call(); out.append([b0[1] - b1[1], b0[0] - b1[0], key, grp[key].size()]); print("WAS %dk %d aufrufe %s x%d" % out[-1])
+			for n in grp[key]: n.layers = 1
+		m.get_tree().quit(); return
+	if k.begins_with("stadt"):
+		# stadt0: von oben, stadt1 bis stadt4: Blicke aus Augenhöhe
+		m.play(); await w(0.6); S = m.s; m.hud.visible = false; m.set_process(false); var C: Camera3D = m.cam; C.fov = 62
+		var views: Array = {"stadt0": [[Vector3(0, 330, 1), Vector3.ZERO], [Vector3(60, 75, 215), Vector3(0, 0, 60)], [Vector3(-190, 45, -120), Vector3(-60, 0, -50)]],
+			"stadt1": [["r", 4, 0], ["r", 1, 3], ["r", 2, 20], ["l", 0]], "stadt2": [["r", 3, 8], ["r", 5, 30], ["r", 0, 12], ["r", 6, 5]], "stadt3": [["r", 7, 2], ["r", 8, 10], ["b", 5], ["b", 2], ["p"]], "stadt5": [[Vector3(70, 60, 130), Vector3(72, 0, 72)], [Vector3(70, 130, 170), Vector3(72, 0, 72)], [Vector3(75, 60, -20), Vector3(85, 0, -75)], [Vector3(-60, 60, -20), Vector3(-90, 0, -60)]], "stadt4": [["l", 1], ["i", 0], ["w"], ["r", 4, 21], ["r", 6, 40]]}[k]
+		for q in views:
+			var a = q[0]; var b
+			if a is String:
+				if a == "r": var l: Array = S.city.spots.filter(func(z): return z.d == q[1]); var z: Dictionary = l[q[2] % l.size()]; a = z.p + Vector3(0, 2.6, 0); b = a + D.fwd(z.yaw) * 10 + D.right(z.yaw) * 2
+				elif a == "l": a = S.city.lloc(q[1], Vector3(7, 3.0, -24)); b = S.city.lager[q[1]].pos + Vector3(0, 2, 0)
+				elif a == "i": S._gate(q[1], true); a = S.city.lloc(q[1], Vector3(3, 2.4, -7.5)); b = S.city.lloc(q[1], Vector3(-1.5, 1.5, 5))
+				elif a == "b": var an: float = City.SEC[q[1]] * PI / 4; a = City.at(an - 0.12, 183) + Vector3(0, 2.6, 0); b = City.at(an + 0.1, 190)
+				elif a == "p": b = S.city.pond.pos; a = b + Vector3(13, 4, 9)
+				elif a == "w": var h: Dictionary = S.city.shops.filter(func(z): return z.kind == "werkstatt")[0]; a = h.pos + D.fwd(h.yaw) * 13 + D.right(h.yaw) * 6 + Vector3(0, 3, 0); b = h.pos
+			else: b = q[1]
+			C.look_at_from_position(a, b, Vector3.UP if absf((b - a).normalized().y) < 0.98 else Vector3.FORWARD); m.view.update(0.016, 1.0); await w(0.15); m.view.update(0.016, 1.0); await shot("bild")
 	if k in ["kampf", "wagen", "laden", "rest", "kampf2", "wagen2", "laden2", "rest2"]: m.play(); S = m.s; S.time = 200.0; v = S.truck_of(m.my_team); me = m.me; await w(0.5)
 	if k == "kampf":
 		var foes: Array = S.chrs.filter(func(c): return c.team == 1); me.pos = Vector3(-10, 0, -118); m.yaw = -PI / 2; var i := 0
