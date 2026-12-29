@@ -1,0 +1,1 @@
+KayKit Character Animations 1.1 von Kay Lousberg (www.kaylousberg.com), Lizenz CC0 1.0. https://kaylousberg.itch.io/kaykit-character-animations (bezogen über das npm-Paket @nice2dev/assets-3d-games 1.1.0)
