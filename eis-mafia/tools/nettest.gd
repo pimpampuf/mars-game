@@ -52,7 +52,7 @@ func kampf() -> void:
 	ok(c.mag == 7, "3 Schüsse nacheinander, Magazin %d" % c.mag)
 	m.press(KEY_R); ok(await until(func(): return c.mag == 10, 4), "Nachladen, Magazin %d" % c.mag); await w(0.3)
 	m.pitch = 0.3; m.press(KEY_G); ok(await until(func(): return c.bombs == 0, 2), "Bombe geworfen, übrig %d" % c.bombs); await w(1.0)
-	for i in 2: m.press(KEY_V); await w(1.0)
+	for i in 2: m.press(KEY_Q); await w(1.0)
 	ok(c.alive, "lebt noch")
 	for i in 2:
 		m.set_meta("bot_in", {"fire": true}); await w(0.1); m.set_meta("bot_in", {}); await w(0.6)
