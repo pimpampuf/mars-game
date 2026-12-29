@@ -1,0 +1,104 @@
+class_name D
+# Alle Zahlen und Namen des Spiels an einem Ort. Hier wird ausbalanciert.
+const FAMS := ["chili", "ink", "cheese", "atom"]
+const TEAM := ["Die Scharfen", "Tiefsee-Bande", "Käsebarone", "Die Strahlenden", "Polizei"]
+const SIG := ["Chili-Lava", "Tintenfisch-Tinte", "Stinkekäse", "Atom-Waldmeister"]
+const COL := [Color("f0431f"), Color("6a45c8"), Color("f2c21a"), Color("35b84a"), Color("2f5cc8")]
+const COLD := [Color("7d150f"), Color("1c1236"), Color("8a5c0c"), Color("123d22"), Color("14213f")]
+const NORMAL := ["vanille", "schoko", "erdbeere", "zitrone"]
+const FLAV := {"vanille": "Vanille", "schoko": "Schoko", "erdbeere": "Erdbeere", "zitrone": "Zitrone", "chili": "Chili-Lava", "ink": "Tinte", "cheese": "Stinkekäse", "atom": "Waldmeister"}
+const FCOL := {"vanille": Color("fff0c0"), "schoko": Color("7a4326"), "erdbeere": Color("ff7fa8"), "zitrone": Color("fff04a"), "chili": Color("ff4a10"), "ink": Color("4a2a90"), "cheese": Color("f0b800"), "atom": Color("6dff1e")}
+const DIST := ["Jahrmarkt", "Altstadt", "Hafen", "Stadtpark", "Marktplatz", "Strand", "Villen", "Bahnhof", "Industrie"]
+const DSTART := [0, 0, 1, 2, -1, 1, 2, 3, 3]
+const DLIKE := ["erdbeere", "schoko", "zitrone", "erdbeere", "vanille", "zitrone", "schoko", "vanille", "schoko"]
+const HOME := [0, 2, 6, 8]
+const NAMES := [["Tony Peperoni", "Carla Chili", "Enzo Inferno"], ["Kalle Krake", "Tinta Tentakel", "Käpt'n Kalmar"], ["Baron Brie", "Greta Gouda", "Leo Limburger"], ["Dr. Glüh", "Uta Uran", "Wally Wald"]]
+
+# ---- Regeln
+const SAFE := 180.0
+const CUSTOMERS := 5
+const STOP_COOLDOWN := 240.0
+const STOP_RADIUS := 34.0
+const POP_OK := 10.0        # 10 Kunden (2 Halte) für ein neutrales Viertel
+const POP_SPR := 13.0
+const POP_BAD := -6.0
+const POP_FLOOR := 50.0
+const SIG_BACK := 120.0
+const REGEN_WAIT := 20.0
+const REVIVE := 8.0
+const REVIVE_DEFI := 3.0
+const REVIVE_HP := 25.0
+const POLICE_VOTE := 1800.0
+const POLICE_AUTO := 2400.0
+const TUB_N := 10
+const PRICE_ICE := 12
+const INCOME := 4           # Geld je Viertel alle 10 Sekunden
+
+# ---- Waffen. truck = Faktor gegen Wagen
+const WEAPONS := {
+	"pistol": {"name": "Streuselpistole", "dmg": 15.0, "rate": 0.24, "mag": 10, "reload": 1.2, "spread": 1.2, "range": 60.0, "fall": 25.0, "truck": 0.5, "auto": false, "two": false},
+	"shotgun": {"name": "Waffel-Schrotflinte", "dmg": 9.0, "pellets": 8, "rate": 0.45, "mag": 2, "reload": 1.9, "spread": 5.0, "range": 22.0, "fall": 8.0, "truck": 0.6, "auto": false, "two": true},
+	"smg": {"name": "Softeis-MP", "dmg": 9.5, "rate": 0.085, "mag": 32, "reload": 2.0, "spread": 2.4, "range": 45.0, "fall": 16.0, "truck": 0.4, "auto": true, "two": true},
+	"rifle": {"name": "Eiszapfen-Gewehr", "dmg": 55.0, "head": 2.0, "rate": 1.1, "mag": 4, "reload": 2.2, "spread": 0.15, "range": 140.0, "fall": 140.0, "truck": 0.8, "auto": false, "two": true},
+	"launcher": {"name": "Kugel-Werfer", "dmg": 60.0, "rate": 0.8, "mag": 4, "reload": 2.4, "spread": 0.6, "speed": 32.0, "splash": 2.6, "truck": 2.2, "auto": false, "two": true},
+}
+const RESERVE := {"pistol": 999, "shotgun": 16, "smg": 128, "rifle": 16, "launcher": 12}
+const CANNON := {"dmg": 34.0, "rate": 0.32, "speed": 46.0, "splash": 1.6, "human": 0.3}
+const BOMB := {"dmg": 85.0, "truck": 170.0, "splash": 5.0, "fuse": 1.6}
+const MELEE := {"dmg": 25.0, "rate": 0.55, "reach": 2.3, "push": 9.0}
+
+# ---- Sachen zum Benutzen: Dauer, laufen erlaubt
+const ITEMS := {
+	"pills": {"name": "Schmerzmittel", "t": 2.0, "move": true, "info": "+25 Leben"},
+	"medkit": {"name": "Medkit", "t": 6.0, "move": false, "info": "volles Leben"},
+	"defi": {"name": "Defibrillator", "t": 0.0, "move": true, "info": "Wiederbeleben in 3 statt 8 s"},
+	"repair": {"name": "Reparaturkasten", "t": 8.0, "move": false, "info": "Wagen halb reparieren"},
+	"pick": {"name": "Dietrich", "t": 0.0, "move": true, "info": "Lager leiser und schneller öffnen"},
+}
+# ---- Wagen-Teile: Gewicht macht langsamer
+const PARTS := {
+	"cannon": {"name": "Sahnekanone", "cost": 220, "w": 1.0, "max": 3, "hp": 200, "info": "stark gegen Wagen"},
+	"ram": {"name": "Rammbock", "cost": 160, "w": 1.2, "max": 1, "hp": 400, "info": "doppelter Rammschaden, weniger eigener"},
+	"plate": {"name": "Panzerplatte", "cost": 70, "w": 0.6, "max": 8, "hp": 170, "info": "fängt Treffer ab, fällt irgendwann ab"},
+	"motor": {"name": "Stärkerer Motor", "cost": 200, "w": 0.3, "max": 4, "hp": 200, "info": "schneller, trägt mehr Gewicht"},
+	"turbo": {"name": "Turbo", "cost": 180, "w": 0.4, "max": 2, "hp": 150, "info": "Umschalt: kurzer Schub"},
+	"waffle": {"name": "Riesenwaffel", "cost": 170, "w": 1.0, "max": 2, "hp": 150, "info": "Kunden kommen schneller"},
+	"freezer": {"name": "Großes Kühlfach", "cost": 130, "w": 0.8, "max": 1, "hp": 200, "info": "Platz für 6 statt 4 Kübel"},
+}
+# Anbaustellen am Wagen: Ort, Drehung
+const SLOTS := {
+	"cannon": [[Vector3(0, 3.12, -0.35), 0], [Vector3(-0.6, 3.12, 1.2), 0], [Vector3(0.6, 3.12, 2.1), 0]],
+	"ram": [[Vector3(0, 0.35, -3.0), 0]],
+	"plate": [[Vector3(-1.36, 1.0, -0.9), -90], [Vector3(1.36, 1.0, -0.1), 90], [Vector3(-1.36, 1.0, 0.75), -90], [Vector3(1.36, 1.0, 0.95), 90], [Vector3(-0.65, 1.7, 2.95), 180], [Vector3(-1.36, 1.7, 1.7), -90], [Vector3(-1.36, 1.7, 0.3), -90], [Vector3(-0.65, 0.95, 2.97), 180]],
+	"motor": [[Vector3(0, 1.72, -2.45), 0], [Vector3(-0.72, 1.66, -2.35), 0], [Vector3(0.72, 1.66, -2.35), 0], [Vector3(0, 2.1, -2.45), 0]],
+	"turbo": [[Vector3(0, 1.0, 3.1), 0], [Vector3(0, 1.75, 3.1), 0]],
+	"waffle": [[Vector3(0.55, 3.12, 1.0), 0], [Vector3(-0.6, 3.12, 0.3), 0]],
+	"freezer": [[Vector3(0.0, 0.62, 3.35), 180]],
+}
+const TRUCK_HP := 1000.0
+const PRICES := {"tub": 30, "waffles": 15, "cups": 15, "pills": 25, "medkit": 60, "repair": 70, "defi": 80, "pick": 90, "bomb": 40, "ammo": 30, "shotgun": 110, "smg": 130, "rifle": 170, "launcher": 190}
+const GOODS := {"waffles": "20 Waffeln", "cups": "20 Becher", "bomb": "Brausebombe", "ammo": "Munition"}
+static func nice(k: String) -> String:
+	if k.begins_with("tub:"): return "Kübel " + FLAV[k.substr(4)]
+	if ITEMS.has(k): return ITEMS[k].name
+	if WEAPONS.has(k): return WEAPONS[k].name
+	if PARTS.has(k): return PARTS[k].name
+	if k == "sprinkles": return "Streusel"
+	return GOODS.get(k, k)
+static func price(k: String) -> int:
+	if k.begins_with("tub:"): return PRICES.tub
+	if PARTS.has(k): return PARTS[k].cost
+	return PRICES.get(k, 50)
+static var _lib: Dictionary
+static func mesh(n: String) -> Mesh:
+	if _lib.is_empty(): _lib = load("res://assets/models.res").get_meta("m")
+	return _lib[n]
+static func mi(n: String, parent: Node = null, pos := Vector3.ZERO, yaw := 0.0) -> MeshInstance3D:
+	var m := MeshInstance3D.new(); m.mesh = mesh(n); m.position = pos; m.rotation.y = yaw
+	if parent: parent.add_child(m)
+	return m
+static func tint(m: GeometryInstance3D, cols: Array) -> void:
+	for i in cols.size(): if cols[i] != null: m.set_instance_shader_parameter("c%d" % i, cols[i])
+static func fwd(yaw: float) -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
+static func right(yaw: float) -> Vector3: return Vector3(cos(yaw), 0, -sin(yaw))
+static func yaw_of(d: Vector3) -> float: return atan2(-d.x, -d.z)
