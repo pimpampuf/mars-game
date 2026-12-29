@@ -75,10 +75,11 @@ func sell(s: Sim, v: Veh, n_: int, sec: float) -> int:
 		if idx < 0: print("Sorte fehlt, weg damit: ", k.want); await key(KEY_R); await w(1.0); i += 1; continue
 		var want: Array = k.want.duplicate()
 		if not await use(at((Theke.CUPS if want[1] else Theke.CONES) + Vector3(0, 0.2, 0)), func(): return th.base == want[1], 1): ok(false, "Waffel oder Becher genommen"); await key(KEY_X); continue
-		if not await use(at(Theke.tub_at(idx)), func(): return th.f == want[0], 2, "kugeln"): ok(false, "Kugel %s" % want[0]); await key(KEY_X); continue
+		if not await use(at(Theke.tub_at(idx)), func(): return th.f == want[0], 2, "kugeln"): ok(not m.flavs().any(func(x): return x[0] == want[0]), "Kugel %s (Kübel geklaut?)" % want[0]); await key(KEY_X); continue
 		if want[2] and v.spr > 0: ok(await use(at(Theke.SHAKER + Vector3(0, 0.2, 0)), func(): return th.spr, 1.5), "Streusel drauf")
 		await pic("fertig"); if not s.at_front(v).has(k): print("Kunde weg"); await key(KEY_X); continue
 		var good := await use(k.p + Vector3(0, 1.35, 0), func(): return not th.ready(), 2); sold += 1 if m.me.served > c0 else 0
 		if not good and m.autotest.has("zwei") and not s.at_front(v).has(k): print("der andere war schneller, Eis bleibt in der Hand"); await key(KEY_X); continue
+		if not good and k.odd.begins_with("dieb"): print("Dieb will kein Eis"); await key(KEY_X); i += 1; continue
 		ok(good, "%s%s: Kunde %d in %.1f s, Geld %d" % [k.odd, " (anderes gewollt)" if k.want != want else "", i, s.time - t0, s.money[m.me.team]]); await w(0.25); await pic("bedient"); await w(0.5); await pic("danach"); i += 1
 	return sold

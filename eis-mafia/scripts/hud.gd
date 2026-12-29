@@ -54,9 +54,11 @@ func event(e: Array) -> void:
 		"sigback": if e[1] == T: toast("Eure Signature ist wieder im Wagen.", Ui.MINT)
 		"stopdone": var v: Veh = s.vehs[e[1]]; if v.team == T: toast("Alle 5 Kunden bedient. Weiter zum nächsten Platz!", Ui.GOLD)
 		"impatient": var k = main.view.cu.get(e[1]); if k and k.pos.distance_to(me.pos) < 12: toast("Dem Kunden hat es zu lange gedauert.", Color("ff9a5a"))
-		"thief": if e[1] == T: toast("Ein Dieb! Er haut mit dem Eis ab. Hinterher!", Color("ff5a4a")); snd.ui("warn", 1)
-		"caught": var c: Chr = s.chrs[e[1]]; if c.team == T: toast("Dieb erwischt! Er zahlt %d $." % e[3], Ui.MINT); snd.ui("take", -2)
-		"escaped": if e[1] == T: toast("Der Dieb ist entwischt.", Color("ff9a5a"))
+		"reach": if e[1] == T: toast("Hey! Was macht der da?", Ui.GOLD)
+		"thief": if e[1] == T: toast("Ein Dieb! Er haut mit eurem Kübel %s ab. Hinterher!" % D.FLAV[e[3]], Color("ff5a4a")); snd.ui("warn", 1)
+		"caught": if e[1] == T: toast("Dieb erwischt! Der Kübel ist wieder im Wagen." if e[3] != "" else "Dieb erwischt, bevor er zugreifen konnte!", Ui.MINT); snd.ui("take", -2)
+		"escaped": if e[1] == T: toast("Der Dieb ist entwischt. Kübel %s ist weg." % D.FLAV[e[2]], Color("ff9a5a"))
+		"sleep": if me.at_window() and s.at_front(s.vehs[me.veh]).any(func(q): return q.id == e[1]): toast("Er ist eingeschlafen! Klick ihn wach.", Ui.GOLD)
 		"spy":
 			if e[1] == T: toast("Das war ein Spion! Euer Wagen ist verraten an: %s." % D.TEAM[e[2]], Color("ff5a4a")); snd.ui("warn", 1)
 			elif e[2] == T: toast("Ein Spion verrät euch den Wagen: %s. Schaut auf die Karte!" % D.TEAM[e[1]], Ui.GOLD); snd.ui("take", -2)
@@ -323,6 +325,7 @@ func _markers(W: float, H: float, T: int) -> void:
 		var kk: float = clampf(1.0 - k.t / Sim.patience(k), 0, 1); var r := 40 * z; draw_colored_polygon(PackedVector2Array([q + Vector2(-10, r * 0.8), q + Vector2(10, r * 0.8), q + Vector2(0, r + 22 * z)]), INK)
 		if k.odd != "fress": draw_circle(q, r + 5, INK); draw_circle(q, r, CR); draw_arc(q, r - 3, -PI / 2, -PI / 2 + TAU * kk, 40, Ui.MINT if kk > 0.5 else Ui.GOLD if kk > 0.25 else Color("ff5a4a"), 6)
 		if k.odd == "oma2": txt(q + Vector2(0, 8), "$ $ $", int(22 * z), INK, 1); txt(q + Vector2(0, -r - 12), "zählt Kleingeld", int(20 * minf(z, 1.0)), CR, 1); continue
+		if k.odd == "suff2": txt(q + Vector2(0, 10 + 4 * sin(Time.get_ticks_msec() / 400.0)), "Zzz", int(28 * z), INK, 1); txt(q + Vector2(0, -r - 12), "anklicken zum Wecken", int(20 * minf(z, 1.0)), CR, 1); continue
 		if k.odd == "suff":
 			# lallt: Buchstaben durcheinander, kein Bild
 			var wk := sin(Time.get_ticks_msec() / 260.0); txt(q + Vector2(wk * 6, 12), ["hicks", "zzz?", "hihi"][int(Time.get_ticks_msec() / 1500.0) % 3], int(22 * z), INK, 1); var qu: String = ["du bisch mein Freund...", "wo is mein Auto?", "schööne Musik...", "ich hab nix getrunken"][(k.id + int(k.t / 3.0)) % 4]; txt(q + Vector2(wk * 5, -r - 64), qu, int(18 * minf(z, 1.0)), Color(CR, 0.75), 1); txt(q + Vector2(wk * 9, -r - 12), "%s, %s%s" % [_lall(D.FLAV[k.want[0]], k.id), _lall("Becher" if k.want[1] else "Waffel", k.id + 1), ", " + _lall("Streusel", k.id + 2) if k.want[2] else ""], int(20 * minf(z, 1.0)), CR, 1)

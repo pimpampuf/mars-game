@@ -247,6 +247,8 @@ func _mood(H: Array, open: Array, feet: Array, dt: float) -> Array:
 			var im := clampf((hurryk - 0.45) / 0.4, 0, 1); feet[0].y += maxf(0, sin(t * 13)) * 0.09 * im; hd_ = Vector3(0.12, sin(t * 1.3) * 0.25 + sin(t * 5) * 0.12 * im, 0)
 			if im > 0.3: H[0] = Vector3(0.3, 0.72 + 0.07 * sin(t * 11), -0.36); open[0] = true
 		"waehlt": hd_ = Vector3(0.22, 0.55 * clampf(sin(t * 1.6) * 3.0, -1, 1), 0.1 * sin(t * 0.8)); H[0] = Vector3(0.1, 0.92, -0.4); open[0] = true   # schaut von Kübel zu Kübel, Hand am Kinn
+		"schlaeft": hd_ = Vector3(-0.55 + 0.06 * sin(t * 1.6), 0, 0.25); H[0] = Vector3(0.28, 0.72, -0.5); H[1] = Vector3(-0.28, 0.72, -0.5); up_ = 0.02 * sin(t * 1.6)
+		"greift": H[0] = Vector3(0.3, 1.02, -0.95); H[1] = Vector3(-0.3, 1.02, -0.95); open[0] = true; open[1] = true; up_ = 0.1; hd_ = Vector3(0, 0.5 * sin(t * 9), 0)
 		"eilig": up_ = absf(sin(t * 11)) * 0.07; for i in 2: feet[i].y += maxf(0, sin(t * 11 + i * PI)) * 0.16
 		"filmt": H[1] = Vector3(-0.2, 1.0 + 0.03 * sin(t * 3), -0.52); hd_ = Vector3(0.05, 0.25 * sin(t * 1.7), 0.15 * sin(t * 2.3)); H[0] = Vector3(0.42, 0.98, -0.25 + 0.03 * sin(t * 9)); open[0] = true
 		"lallt": H[0] = Vector3(0.34 + 0.12 * sin(t * 1.9), 0.75 + 0.14 * sin(t * 2.7), -0.42); open[0] = true; hd_ = Vector3(0.15 * sin(t * 1.4), 0.3 * sin(t * 1.1), 0.25 * sin(t * 1.7))

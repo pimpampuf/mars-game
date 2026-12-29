@@ -494,10 +494,11 @@ func _furniture() -> void:
 			acc += 4.0
 			if acc < 12.0 or node_dist(pts[j]) < 8.6: continue
 			acc = 0.0; i += 1; var t := (pts[j + 1] - pts[j - 1]).normalized(); var n := Vector3(-t.z, 0, t.x) * (1.0 if i % 2 else -1.0); var p := pts[j] + n * 6.6
-			if i % 2 == 0 or i % 4 == 1: if clear(p, 0.4) and road_dist(p) > 6.3 and shops.all(func(q): return q.pos.distance_to(p) > (7.5 if q.kind == "werkstatt" else 2.0)) and lager.all(func(L): return L.door.distance_to(p) > 5.5): put("d_lamp", p, D.yaw_of(-n)); box(p.x, p.z, 0.3, 0.3, 4)
+			if i % 2 == 0 or i % 4 == 1: if clear(p, 0.4) and road_dist(p) > 6.3 and shops.all(func(q): return q.pos.distance_to(p) > (7.5 if q.kind == "werkstatt" else 2.0)) and lager.all(func(L): return L.door.distance_to(p) > 5.5): lamps.append(p); put("d_lamp", p, D.yaw_of(-n)); box(p.x, p.z, 0.3, 0.3, 4)
 			var p2 := pts[j] - n * 7.0 + t * 2.0; var m: String = ["d_trash", "d_hydrant", "d_bench", ""][rng.randi() % 4]
 			if m == "" or not clear(p2, 0.8) or road_dist(p2) < 6.4 or shops.any(func(q): return q.pos.distance_to(p2) < (8.0 if q.kind == "werkstatt" else 2.5)) or lager.any(func(L): return L.door.distance_to(p2) < 5.5): continue
 			put(m, p2, D.yaw_of(n)); box(p2.x, p2.z, 1.6 if m == "d_bench" else 0.6, 0.5 if m == "d_bench" else 0.6, 0.9 if m != "d_bench" else 0.5, 0.0, D.yaw_of(n))
+var lamps: Array = []   # Laternen
 func _shoreline() -> void:
 	for i in 150:
 		var a := i * TAU / 150 + rng.randf_range(-0.01, 0.01); var d := dist_at(at(a, 180)); var rs := shore(a); var p := at(a, ring_c(a) + rng.randf_range(10.5, 13.5))

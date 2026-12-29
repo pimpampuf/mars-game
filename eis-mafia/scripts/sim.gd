@@ -782,6 +782,11 @@ func _customers(dt: float) -> void:
 				if k.has("alt") or rng.randf() >= D.ODDS.wankel.twice: k.odd = "wankel2"   # selten überlegt er es sich zweimal
 				var l: Array = v.tubs.map(func(t): return t.f).filter(func(f): return f != k.want[0]); if v.sig != "" and v.sig != k.want[0]: l.append(v.sig)
 				if l.size(): k.alt = [k.want, time]; k.want = [l[rng.randi() % l.size()], k.want[1], k.want[2]]; k.t = 0.0; ev(["change", k.id])
+			if k.st == 1 and k.odd == "dieb" and k.t > D.ODDS.dieb.look: k.odd = "dieb2"; k.t = 0.0; ev(["reach", v.team, k.id])
+			if k.st == 1 and k.odd == "dieb2" and k.t > D.ODDS.dieb.grab: _klau(k, v); continue
+			if k.st == 1 and k.odd == "suff" and k.t > D.ODDS.suff.after and not k.has("wach"):
+				k.wach = k.t
+				if rng.randf() < D.ODDS.suff.sleep: k.odd = "suff2"; k.t = 0.0; ev(["sleep", k.id])
 			if k.st == 1 and k.t > patience(k):
 				k.st = 4; k.t = 0.0; ev(["impatient", k.id])
 				if k.odd in ["kontrolle", "influ"]: _inspect(k, v, false)
@@ -803,11 +808,16 @@ func _customers(dt: float) -> void:
 			if k.odd == "falsch" and k.st == 2 and k.t > D.ODDS.falsch.after and k.has("fake"): var ft: int = vehs[k.veh].team; if ft >= 0 and ft < D.N: var n := mini(k.fake, money[ft]); money[ft] -= n; ev(["fake", ft, n]); k.erase("fake")
 			if k.odd == "killer" and k.st == 2 and k.t > 1.3: gaeste.spawn("killer", D.KILLER, k.p, k.y, vehs[k.veh].team, "killer|%d" % k.look, 90.0); cust.erase(k); ev(["killer", vehs[k.veh].team]); continue
 			if k.t < (1.0 if k.st == 2 else 0.8 if k.st == 4 else 0.0): k.y = lerp_angle(k.y, vehs[k.veh].yaw + PI / 2, 1 - exp(-10 * dt)); _cust_push(k, k.p); continue   # kurz stehen: nehmen und kosten, oder schimpfen
-			if k.t > (D.ODDS.dieb.dur if k.st == 5 else D.SPY.leave if k.odd.begins_with("team") and k.has("war") else 8.0) or (k.odd.begins_with("team") and k.has("war") and k.t > 8.0 and _weit(k)):
+			if k.t > (D.ODDS.dieb.dur if k.st == 5 else D.SPY.leave if k.odd.begins_with("team") and k.has("war") else 16.0 if k.has("bonk") else 8.0) or (k.odd.begins_with("team") and k.has("war") and k.t > 8.0 and _weit(k)):
 				# Der Spion eines Teams ist unerkannt weg. War er noch gar nicht am Fenster, weiß er auch nichts
 				if k.odd.begins_with("team") and k.has("war"): var m: int = vehs[k.veh].team; ev(["spyaway", m, int(k.odd.substr(4))]); gaeste.angriff(int(k.odd.substr(4)), m)
-				if k.st == 5: ev(["escaped", vehs[k.veh].team])
+				if k.st == 5: ev(["escaped", vehs[k.veh].team, k.tub.f])
 				cust.erase(k); continue
+			if k.has("bonk") and k.bonk != Vector3.INF:
+				if not k.has("au") and k.p.distance_to(k.bonk) < 0.95: k.au = time; ev(["bonk", k.id, k.bonk])
+				if k.has("au"):
+					if time - k.au < 1.4: _cust_push(k, k.p); continue
+					k.bonk = Vector3.INF; k.erase("away")
 			if (k.st == 5 or k.odd.begins_with("team")) and k.has("away") and k.p.distance_to(k.away) < 2.0: k.erase("away")
 			if not k.has("away"):
 				# weg vom Wagen, irgendwohin, wo man auch hinkommt
@@ -818,6 +828,11 @@ func _customers(dt: float) -> void:
 						var g: Vector3 = city.spots[rng.randi() % city.spots.size()].p; var gl: float = g.distance_to(vehs[k.veh].pos)
 						if gl > D.SPY.away + 10 and gl < 190 and City._len(city.walk_path(k.p, g)) < gl * 1.6: k.away = g; break
 					goal = k.away; _cust_walk(k, goal, sp, dt); continue
+				if k.odd == "suff" and k.st == 2 and not k.has("bonk"):
+					# läuft geradewegs gegen die nächste Laterne
+					var ld: float = D.ODDS.suff.lamp; k.bonk = Vector3.INF
+					for q in city.lamps: if q.distance_to(k.p) < ld and q.distance_to(k.p) > 3.0 and City._len(city.walk_path(k.p, q)) < q.distance_to(k.p) * 1.4 + 1.0: ld = q.distance_to(k.p); k.bonk = q
+					if k.bonk != Vector3.INF: k.away = k.bonk + (k.p - k.bonk).normalized() * 0.55; goal = k.away; _cust_walk(k, goal, sp, dt); continue
 				for i in 8:
 					var g := city.push(k.p + a.rotated(Vector3.UP, 0.4 * sin(k.id) + (i / 2) * 0.55 * (1.0 if i % 2 else -1.0)) * (sp * 7.0 - i), 0.5, 0, 1.6)
 					if city.clear(g, 0.45) and City._len(city.walk_path(k.p, g)) < sp * 11.0: k.away = g; break
@@ -839,14 +854,31 @@ func _catch(k: Dictionary) -> bool:
 	var tm: int = vehs[k.veh].team
 	for c in chrs:
 		if c.team != tm or not c.alive or c.veh >= 0 or c.pos.distance_to(k.p) > 1.7: continue
-		k.st = 4; k.t = 0.0; money[tm] += D.ODDS.dieb.reward; popular(City.dist_at(k.p), tm, D.POP_OK); ev(["caught", c.id, k.id, D.ODDS.dieb.reward]); return true
+		k.st = 4; k.t = 0.0; ev(["caught", tm, k.id, k.tub.f]); _zurueck(k); return true
 	return false
+# Der Dieb nimmt einen zufälligen Kübel, die Signature nur ganz selten
+func _klau(k: Dictionary, v: Veh) -> void:
+	if v.sig == D.FAMS[v.team] and rng.randf() < D.ODDS.dieb.sig: k.tub = {"f": v.sig, "n": D.TUB_N, "sig": true}; v.sig = ""; v.sig_t = time + D.SIG_BACK
+	elif v.tubs.size(): k.tub = v.tubs.pop_at(rng.randi() % v.tubs.size())
+	else: k.st = 4; k.t = 0.0; return
+	k.st = 5; k.t = 0.0; ev(["thief", v.team, k.id, k.tub.f])
+# Dieb erwischt: Der Kübel steht mit allem, was drin war, wieder im Wagen
+func _zurueck(k: Dictionary) -> void:
+	var v: Veh = vehs[k.veh]; if not k.has("tub") or v.dead: return
+	if k.tub.has("sig"):
+		if v.sig == "": v.sig = k.tub.f; v.sig_t = 0.0
+	else: v.tubs.append(k.tub)
+	k.erase("tub")
+# Den eingeschlafenen Kunden anstupsen
+func wake(c: Chr, kid: int) -> void:
+	if not c.at_window(): return
+	for k in cust: if k.id == kid and k.veh == c.veh and k.odd == "suff2" and k.st == 1: k.odd = "suff"; k.t = k.wach; ev(["wake", k.id, k.t]); return
 func _inspect(k: Dictionary, v: Veh, good: bool) -> void:
 	ev(["inspect", v.team, k.id, good, k.odd])
 	if not good: popular(City.dist_at(v.pos), v.team, D.ODDS[k.odd].bad)
 func _pick_odd(v: Veh) -> String:
 	var leute: bool = time > D.SAFE and chrs.any(func(c): return c.team == v.team and c.peer != 0); var fams := range(D.N).filter(func(t): return t != v.team and not out[t])
-	var l := D.ODD_PICK.filter(func(o): return (leute and fams.size()) or not D.ODDS[o].get("leute", false)); var sum := 0.0
+	var l := D.ODD_PICK.filter(func(o): return ((leute and fams.size()) or not D.ODDS[o].get("leute", false)) and (o != "dieb" or v.tubs.size() > 0)); var sum := 0.0
 	for o in l: sum += D.ODDS[o].get("w", 1.0)
 	var x := rng.randf() * sum
 	for o in l:
@@ -897,9 +929,9 @@ func hurt_cust(id: int, dmg: float, by: Chr) -> void:
 			elif k.st < 5: k.st = 3; k.t = 0.0
 			return
 		var war: int = k.st; k.st = 6; k.t = 0.0; ev(["cdie", k.id, by.id]); var d := City.dist_at(k.p)
-		if k.odd == "dieb" and war == 5: money[tm] += D.ODDS.dieb.reward; popular(d, tm, D.POP_OK); ev(["caught", by.id, k.id, D.ODDS.dieb.reward])
+		if k.odd == "dieb2": ev(["caught", tm, k.id, k.tub.f if k.has("tub") else ""]); _zurueck(k)
 		elif k.odd.begins_with("team"): money[tm] += D.SPY.reward; popular(d, tm, D.POP_OK); ev(["guestdead", tm, "spion", int(k.odd.substr(4)), D.SPY.reward])
-		elif k.odd in ["spion", "falsch", "killer"]: ev(["guilty", tm, k.odd])
+		elif k.odd in ["spion", "falsch", "killer", "dieb"]: ev(["guilty", tm, k.odd])
 		else: popular(d, tm, D.POP_KILL); ev(["murder", tm]); scare(k.p, 14.0, -1)
 		return
 # Kunden wegschicken: kein Geld, etwas weniger beliebt, zählt als bedient. Der Nächste kommt erst im normalen Abstand
@@ -917,6 +949,9 @@ func serve(c: Chr, f: String, cupp: int, spr: bool, kid := -1) -> void:
 	var v: Veh = vehs[c.veh]; var k := front_cust(v)
 	if kid >= 0: k = {}; for q in at_front(v): if q.id == kid: k = q
 	if k.is_empty(): return
+	if k.odd == "suff2": wake(c, k.id); return
+	if k.odd == "dieb2": return   # greift gerade nach dem Kübel
+	if k.odd == "dieb": k.t = 9.0; return
 	var tub := {}
 	for t in v.tubs: if t.f == f: tub = t; break
 	if tub.is_empty() and v.sig != f: ev(["msg", c.id, "%s habt ihr nicht im Wagen." % D.FLAV[f]]); return
@@ -934,8 +969,6 @@ func serve(c: Chr, f: String, cupp: int, spr: bool, kid := -1) -> void:
 	var want := want_for(k, f, cupp)
 	if k.has("alt") and time - k.alt[1] < D.ODDS.wankel.old and f == k.alt[0][0] and cupp == k.alt[0][1]: want = k.alt[0]
 	var right: bool = f == want[0] and cupp == want[1]; var d := City.dist_at(v.pos); var tm := v.team
-	if right and k.odd == "dieb":
-		k.st = 5; k.t = 0.0; ev(["serve", c.id, k.id, f, cupp, spr, 0, true, 0, false]); ev(["thief", tm, k.id]); return
 	if right:
 		var o: Dictionary = D.ODDS.get(k.odd, {}) if k.odd != "promi" or (spr and want[2]) else {}; var tip := roundi(D.TIP * clampf((D.TIP_END - k.t) / (D.TIP_END - D.TIP_FULL), 0, 1) * o.get("tip", 1.0) * o.get("pay", 1.0))
 		if o.has("tips"): tip = rng.randi_range(0, o.tips[0]) if rng.randf() >= o.tips[2] else rng.randi_range(o.tips[0] + 1, o.tips[1])   # greift blind in die Tasche
@@ -1383,6 +1416,7 @@ func command(c: Chr, a: Array) -> void:
 		"seat": swap_seat(c, int(a[1]))
 		"serve": if D.FLAV.has(a[1]): serve(c, a[1], int(a[2]), bool(a[3]), int(a[4]) if a.size() > 4 else -1)
 		"away": send_away(c, int(a[1]))
+		"wake": wake(c, int(a[1]))
 		"eat": eat(c, str(a[1]))
 		"buy": buy(c, int(a[1]), str(a[2]))
 		"truck": truck_do(c, str(a[1]), int(a[2]))

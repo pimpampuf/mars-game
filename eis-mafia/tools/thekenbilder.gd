@@ -42,7 +42,7 @@ func run() -> void:
 		"4":
 			# ohne Bilder: Geld und Beliebtheit für jeden Fall
 			v.cups = 99; v.waffles = 99; set_process(false); m.set_physics_process(false); var d := City.dist_at(v.pos); var T: int = m.me.team; s.pop[d][T] = 60.0
-			for q in [["richtig schnell", "", 1.0, "schoko", 1, true, 20, D.POP_OK], ["richtig langsam", "", 20.0, "schoko", 1, true, 12, D.POP_OK], ["falsche Sorte", "", 1.0, "zitrone", 1, true, 2, maxf(-10.0, D.POP_BAD)], ["falscher Becher", "", 1.0, "schoko", 0, true, 2, maxf(-10.0, D.POP_BAD)], ["Promi ohne Streusel", "promi", 1.0, "schoko", 1, true, 20, D.POP_OK], ["Eilig", "eilig", 1.0, "schoko", 1, true, 44, D.POP_OK], ["Kontrolleur zufrieden", "kontrolle", 1.0, "schoko", 1, true, 20, D.POP_OK * 1.5], ["Kontrolleur falsch", "kontrolle", 1.0, "vanille", 1, true, 2, -10.0], ["Spion bedient", "spion", 1.0, "schoko", 1, true, 20, D.POP_OK], ["Dieb", "dieb", 1.0, "schoko", 1, true, 0, 0.0], ["Vielfraß erstes Eis", "fress", 1.0, "schoko", 1, true, 20, 0.0]]:
+			for q in [["richtig schnell", "", 1.0, "schoko", 1, true, 20, D.POP_OK], ["richtig langsam", "", 20.0, "schoko", 1, true, 12, D.POP_OK], ["falsche Sorte", "", 1.0, "zitrone", 1, true, 2, maxf(-10.0, D.POP_BAD)], ["falscher Becher", "", 1.0, "schoko", 0, true, 2, maxf(-10.0, D.POP_BAD)], ["Promi ohne Streusel", "promi", 1.0, "schoko", 1, true, 20, D.POP_OK], ["Eilig", "eilig", 1.0, "schoko", 1, true, 44, D.POP_OK], ["Kontrolleur zufrieden", "kontrolle", 1.0, "schoko", 1, true, 20, D.POP_OK * 1.5], ["Kontrolleur falsch", "kontrolle", 1.0, "vanille", 1, true, 2, -10.0], ["Spion bedient", "spion", 1.0, "schoko", 1, true, 20, D.POP_OK], ["Vielfraß erstes Eis", "fress", 1.0, "schoko", 1, true, 20, 0.0]]:
 				s.cust = []; m.me.cool = 0; s.pop[d][T] = 60.0; var k := cust(0, ["schoko", 1, false], q[1], q[2]); var g: int = s.money[T]; s.serve(m.me, q[3], q[4], false, k.id); var dp: float = s.pop[d][T] - 60.0
 				print("ok     " if s.money[T] - g == q[6] and absf(dp - q[7]) < 0.01 else "FEHLER ", "%s: %d $ (soll %d), Beliebtheit %.0f (soll %.0f), Zustand %d" % [q[0], s.money[T] - g, q[6], dp, q[7], k.st])
 			s.cust = []; m.me.cool = 0; s.pop[d][T] = 60.0; var k := cust(0, ["schoko", 1, false]); var g: int = s.money[T]; s.send_away(m.me, k.id); print("ok     " if s.money[T] == g and is_equal_approx(s.pop[d][T], 60.0 + D.POP_AWAY) and k.st == 4 else "FEHLER ", "Wegschicken")
@@ -53,14 +53,17 @@ func run() -> void:
 			# Kontrolleur wartet zu lange
 			s.cust = []; s.pop[d][T] = 60.0; k = cust(0, ["schoko", 1, false], "kontrolle", 27.0); s._customers(0.1); print("ok     " if k.st == 4 and s.pop[d][T] == 50.0 else "FEHLER ", "Kontrolleur zu lange, Beliebtheit ", s.pop[d][T])
 			# Dieb: entwischt, oder wird zu Fuß mit Vorsprung eingeholt (Sprint 9 m/s, erst nach 3 Sekunden)
-			for jagd in [false, true]:
+			for jagd in [0, 1, 2]:
 				s.cust = []; m.me.cool = 0; if m.me.veh < 0: s.enter(m.me, v, 1)
-				k = cust(0, ["schoko", 1, false], "dieb"); var g2: int = s.money[T]; s.serve(m.me, "schoko", 1, false, k.id); var p0: Vector3 = k.p; var tt := 0.0; var weit := 0.0
-				if jagd: s.leave(m.me); m.me.pos = p0
+				v.tubs = [{"f": "schoko", "n": 4}, {"f": "vanille", "n": 3}]; v.sig = "chili"; k = cust(0, ["schoko", 1, false], "dieb"); var g2: int = s.money[T]; var b2: float = s.pop[d][T]; var p0: Vector3 = k.p; var tt := 0.0; var weit := 0.0
+				for i in 26: s._customers(0.1)
+				var weg: bool = k.st == 5 and v.tubs.size() == 1; if jagd: s.leave(m.me); m.me.pos = p0
+				if jagd == 2: s.hurt_cust(k.id, 99.0, m.me)
 				while s.cust.has(k) and k.st == 5 and tt < 30.0:
 					s._customers(0.05); tt += 0.05; weit = maxf(weit, k.p.distance_to(p0))
 					if jagd and tt > 3.0: m.me.pos = m.me.pos.move_toward(k.p, 9.0 * 0.05)
-				print("ok     " if (s.money[T] - g2 == (30 if jagd else 0)) and weit > 20 else "FEHLER ", "Dieb ", "gejagt" if jagd else "läuft", ": nach %.1f s, %.0f m weit, Geld %+d" % [tt, weit, s.money[T] - g2])
+				ok(weg and v.tubs.size() == (2 if jagd else 1) and s.money[T] == g2 and s.pop[d][T] == b2 and (not jagd or v.tubs.all(func(q): return q.n == (4 if q.f == "schoko" else 3))), "Dieb %s: nach %.1f s, %.0f m weit, Kübel %s" % [["entwischt", "eingeholt", "erschossen"][jagd], tt, weit, v.tubs])
+			v.tubs = [{"f": "schoko", "n": 40}, {"f": "zitrone", "n": 40}, {"f": "vanille", "n": 40}]
 			# Warten am Platz: Der Unentschlossene ändert die Bestellung, ein normaler Kunde geht nach 26 Sekunden
 			s.cust = []; k = cust(0, ["schoko", 1, false], "wankel", 2.9); s._customers(0.2); print("ok     " if k.want[0] != "schoko" else "FEHLER ", "Unentschlossener will jetzt ", k.want[0]); s.leave(m.me); s.enter(m.me, v, 1); m.me.cool = 0; g = s.money[T]; s.serve(m.me, "schoko", 1, false, k.id); ok(s.money[T] - g > 5, "Altes Eis zählt noch 0,5 s: %+d $" % (s.money[T] - g))
 			s.cust = []; k = cust(0, ["schoko", 1, false], "", 25.0); s._customers(0.1); var da: bool = k.st == 1; k.t = 26.1; s._customers(0.1); print("ok     " if da and k.st == 4 else "FEHLER ", "Kunde geht, wenn es zu lange dauert")
@@ -78,7 +81,7 @@ func run() -> void:
 			for t in ["vorn", "zaehlt"]:
 				for i in 14: m.view.update(0.05, 1.0)
 				m.cam.global_transform = Transform3D(Basis.IDENTITY, v.to_world(Vector3(-0.8, 1.7, 0))).looking_at(v.to_world(Vector3(3.2, 0.95, 0))); m.cam.fov = 58; m.hud.visible = false; m.view.vv[v.id].visible = false; m.vm.visible = false; await pic(t); ks[0].odd = "oma2"
-			m.set_process(true); m.hud.visible = true; m.view.vv[v.id].visible = true; ks[0].st = 4; ks[1].st = 4; ks[3].st = 4; ks[2].p = v.to_world(Vector3(2.6, 0, -0.4)); await frames(4); look(ks[2].p + Vector3(0, 1.6, 0)); await frames(3); await pic("blase"); ks[2].odd = "fress"; ks[2].wants = [["zitrone", 0, true], ["schoko", 1, false], ["erdbeere", 0, false]]; await frames(3); await pic("blase2")
+			m.set_process(true); m.hud.visible = true; m.view.vv[v.id].visible = true; ks[0].st = 4; ks[1].st = 4; ks[3].st = 4; ks[2].p = v.to_world(Vector3(2.6, 0, -0.4)); await frames(4); look(ks[2].p + Vector3(0, 1.6, 0)); await frames(3); await pic("blase"); ks[2].odd = "fress"; ks[2].wants = [["zitrone", 0, true], ["schoko", 1, false], ["erdbeere", 0, false]]; await frames(3); await pic("blase2"); ks[2].odd = "suff2"; await frames(8); await pic("schlaeft"); ks[2].odd = "dieb2"; await frames(8); await pic("greift"); ks[2].st = 5; m.view.event(["thief", m.me.team, ks[2].id, "schoko"]); await frames(6); await pic("kuebel")
 	get_tree().quit()
 
 func ok(b: bool, t: String) -> void: print("ok     " if b else "FEHLER ", t)
@@ -103,6 +106,16 @@ func neue(v: Veh, d: int, T: int) -> void:
 	for r in [true, false]: k = neu.call("influ"); s.serve(m.me, "schoko" if r else "zitrone", 1, false, k.id); ok(is_equal_approx(s.pop[d][T], 60.0 + 2.0 * D.POP_OK) if r else (s.pop[d][T] < 60), "Influencer %s: Beliebtheit %.0f" % ["richtig" if r else "falsch", s.pop[d][T]])
 	k = neu.call("influ"); s.pop[d][T] = 90.0; m.me.cool = 0; s.send_away(m.me, k.id); ok(is_equal_approx(s.pop[d][T], 90.0 + 3.0 * D.POP_AWAY) and s.money[T] == 500, "Influencer weggeschickt: Beliebtheit 80 auf %.0f" % s.pop[d][T])
 	k = neu.call("suff"); s.serve(m.me, "schoko", 1, false, k.id); ok(s.money[T] >= 512, "Betrunkener zahlt %d $, Blase: %s" % [s.money[T] - 500, Hud._lall("Stracciatella", 5)])
+	seed(5); var sl := 0; var bo := 0
+	for i in 20:
+		k = neu.call("suff"); k.t = 2.95; s._customers(0.1)
+		if k.odd == "suff2":
+			sl += 1; var gs: int = s.money[T]; m.me.cool = 0; s.serve(m.me, "schoko", 1, false, k.id); if k.odd != "suff" or s.money[T] != gs or k.st != 1: print("FEHLER Wecken")
+		m.me.cool = 0; s.events.clear(); s.serve(m.me, "schoko", 1, false, k.id)
+		for q in 170: s._customers(0.1)
+		if s.events.any(func(e): return e[0] == "bonk"): bo += 1
+		if s.cust.size(): print("FEHLER Betrunkener noch da ", k.st, " ", k.t)
+	ok(sl > 2 and sl < 15, "Betrunkener schläft %d von 20 Mal ein, gegen die Laterne %d Mal" % [sl, bo])
 	k = neu.call("falsch"); s.serve(m.me, "schoko", 1, false, k.id); var g1: int = s.money[T]; for i in 45: s._customers(0.1)
 	ok(g1 > 500 and s.money[T] == 500, "Falschgeld: erst %d, dann %d" % [g1, s.money[T]])
 	k = neu.call(""); s.hurt_cust(k.id, 50, m.me); ok(k.st == 6 and s.pop[d][T] < 60, "Harmloser getötet, Beliebtheit %.0f" % s.pop[d][T]); for i in 75: s._customers(0.1)

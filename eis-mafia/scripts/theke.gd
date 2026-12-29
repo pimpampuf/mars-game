@@ -39,7 +39,8 @@ func update(dt: float, m, v: Veh, frame: Transform3D, press: bool) -> void:
 		"cust":
 			if not click: return
 			armed = false
-			if ready(): m.cmd(["serve", f, base, spr, tgt.a]); wait = 1.0
+			if m.s.cust.any(func(q): return q.id == tgt.a and q.odd == "suff2"): m.cmd(["wake", tgt.a]); wait = 0.3
+			elif ready(): m.cmd(["serve", f, base, spr, tgt.a]); wait = 1.0
 			else: m.hud.toast("Erst das Eis machen: Waffel oder Becher, dann am Kübel gedrückt halten.", Color("ffd23c"))
 func served() -> void: reset(); wait = 0.25
 # Das Nächste an der Bildmitte, für jedes Ding etwas anders großzügig
