@@ -64,7 +64,7 @@ var far_ := -1
 func _far(l: int) -> void:
 	far_ = l
 	for m in all: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l == 0 or (l == 1 and (m == torso or m == all[1])) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for i in 2: hd[i].transparency = 0.0; hd[i].layers = 1 if l < 2 else 0; op[i].layers = 1 if l < 2 else 0
+	if l >= 2: for i in 2: hd[i].visible = false; op[i].visible = false
 func update(dt: float) -> void:
 	dt = minf(dt, 0.05); t += dt; var s := st; global_position = s.pos
 	var cam := get_viewport().get_camera_3d()
@@ -190,7 +190,7 @@ func update(dt: float) -> void:
 		var sx := 1.0 if i == 0 else -1.0; h0[i] = h0[i].lerp(H[i], hk); if gun.get_child_count() and (i == 0 or s.two) and rel >= 1: h0[i] = H[i]
 		var shd := Vector3(sx * 0.27 * fat, 0.55, 0); var hp: Vector3 = h0[i]; var dd := hp - shd
 		if dd.length() > 0.66: hp = shd + dd.normalized() * 0.66
-		_limb(ua[i], fa[i], shd, hp, UA, FA, pole[i]); var h: Node3D = op[i] if open[i] else hd[i]; hd[i].visible = not open[i]; op[i].visible = open[i]
+		_limb(ua[i], fa[i], shd, hp, UA, FA, pole[i]); var h: Node3D = op[i] if open[i] else hd[i]; hd[i].visible = far_ < 2 and not open[i]; op[i].visible = far_ < 2 and open[i]
 		var bb: Basis = hrot[i]; h.transform = Transform3D(bb if not open[i] else (fa[i].transform.basis as Basis).orthonormalized(), hp)
 		# Beine hängen an der Hüfte des Körpers
 		var hipp: Vector3 = body.transform * Vector3(sx * 0.16, 0.02, 0); var fp: Vector3 = whole * feet[i]; var fd := fp - hipp

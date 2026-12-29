@@ -9,7 +9,7 @@ const MID := Vector2(152, 150)
 const SEA := Color("4fb4d6"); const SAND := Color("f6dfa6"); const FREE := Color("dccdb4"); const STREET := Color("fff8e8")
 const KIND := {"markt": ["Supermarkt", Color("2f9be0")], "dealer": ["Schwarzmarkt", Color("d040b0")], "werkstatt": ["Werkstatt", Color("f08a1c")]}
 var hud = null; var s: Sim; var city = null; var ersatz = null; var vp: SubViewport; var root: Node2D; var land: Array = []; var disc: ColorRect; var sheet: ColorRect; var over: Control
-var cols: Array = []; var c0 := Vector3.ZERO; var yaw := 0.0; var span := 75.0; var t := 0.0; var bigk := 0.0; var popv := {}; var taken: Array = []
+var cols: Array = []; var c0 := Vector3.ZERO; var yaw := 0.0; var span := 75.0; var t := 0.0; var bigk := 0.0; var popv := {}; var taken: Array = []; var lab := {}
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
 	vp = SubViewport.new(); vp.size = Vector2i(PX, PX); vp.disable_3d = true; vp.msaa_2d = Viewport.MSAA_4X; vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; add_child(vp)
@@ -21,7 +21,7 @@ static func uv(p: Vector3) -> Vector2: return Vector2(p.x, p.z) / SPAN + Vector2
 static func q2(x: float, z: float) -> Vector2: return (Vector2(x, z) / SPAN + Vector2(0.5, 0.5)) * PX
 func _build() -> void:
 	if root: root.queue_free()
-	root = Node2D.new(); vp.add_child(root); land = []; cols = []; var bg := ColorRect.new(); bg.color = SEA; bg.size = Vector2(PX, PX); root.add_child(bg)
+	root = Node2D.new(); vp.add_child(root); land = []; cols = []; lab = {}; var bg := ColorRect.new(); bg.color = SEA; bg.size = Vector2(PX, PX); root.add_child(bg)
 	for i in 3: root.add_child(_poly(_coast([26.0, 15.0, 6.0][i]), SEA.lightened(0.14 + 0.14 * i)))
 	root.add_child(_poly(_coast(0.0), SAND))
 	for d in 9:
@@ -153,13 +153,27 @@ func _glyph(p: Vector2, kind: String, r: float) -> void:
 			o.draw_circle(p + Vector2(-0.8, 1.6) * k, 5 * k, c, true, -1, true); o.draw_line(p + Vector2(2.4, -2) * k, p + Vector2(5, -5) * k, c, 2 * k, true); o.draw_circle(p + Vector2(5.6, -5.6) * k, 1.8 * k, Ui.GOLD, true, -1, true)
 		"werkstatt": o.draw_line(p + Vector2(-5, 5) * k, p + Vector2(2, -2) * k, c, 3.2 * k, true); o.draw_arc(p + Vector2(3.4, -3.4) * k, 3.3 * k, -PI / 4 + 0.75, TAU - PI / 4 - 0.75, 16, c, 2.4 * k, true)
 # ---- große Karte
+# Schiebt den Namen eines Viertels dorthin, wo er keine festen Symbole verdeckt
+func _free(d: int, at: Callable, c: Vector2) -> Vector2:
+	var key := [d, int(sheet.size.x)]
+	if lab.has(key): return lab[key]
+	var pts: Array = []; for q in s.city.shops: pts.append(at.call(q.pos))
+	for i in 4: pts.append(at.call(s.city.lager[i].pos))
+	var near: Array = []; for e in range(d): if lab.has([e, key[1]]): near.append(at.call(City.center(e)) + lab[[e, key[1]]])
+	var best := Vector2(0, -8); var bs := INF
+	for ix in range(-6, 7): for iy in range(-8, 9):
+		var off := Vector2(ix * 8, iy * 8 - 8); var sc := off.length() * 0.012; var m: Vector2 = c + off + Vector2(4, 4)
+		for p in pts: sc += maxf(0, 1 - maxf(absf(p.x - m.x) / 82.0, absf(p.y - m.y) / 38.0)) * 6
+		for p in near: sc += 5.0 if absf(p.x - c.x - off.x) < 135 and absf(p.y - c.y - off.y) < 58 else 0.0
+		if sc < bs: bs = sc; best = off
+	lab[key] = best; return best
 func _bigicons() -> void:
 	var o := over; var r := _big(); var T: int = hud.me.team; var mid := r.get_center(); var R := r.size.x / 2; o.draw_arc(mid, R - 1, 0, TAU, 160, Ui.INK, 16, true); o.draw_arc(mid, R - 2, 0, TAU, 160, D.COL[T], 6, true)
 	var at := func(p: Vector3) -> Vector2: return r.position + uv(p) * r.size
 	_things(at, 1.0, 0.0, 0.0)
 	for d in 9:
 		var c: Vector2 = at.call(City.center(d)); var ow: int = s.owner[d]; var n := 0; for q in 4: n += int(s.pop[d][q] > 0.5)
-		c.y -= 8; hud.txt_on(o, c, D.DIST[d], 23, Ui.CREAM, 1, true, 9); var y := c.y + 7
+		c += _free(d, at, c); hud.txt_on(o, c, D.DIST[d], 23, Ui.CREAM, 1, true, 9); var y := c.y + 7
 		for q in 4: if s.pop[d][q] > 0.5: hud.bar_on(o, Rect2(c.x - 48, y, 96, 13), s.pop[d][q] / 100, D.COL[q].lightened(0.12), Color(0.17, 0.08, 0.13, 0.9)); y += 15
 		var f: String = D.DLIKE[d]; o.draw_circle(Vector2(c.x + hud.F.get_string_size(D.DIST[d], HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x / 2 + 15, c.y - 8), 8.5, Ui.INK, true, -1, true); o.draw_circle(Vector2(c.x + hud.F.get_string_size(D.DIST[d], HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x / 2 + 15, c.y - 8), 6, D.FCOL[f], true, -1, true)
 		if attacked(d): hud.txt_on(o, Vector2(c.x, y + 13), "wird angegriffen!", 16, Color("ffe0d0"), 1, false, 7)
