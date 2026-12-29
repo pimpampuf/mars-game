@@ -18,21 +18,27 @@ var wasg := true; var vy := 0.0; var cur := ["", ""]; var bs := 0.0; var hatv :=
 var stepcb: Callable
 var all: Array = []
 
-var hatf := ""
-func setup(k: String, cols := [], hut := "") -> void:
-	hatf = hut; kind = k; seed_ = randf() * 100; fat = {"cheese": 1.16, "ink": 0.92, "chili": 1.0, "atom": 1.0, "gold": 1.1, "uni": 0.94, "mint": 1.05, "soap": 0.98, "civd": 1.75}.get(k, 0.95)
-	body = Node3D.new(); add_child(body); var civ := k.begins_with("civ"); var p := "p_civd_" if k == "civd" else "p_civ_" if civ else "p_%s_" % k
-	torso = D.mi("p_%s_torso" % k, body); head = Node3D.new(); body.add_child(head); all = [torso, D.mi("p_%s_head" % k, head)]
-	hat = Node3D.new(); head.add_child(hat)
-	if not civ: all.append(D.mi("p_%s_hat" % k, hat))
-	elif hut != "": var hm := D.mi("p_%s_hat" % hut, hat); hm.scale = Vector3.ONE * 1.06; all.append(hm)
+var gast := []; var ding2: Array = []; var boden: Node3D
+# Kunden: g kommt aus D.gast()
+func setup_kunde(g: Array) -> void:
+	var f: Dictionary = D.figs()[g[1]]; var fk: Dictionary = D.figs()[g[2]]; kind = g[0]; gast = g; seed_ = randf() * 100; fat = 1.75 if f.fat else 0.95; scale = Vector3.ONE * (0.92 if f.klein < 1 else 1.0)
+	body = Node3D.new(); add_child(body); torso = D.mi(f.torso, body); head = Node3D.new(); body.add_child(head); all = [torso, D.mi(fk.head, head)]; hat = Node3D.new(); head.add_child(hat)
 	for i in 2:
-		var s: String = "r" if i == 0 else "l"   # Index 0 = rechte Hand der Figur (+x)
-		ua.append(D.mi(p + "uarm", body)); fa.append(D.mi(p + "farm", body)); th.append(D.mi(p + "thigh", self)); sh.append(D.mi(p + "shin", self)); ft.append(D.mi("p_foot", self))
-		hd.append(D.mi(("p_civ_hand_" if civ else "p_hand_") + ("l" if i == 0 else "r"), body)); op.append(D.mi(("p_civ_hand_" if civ else "p_open_") + ("l" if i == 0 else "r"), body))
+		var h := "l" if i == 0 else "r"; ua.append(D.mi(f.uarm, body)); fa.append(D.mi(f.farm, body)); th.append(D.mi(f.thigh, self)); sh.append(D.mi(f.shin, self)); ft.append(D.mi(f.foot, self)); hd.append(D.mi(f["hand_" + h], body)); op.append(D.mi(f["open_" + h], body))
 	for a in [ua, fa, th, sh, ft, hd, op]: all.append_array(a)
-	var ding: String = {"cive": "i_koffer", "civo": "i_tasche", "civi": "i_handy", "civb": "i_flasche"}.get(k, "")
-	if ding != "": D.mi(ding, hd[1]); D.mi(ding, op[1])
+	if f.has("ding"): all.append(D.mi(f.ding, hd[1])); all.append(D.mi(f.ding, op[1]))
+	if f.has("ding2"): ding2 = [D.mi(f.ding2, hd[0]), D.mi(f.ding2, op[0])]; all.append_array(ding2)
+	if f.has("boden"): boden = D.mi(f.boden, self); all.append(boden)
+	gun = Node3D.new(); body.add_child(gun); prop = Node3D.new(); body.add_child(prop)
+func setup(k: String, cols := []) -> void:
+	kind = k; seed_ = randf() * 100; fat = {"cheese": 1.16, "ink": 0.92, "chili": 1.0, "atom": 1.0, "gold": 1.1, "uni": 0.94, "mint": 1.05, "soap": 0.98}.get(k, 0.95)
+	body = Node3D.new(); add_child(body); var p := "p_%s_" % k
+	torso = D.mi(p + "torso", body); head = Node3D.new(); body.add_child(head); all = [torso, D.mi(p + "head", head)]
+	hat = Node3D.new(); head.add_child(hat); all.append(D.mi(p + "hat", hat))
+	for i in 2:
+		var h := "l" if i == 0 else "r"   # Index 0 = rechte Hand der Figur (+x)
+		ua.append(D.mi(p + "uarm", body)); fa.append(D.mi(p + "farm", body)); th.append(D.mi(p + "thigh", self)); sh.append(D.mi(p + "shin", self)); ft.append(D.mi("p_foot", self)); hd.append(D.mi("p_hand_" + h, body)); op.append(D.mi("p_open_" + h, body))
+	for a in [ua, fa, th, sh, ft, hd, op]: all.append_array(a)
 	gun = Node3D.new(); body.add_child(gun); prop = Node3D.new(); body.add_child(prop)
 	if cols.size():
 		for m in all: D.tint(m, cols)
@@ -223,6 +229,8 @@ func update(dt: float) -> void:
 	var ht := -cos(ph * 2) * 0.08 * run + clampf(acc * 0.004, -0.15, 0.15) if s.sit == "" and not s.dead else 0.0; hsv += ((ht - hs) * 160 - hsv * 11) * dt; hs = clampf(hs + hsv * dt, -0.4, 0.4); var tuck := 1.0 if s.roll > 0 else 0.0
 	head.transform = Transform3D((Basis.from_euler(brot * 0.9).inverse() if tuck == 0.0 else Basis.IDENTITY) * Basis.from_euler(Vector3(hx.x * 0.75 + hs, hx.y, sin(t * 1.3 + seed_) * 0.02 - lean.z * 0.5)), Vector3(0, 0.78 + st2 * 0.14 - 0.2 * tuck, 0.03 - 0.12 * tuck))
 	if not hatfly: hat.position.y = maxf(0, hsv * 0.025) + maxf(0, -vy) * 0.02 * (0.0 if s.grounded else 1.0); hat.rotation.x = clampf(-hsv * 0.05, -0.3, 0.3)
+	for q in ding2: q.visible = not (ice and ice.visible)
+	if boden: boden.visible = not s.dead and far_ < 2
 	var hk := 1 - exp(-(38.0 if aimk > 0.5 else 24.0) * dt)
 	for i in 2:
 		var sx := 1.0 if i == 0 else -1.0; h0[i] = h0[i].lerp(H[i], hk); if gun.get_child_count() and (i == 0 or s.two) and rel >= 1: h0[i] = H[i]

@@ -19,6 +19,9 @@ void vertex() { id = int(UV2.x); mp = VERTEX; }
 vec4 T(int row) { return texelFetch(mats, ivec2(id, row), 0); }
 void fragment() {
 	vec4 a = T(0), b = T(1), k = T(2);
+	// z und w der dritten Zeile: diese Farbe kommt aus c0 bis c3 (1 bis 4), so werden auch Muster eingefärbt
+	if (k.z > 0.5) a.rgb = k.z < 1.5 ? c0.rgb : k.z < 2.5 ? c1.rgb : k.z < 3.5 ? c2.rgb : c3.rgb;
+	if (k.w > 0.5) b.rgb = k.w < 1.5 ? c0.rgb : k.w < 2.5 ? c1.rgb : k.w < 3.5 ? c2.rgb : c3.rgb;
 	vec3 col = a.rgb; float rough = a.a; int cls = int(k.x + 0.5); float metal = 0.0; vec3 em = vec3(0.0);
 	if (cls == 1) { metal = 0.75; rough = max(rough, 0.28); }
 	else if (cls == 2) { em = col * min(b.a, 6.0) * 0.55; }
@@ -41,6 +44,13 @@ void fragment() {
 		col = mix(col, T(4).rgb, smoothstep(min(v, 0.026) + e, min(v, 0.026), d) * step(0.0, v));
 	} else if (cls == 6) { int i = int(b.a + 0.5); col = i == 0 ? c0.rgb : i == 1 ? c1.rgb : i == 2 ? c2.rgb : c3.rgb; }
 	else if (cls == 8) { col = mix(a.rgb, b.rgb, smoothstep(0.42, 0.58, noise(mp * k.y))); }
+	else if (cls == 9) {   // Glitzer
+		vec3 q = mp * k.y * 0.8; float w = clamp(length(fwidth(q)) * 1.2 - 0.3, 0.0, 1.0), h = hash(floor(q)); col = mix(a.rgb, b.rgb, mix(h, 0.5, w)); metal = 0.35; rough = mix(0.18 + 0.4 * fract(h * 7.0), 0.4, w);
+	} else if (cls == 10) {   // Punkte, jede zweite Reihe versetzt
+		vec2 q = UV; q.x += 0.5 * mod(floor(q.y), 2.0); float d = length(fract(q) - 0.5), w = fwidth(UV.y); col = mix(a.rgb, b.rgb, mix(smoothstep(0.27 + w, 0.27 - w, d), 0.23, clamp(w * 2.0 - 0.5, 0.0, 1.0)));
+	} else if (cls == 11) {   // Karo
+		vec2 f = fract(UV); vec2 w = fwidth(UV); vec2 s = smoothstep(vec2(0.5) + w, vec2(0.5) - w, f) * 0.5; col = mix(a.rgb, b.rgb, mix(s.x + s.y, 0.5, clamp(max(w.x, w.y) * 2.0 - 0.5, 0.0, 1.0)));
+	}
 	ALBEDO = flash < 0.0 ? mix(col * 0.12, vec3(0.05, 0.04, 0.04), 0.5) : mix(col, vec3(1.0), flash * 0.6);
 	ROUGHNESS = rough; METALLIC = metal; SPECULAR = 0.45;
 	RIM = 0.25; RIM_TINT = 0.6;

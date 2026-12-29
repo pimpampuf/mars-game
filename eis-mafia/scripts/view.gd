@@ -26,12 +26,13 @@ func _sync() -> void:
 var pg: Array = []            # wie die Figur gerade aussieht (Gäste wechseln)
 func _chrpup(c: Chr) -> Puppet:
 	var g := c.guest.split("|"); var p := Puppet.new(); add_child(p); p.stepcb = _step
-	if g[0] in ["spion", "killer"]: var l := int(g[1]); p.setup(["civm", "civf", "civk"][l % 3], [], D.FAMS[int(g[2])] if g[0] == "spion" else ""); _dress(p, l)
+	if g[0] in ["spion", "killer"]: var l := int(g[1]); p.setup_kunde(D.gast("team" + g[2] if g[0] == "spion" else "", l)); _dress(p, l)
 	else: p.setup(D.FAMS[int(g[1])] if g[0] == "helfer" else D.FAMS[c.team] if c.team < D.N else "police")
 	return p
 func _dress(p: Puppet, look: int) -> void:
-	var sk := ["f0c8a0", "d89a6a", "8a5a3a", "f8d8b8"]; var hr := ["3a2418", "7a4a20", "e0b050", "1a1414", "b04a20"]; var cl := ["4aa3d8", "e8605a", "f0c040", "6ab86a", "b070d0", "f08a3a", "50c0b0"]
-	for m in p.all: D.tint(m, [Color(cl[(look >> 3) % 7]), Color(cl[(look >> 6) % 7]).darkened(0.45), Color(sk[(look >> 9) % 4]), Color(hr[(look >> 11) % 5])])
+	if p.kind != "civn": return
+	var sk := ["f2c39a", "e0a67e", "b97a52", "8a5638", "ffd9c0"]; var hr := ["3a2418", "6a4326", "c8924a", "1c1210", "a8502a", "e0b050", "8a8088"]; var cl := ["4a9a6a", "c8483a", "e88a9a", "3a8ac0", "7a5a9a", "d8862a", "e0b83a", "4aa8a0", "5a6fae", "8a6a4a"]; var ho := ["4a5a80", "3a3a44", "6a6a72", "8a7048", "4a5a4a", "6a4a5a"]
+	for m in p.all: D.tint(m, [Color(cl[(look >> 3) % 10]), Color(ho[(look >> 6) % 6]), Color(sk[(look >> 9) % 5]), Color(hr[(look >> 11) % 7])])
 func before_tick() -> void:
 	for i in prev_c.size(): prev_c[i][0] = s.chrs[i].pos; prev_c[i][1] = s.chrs[i].yaw
 	for i in prev_v.size(): prev_v[i][0] = s.vehs[i].pos; prev_v[i][1] = s.vehs[i].yaw
@@ -119,13 +120,11 @@ func _cust(dt: float) -> void:
 	for k in s.cust:
 		on[k.id] = true
 		if not cu.has(k.id):
-			var kd: String = {"promi": "civp", "fress": "civd", "eilig": "cive", "oma": "civo", "influ": "civi", "suff": "civb", "suff2": "civb"}.get(k.odd, ["civm", "civf", "civk"][k.look % 3]); var hf: String = D.FAMS[int(k.odd.substr(4))] if k.odd.begins_with("team") else ""; var p: Puppet = null
-			for q in pool: if q.kind == kd and q.hatf == hf: p = q; pool.erase(q); break
-			if p == null: p = Puppet.new(); add_child(p); p.setup(kd, [], hf)
+			var g := D.gast(k.odd, k.look); var p: Puppet = null
+			for q in pool: if q.gast == g: p = q; pool.erase(q); break
+			if p == null: p = Puppet.new(); add_child(p); p.setup_kunde(g)
 			p.visible = true; p.first = true; p.st.dead = false; p.st.carry = ""; p.on_revive(); p.up = 1.0; _dress(p, k.look)
 			cu[k.id] = {"p": p, "pos": k.p, "ice": [], "icet": 0.0, "bad": false, "again": false, "sad": false}; p.st.pos = k.p; p.hold_ice(-1); p.set_mood("")
-			if k.odd == "promi": for m in p.all: D.tint(m, [Color("ffc62e"), Color("f4f0ff")])
-			elif k.odd == "eilig": for m in p.all: D.tint(m, [Color("5c6b80"), Color("3a4658")])
 		var c: Dictionary = cu[k.id]; var p: Puppet = c.p; var np: Vector3 = c.pos.lerp(k.p, 1 - exp(-14 * dt)); p.st.vel = (np - c.pos) / maxf(dt, 0.001); c.pos = np; p.st.pos = np; p.st.yaw = k.y; p.st.scared = k.st == 3; p.st.dead = k.st == 6; _ice(c, k, p, dt)
 		var vis: bool = np.distance_squared_to(cam.global_position) < 6400; p.visible = vis
 		if vis: p.update(dt)

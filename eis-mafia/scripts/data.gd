@@ -137,9 +137,21 @@ static func price(k: String) -> int:
 	return PRICES.get(k, 50)
 static func nul() -> Array: var a := []; a.resize(N); a.fill(0.0); return a
 static var _lib: Dictionary
+static var _figs := {}
+# Aussehen der Kunden: [Art, Rumpf, Kopf]. Normale mischen Kopf, Rumpf und Farben, der Spion eines Teams ist ein normaler Kunde mit einem Hinweis am Kopf
+const LOOK := {"promi": ["civp", "promi"], "fress": ["civd", "vielfrass"], "eilig": ["cive", "eilig"], "oma": ["civo", "oma"], "oma2": ["civo", "oma"], "influ": ["civi", "influencer"], "suff": ["civb", "betrunken"], "suff2": ["civb", "betrunken"]}
+const LEUTE := [[0, 2, 4, 6, 9], [1, 3, 5, 7, 8]]      # wer mit wem den Kopf tauschen kann
+const SPION_G := {"chili": 0, "ink": 0, "cheese": 0, "gold": 0, "mint": 0, "atom": 1, "uni": 1, "soap": 1}
+static func gast(odd: String, look: int) -> Array:
+	if LOOK.has(odd): var n := "%s_%d" % [LOOK[odd][1], (look >> 15) % 5]; return [LOOK[odd][0], n, n]
+	var team := odd.begins_with("team"); var fam: String = FAMS[int(odd.substr(4))] if team else ""; var g: Array = LEUTE[SPION_G[fam] if team else look % 2]
+	return ["civn", "normal_%d" % g[(look >> 1) % 5], "spion_" + fam if team else "normal_%d" % g[(look >> 14) % 5]]
 static func mesh(n: String) -> Mesh:
 	if _lib.is_empty(): _lib = load("res://assets/models.res").get_meta("m")
 	return _lib[n]
+static func figs() -> Dictionary:
+	if _figs.is_empty(): _figs = load("res://assets/models.res").get_meta("f")
+	return _figs
 static func mi(n: String, parent: Node = null, pos := Vector3.ZERO, yaw := 0.0) -> MeshInstance3D:
 	var m := MeshInstance3D.new(); m.mesh = mesh(n); m.position = pos; m.rotation.y = yaw
 	if parent: parent.add_child(m)

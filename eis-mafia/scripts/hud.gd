@@ -354,7 +354,7 @@ func _order(q: Vector2, w: Array, z: float) -> void:
 	else: draw_circle(q + Vector2(0, -7) * z, 15 * z, INK); draw_circle(q + Vector2(0, -7) * z, 12 * z, c); draw_colored_polygon(PackedVector2Array([q + Vector2(-18, -4) * z, q + Vector2(18, -4) * z, q + Vector2(12, 20) * z, q + Vector2(-12, 20) * z]), INK); draw_colored_polygon(PackedVector2Array([q + Vector2(-14, -1) * z, q + Vector2(14, -1) * z, q + Vector2(9, 16) * z, q + Vector2(-9, 16) * z]), Color("ff8ab8"))
 	if w[2]: for i in 6: draw_line(q + Vector2(-9 + i * 3.6, -16 + (i % 3) * 5) * z, q + Vector2(-6 + i * 3.6, -13 + (i % 3) * 5) * z, [Color("ff3a6a"), Color("3a9aff"), Color("ffd23c")][i % 3], 3.5 * z)
 func _toasts(W: float, dt: float) -> void:
-	var y := 186.0 if me.alive else 250.0   # Platz für den Text beim Umkippen
+	var y := 250.0 if not me.alive else 226.0 if me.at_window() else 186.0   # Platz für den Text beim Umkippen
 	for q in toasts.duplicate():
 		q[2] += dt; if q[2] > 4.2: toasts.erase(q); continue
 		var k := minf(1, q[2] * 7); var a := 1 - smoothstep(3.6, 4.2, q[2]); var c: Color = q[1]; c.a = a; var w := tw(F, q[0], 27); rr(Rect2(W / 2 - w / 2 - 20, y - 30 - (1 - k) * 20, w + 40, 42), Color(INK, 0.78 * a), 16); txt(Vector2(W / 2, y - (1 - k) * 20), q[0], 27, c, 1, true, 0); y += 49 * a

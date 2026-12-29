@@ -3,12 +3,17 @@ extends SceneTree
 # python export.py <Ordner> <Namensanfang ...>, dann godot --headless --path . -s tools/add_models.gd -- <Ordner>
 func _init() -> void:
 	var dir: String = OS.get_cmdline_user_args()[0]; var man: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "/models_part.json")); var f := FileAccess.open(dir + "/models.bin", FileAccess.READ)
-	var old: Image = (load("res://assets/mats.res") as ImageTexture).get_image(); var lib: Dictionary = (load("res://assets/models.res") as Resource).get_meta("m"); var toy = load("res://assets/toy.tres"); var gl = load("res://assets/glass.tres")
+	var old: Image = (load("res://assets/mats.res") as ImageTexture).get_image(); var alt := load("res://assets/models.res") as Resource; var lib: Dictionary = alt.get_meta("m"); var figs: Dictionary = alt.get_meta("f", {}); for n in man.get("figs", {}): figs[n] = man.figs[n]
+	if man.has("figs"):
+		# alte Teile der Kunden, die keiner mehr benutzt, fliegen raus
+		var gut := {}; for q in figs.values(): for w in q.values(): if w is String: gut[w] = true
+		for n in lib.keys(): if (n.begins_with("l_") or n.begins_with("f_") or n.begins_with("p_civ") or n in ["i_koffer", "i_tasche", "i_handy", "i_flasche"]) and not gut.has(n): lib.erase(n)
+	var toy = load("res://assets/toy.tres"); var gl = load("res://assets/glass.tres")
 	# gleiche Materialien wiederverwenden, neue hinten anhängen
 	var cols: Array = []; for i in old.get_width(): cols.append(range(6).map(func(y): return old.get_pixel(i, y)))
 	var ids: Array = []
 	for m in man.mats:
-		var c := [Color(m.c[0], m.c[1], m.c[2], m.r), Color(m.c2[0], m.c2[1], m.c2[2], m.p), Color(m.k, m.n, 0, 0), Color(m.shirt[0], m.shirt[1], m.shirt[2]), Color(m.tie[0], m.tie[1], m.tie[2]), Color(m.lap[0], m.lap[1], m.lap[2])]
+		var c := [Color(m.c[0], m.c[1], m.c[2], m.r), Color(m.c2[0], m.c2[1], m.c2[2], m.p), Color(m.k, m.n, m.get("ta", 0), m.get("tb", 0)), Color(m.shirt[0], m.shirt[1], m.shirt[2]), Color(m.tie[0], m.tie[1], m.tie[2]), Color(m.lap[0], m.lap[1], m.lap[2])]
 		var at := -1; for i in cols.size(): if range(6).all(func(y): return cols[i][y].is_equal_approx(c[y])): at = i; break
 		if at < 0: at = cols.size(); cols.append(c)
 		ids.append(at)
@@ -21,5 +26,5 @@ func _init() -> void:
 			var a := []; a.resize(Mesh.ARRAY_MAX); a[0] = P; a[1] = N; a[Mesh.ARRAY_TEX_UV] = U; a[Mesh.ARRAY_TEX_UV2] = U2; a[Mesh.ARRAY_INDEX] = ix; im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, gl if s.glass else toy)
 		im.generate_lods(25, 60, []); lib[name] = im.get_mesh(); print(name)
 	ResourceSaver.save(ImageTexture.create_from_image(img), "res://assets/mats.res", ResourceSaver.FLAG_COMPRESS)
-	var r := Resource.new(); r.set_meta("m", lib); ResourceSaver.save(r, "res://assets/models.res", ResourceSaver.FLAG_COMPRESS)
+	var r := Resource.new(); r.set_meta("m", lib); r.set_meta("f", figs); ResourceSaver.save(r, "res://assets/models.res", ResourceSaver.FLAG_COMPRESS)
 	print("Modelle: ", lib.size(), " Tabelle ", old.get_width(), " -> ", cols.size()); quit()
