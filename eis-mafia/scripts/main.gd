@@ -15,7 +15,7 @@ func _ready() -> void:
 	snd = Snd.new(); add_child(snd); apply_cfg(); to_menu()
 	var a := OS.get_cmdline_user_args()
 	for q in a: if q.begins_with("--"): var kv := q.substr(2).split("="); autotest[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest"}.get(autotest.test, "playtest")).new())
+	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "perf": "perftest"}.get(autotest.test, "playtest")).new())
 func load_cfg() -> void:
 	var c := ConfigFile.new(); if c.load("user://einstellungen.cfg") != OK: return
 	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); sens = c.get_value("a", "sens", 1.0); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "gfx", 2)
