@@ -160,6 +160,7 @@ func _props() -> void:
 	for p in s.city.props:
 		var n: String = p[0]; var m := D.mi(n, self, p[1], p[2]); m.scale = Vector3.ONE * p[4]; D.tint(m, p[3])
 		if n == "b_rad_rad": wheel = m
+		if n == "b_huette": m.position.y = -0.27
 		if n.begins_with("h_"): m.lod_bias = 0.35; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _shade(m)
 		elif n.begins_with("d_container") or n.begins_with("b_"): m.lod_bias = 0.6; m.visibility_range_end = 150.0 if n in ["b_huette", "b_garage", "b_stand"] else 0.0
 		elif n in ["d_tree", "d_tree2", "d_palm"]: m.lod_bias = 0.6; m.visibility_range_end = 170
