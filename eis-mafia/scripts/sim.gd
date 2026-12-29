@@ -140,7 +140,7 @@ func _second() -> void:
 		if L.trap > 0 and time > L.trap: L.trap = 0.0; _gate(t, true)
 		if L.open and L.by >= 0 and time - L.since > 60: _gate(t, false); L.by = -1; L.rest = time + 300; L.taken = 0
 		if not out[t] and alive_n(t) == 0:
-			# Alle drei tot: kostet ein Viertel, dafür kommt einer am Lager zurück. Ohne Viertel ist das Team raus.
+			# Alle drei tot: kostet ein Viertel, dafür kommen alle am Lager zurück. Ohne Viertel ist das Team raus.
 			if wipe[t] <= 0:
 				var worst := -1
 				for d in 9: if owner[d] == t and (worst < 0 or pop[d][t] < pop[worst][t]): worst = d
@@ -170,12 +170,14 @@ func _second() -> void:
 		cool_back = 0; for v in vehs: if v.kind == "cool": v.dead = false; v.hp = v.maxhp; v.pos = v.home; v.yaw = v.home_yaw; v.vel = Vector2.ZERO; v.stolen = 0
 	if cust.size() > 60: cust = cust.slice(-60)
 func _comeback(t: int) -> void:
-	var q: Chr = null
-	for c in chrs: if c.team == t and (q == null or (c.peer != 0 and q.peer == 0)): q = c
-	if q.held_by >= 0: chrs[q.held_by].carry = {}; q.held_by = -1
-	if q.in_veh >= 0: vehs[q.in_veh].corpses.erase(q.id); q.in_veh = -1
-	q.alive = true; q.hp = 60; q.hit_t = 5; q.pos = city.lager[t].in + Vector3(0, 0, 2); q.vel = Vector3.ZERO; q.roof = -1; q.mag = 10; q.items = ["pills"]; q.bombs = 1
-	_gate(t, false); lager[t].by = -1; money[t] = maxi(money[t], 60); ev(["revive", q.id, -1]); ev(["pos", q.id, q.pos, -1, Vector3.ZERO, Vector3.ZERO])
+	var i := 0
+	for q in chrs:
+		if q.team != t: continue
+		if q.held_by >= 0: chrs[q.held_by].carry = {}; q.held_by = -1
+		if q.in_veh >= 0: vehs[q.in_veh].corpses.erase(q.id); q.in_veh = -1
+		q.alive = true; q.hp = 60; q.hit_t = 5; q.pos = city.lager[t].in + Vector3(-1.5 + 1.5 * i, 0, 2); q.vel = Vector3.ZERO; q.roof = -1; q.mag = 10; q.items = ["pills"]; q.bombs = 1; i += 1
+		ev(["revive", q.id, -1]); ev(["pos", q.id, q.pos, -1, Vector3.ZERO, Vector3.ZERO])
+	_gate(t, false); lager[t].by = -1; money[t] = maxi(money[t], 100)
 func _police(corner: int) -> void:
 	if vehs.size() > 60: return
 	var p: Vector3 = [Vector3(-177, 0, 0), Vector3(177, 0, 3), Vector3(3, 0, -177), Vector3(0, 0, 177)][corner]

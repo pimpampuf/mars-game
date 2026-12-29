@@ -67,6 +67,7 @@ func _plan(t: int, q: T, v: Veh) -> void:
 			var e: Veh = s.vehs[q.tgt]
 			if e.dead or e.team == t or e.team < 0 or v.hp < v.maxhp * 0.3: q.until = 0
 			else: q.pos = e.pos
+		elif q.goal == "heist" and not _heist_ok(q.tgt): q.until = 0
 		elif q.goal == "revive":
 			if s.chrs[q.tgt].alive: q.until = 0
 			else: q.pos = s.chrs[q.tgt].pos
@@ -92,6 +93,9 @@ func _plan(t: int, q: T, v: Veh) -> void:
 		var o: int = (t + 1 + s.rng.randi() % 3) % 4; q.heist_cd = s.time + 240
 		if not s.out[o] and s.lager[o].tubs.size() and s.time > s.lager[o].rest and v.tubs.size() < v.cap(): q.tgt = o; _goal(q, "heist", s.city.lager[o].door, 85); return
 	_plan_sell(t, q, v)
+func _heist_ok(o: int) -> bool:
+	var L: Dictionary = s.lager[o]; if L.tubs.is_empty() or L.trap > 0 or s.out[o]: return false
+	return (L.taken < 2 and s.time - L.since < 20) if L.open else s.time > L.rest
 func _danger(t: int, p: Vector3, r: float) -> int:
 	var n := 0
 	for e in s.chrs: if e.alive and e.team != t and e.pos.distance_to(p) < r: n += 1
@@ -115,7 +119,7 @@ func _hunt_target(t: int, v: Veh, q: T) -> int:
 		if e.kind != "truck" or e.dead or e.team < 0 or e.team == t or e.team > 3 or s.out[e.team]: continue
 		var sc: float = 1.0 - e.pos.distance_to(v.pos) / 220.0 + (0.4 if e.hp < e.maxhp * 0.5 else 0.0) + 0.15 * (v.parts.size() - e.parts.size()) + 0.12 * s.districts(e.team) + end * 0.6 + (0.3 if s.alive_n(e.team) < 3 else 0.0)
 		if sc > bs: bs = sc; best = e.id
-	return best if s.rng.randf() < clampf(bs * 0.45, 0, 0.8) else -1
+	return best if s.rng.randf() < clampf(bs * 0.45, 0, 0.8) * clampf((s.time - 150) / 420.0, 0.12, 1.0) else -1
 func _shop(t: int, k: String, p: Vector3) -> int:
 	var best := 0; var bd := 1e9
 	for i in s.city.shops.size():
@@ -133,7 +137,7 @@ func _plan_sell(t: int, q: T, v: Veh) -> void:
 		if o == t: sc += 2.4 if s.pop[d][t] < 62 else -1.5
 		elif o < 0: sc += 3.0 + s.pop[d][t] * 0.025
 		else: sc += 1.4 + (100 - s.pop[d][o]) * 0.022 + s.pop[d][t] * 0.02 + (2.0 if v.sig == D.FAMS[o] else 0.0) - s.districts(t) * 0.05 + s.districts(o) * 0.2
-		if d == q.d: sc += 0.8
+		if d == q.d and o != t: sc += 2.6   # dranbleiben, bis es kippt
 		if s.time < D.SAFE and o == t: sc += 4.0
 		for e in s.vehs: if e.kind == "truck" and e.team != t and e.team >= 0 and not e.dead and City.dist_at(e.pos) == d: sc -= 1.3
 		if sc > bs: bs = sc; best = d
@@ -330,8 +334,8 @@ func _decide(c: Chr, b: B) -> void:
 			for m in dead_mates(t):
 				if (m.in_veh == cv.id or (m.in_veh < 0 and m.pos.distance_to(cv.pos) < 26 and m.held_by < 0 and _safe_revive(t, m, c))) and not _claimed(t, m.id, c) and (c.seat != 0 or s.alive_n(t) == 1): s.leave(c); b.think = 0; return
 			if q.goal == "hunt" and c.seat == 1 and s.vehs[q.tgt].pos.distance_to(cv.pos) < 26 and s.vehs[q.tgt].speed() < 3: s.leave(c); return
-			if q.goal in ["heist", "defend"] and c.seat > 0 and cv.pos.distance_to(q.pos) < 14 and s.time < q.until: s.leave(c); return
-			if not cv.sell.is_empty() and c.seat == 0 and cv.sell.left > 1 and b.tgt < 0 and _loot_near(c.pos, 24, b) >= 0 and cv.seats[1] >= 0: s.leave(c); return
+			if q.goal in ["heist", "defend"] and c.seat > 0 and (_heist_ok(q.tgt) if q.goal == "heist" else s.lager[t].open and s.city.in_lager(s.city.lager[t].in) >= 0 and _danger(t, s.city.lager[t].in, 14) > 0) and cv.pos.distance_to(q.pos) < 14 and s.time < q.until: s.leave(c); return
+			if not cv.sell.is_empty() and c.seat == 0 and cv.sell.left > 1 and b.tgt < 0 and _loot_near(cv.pos, 20, b) >= 0 and cv.seats[1] >= 0: s.leave(c); return
 			if c.seat > 0 and b.tgt >= 0 and s.chrs[b.tgt].veh < 0 and s.chrs[b.tgt].pos.distance_to(c.pos) < 14 and cv.seats[0] >= 0 and not cv.sell.is_empty() and c.seat == 2 and not s.gunner(c): s.leave(c); return
 		return
 	# ---- zu Fuß
@@ -366,8 +370,8 @@ func _decide(c: Chr, b: B) -> void:
 		if L.open and L.taken < 2 and L.tubs.size() and s.time - L.since < 20: _go(b, "heist", P.fridge, 1.4, ["raid", q.tgt]); return
 		if not L.open and s.time > L.rest and L.trap <= 0: _go(b, "heist", P.door, 1.6, ["break", q.tgt]); return
 	if not v.sell.is_empty() and v.sell.left > 0 and v.seats[1] >= 0:
-		var l := _loot_near(c.pos, 24, b)
-		if l >= 0 and s.city.loot[l].pos.distance_to(v.pos) < 34: _go(b, "loot", s.city.loot[l].pos, 1.6, ["loot", l]); return
+		var l := _loot_near(c.pos, 34, b)
+		if l >= 0 and s.city.loot[l].pos.distance_to(v.pos) < 30: _go(b, "loot", s.city.loot[l].pos, 1.6, ["loot", l]); return
 	if v.speed() < 4 or v.pos.distance_to(c.pos) > 20: _go(b, "ride", _side(v, c.pos), 1.1, ["enter", v.id])
 func _safe_revive(t: int, m: Chr, c: Chr) -> bool:
 	# Umkämpfte Leichen erst nach einer Weile riskieren, sonst warten beide Seiten ewig
