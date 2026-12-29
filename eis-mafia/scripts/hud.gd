@@ -225,13 +225,14 @@ func _prompts(W: float, H: float) -> void:
 func _vehicle(W: float, H: float) -> void:
 	if me.inside():
 		var w: Veh = s.vehs[me.roof]; bar(Rect2(W / 2 - 170, H - 92, 340, 22), w.hp / w.maxhp, D.COL[w.team] if w.team >= 0 and w.team < D.N else Color("8ac8ff")); txt(Vector2(W / 2, H - 75), "Euer Wagen" if w.team == me.team else "Wagen der %s" % D.TEAM[w.team].trim_prefix("Die ") if w.team >= 0 and w.team < D.N else "Ersatzwagen", 16, CR, 1, true, 6)
+		if w.team == me.team: txt(Vector2(W / 2, H - 106), "Q ans Verkaufsfenster", 19, Ui.GOLD, 1, true)
 	if me.veh < 0: return
 	var v: Veh = s.vehs[me.veh]; var c := W / 2
 	if me.seat == 0:
 		txt(Vector2(W - 28, H - 34), "%d" % int(v.speed() * 3.6), 58, CR, 2, true, 12); txt(Vector2(W - 28, H - 88), "km/h", 18, CR, 2)
 		if v.count("turbo"): bar(Rect2(W - 228, H - 132, 200, 18), v.nitro / (2.0 * v.count("turbo")), Color("ff9a3a")); txt(Vector2(W - 28, H - 138), "Turbo  Umschalt", 16, CR, 2)
 	bar(Rect2(c - 170, H - 58, 340, 26), v.hp / v.maxhp, Color("ff6a5a") if v.hp < v.maxhp * 0.3 else Color("8ac8ff")); txt(Vector2(c, H - 38), "Wagen %d" % int(v.hp), 18, CR, 1, true, 6)
-	txt(Vector2(c, H - 14), "Q Platz wechseln    H Hupe" + ("    Leertaste driften" if me.seat == 0 else "") + ("    C nach hinten schauen    V Sicht" if s.box_of(me) >= 0 else ""), 16, Color(CR, 0.85), 1, false, 5)
+	txt(Vector2(c, H - 14), ("Q Platz wechseln" if v.kind != "truck" else "Q ans Steuer" if me.seat == 1 else "Q aufstehen, nach hinten") + "    H Hupe" + ("    Leertaste driften" if me.seat == 0 else "") + ("    C nach hinten schauen    V Sicht" if s.box_of(me) >= 0 else ""), 16, Color(CR, 0.85), 1, false, 5)
 	if v.kind != "truck": return
 	if not v.sell.is_empty(): txt(Vector2(c, 128), "Noch %d Kunden kommen" % v.sell.left if v.sell.left > 0 else "Letzte Kunden", 24, Ui.GOLD, 1, true)
 	if me.seat == 1:
@@ -306,7 +307,7 @@ func _tut(W: float, _H: float) -> void:
 	if s.districts(T) >= 3: tut["done"] = true; return
 	if not tut.has("walk") and me.veh < 0: m = "Lauf mit W A S D, schau dich mit der Maus um."
 	elif v == null: m = "Euer Wagen ist weg. Holt euch einen Ersatzwagen (grauer Punkt auf der Karte)."
-	elif me.inside() and me.roof == v.id: m = "Du bist hinten drin. Schau etwas an und drück E: Theke, Kühlschrank, Waffenschrank oder Steuer." if s.box_of(me) == v.id else ""
+	elif me.inside() and me.roof == v.id: m = "Kunden warten! Mit Q stellst du dich ans Fenster." if not v.sell.is_empty() and s.box_of(me) == v.id else "Du bist hinten drin. Schau etwas an und drück E: Theke, Kühlschrank, Waffenschrank oder Steuer. Mit Q geht es direkt ans Fenster." if s.box_of(me) == v.id else ""
 	elif me.inside(): m = "Schnapp dir was: links Waffen, rechts Eis, vorne der Fahrer. Raus geht es hinten."
 	elif me.veh != v.id: m = "Geh zu eurem Eiswagen und steig mit E ein, hinten kommst du mit E in den Verkaufsraum."
 	elif me.seat == 0:

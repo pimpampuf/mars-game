@@ -182,7 +182,13 @@ func press(k: Key) -> void:
 		KEY_X: cmd(["drop"])
 		KEY_J: cmd(["trap"])
 		KEY_H: if me.veh >= 0: cmd(["horn"])
-		KEY_Q: if me.veh >= 0: cmd(["seat", -1])
+		KEY_Q:
+			# Im Eiswagen: Steuer oder Dach -> aufstehen, hinten -> ans Fenster, Fenster -> ans Steuer
+			if me.inside() and s.vehs[me.roof].team == me.team:
+				if me.carry.is_empty(): cmd(["seat", 1])
+				else: hud.toast("Erst ablegen (X), dann ans Fenster.", Color("ffd23c"))
+			elif me.veh >= 0 and s.vehs[me.veh].kind == "truck" and me.seat != 1: cmd(["act", "back", null])
+			elif me.veh >= 0: cmd(["seat", -1 if s.vehs[me.veh].kind != "truck" else 0 if s.vehs[me.veh].seats[0] < 0 or s.chrs[s.vehs[me.veh].seats[0]].peer == 0 else 2])
 		KEY_B: if me.veh >= 0 and me.seat == 1: var l := flavs(); if l.size(): cmd(["eat", l[posmod(flav, l.size())][0]])
 		KEY_T: hud.orders()
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7:

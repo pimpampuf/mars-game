@@ -847,6 +847,7 @@ func options(c: Chr) -> Array:
 			var sh := near_shop(v.pos, 6.0)
 			if sh >= 0 and city.shops[sh].kind == "werkstatt": o.append({"k": "shop", "a": sh, "label": "Werkstatt", "d": 0.0})
 			else: o.append({"k": "music", "label": "Verkauf beenden" if not v.sell.is_empty() else "Musik an, Eis verkaufen", "d": 0.0})
+			if c.peer != 0: o.append({"k": "back", "label": "Aufstehen, nach hinten", "d": 0.0, "hide": true})
 		return o
 	var held: String = c.carry.get("k", "")
 	if c.inside(): _inside_opts(c, vehs[c.roof], o, held); return o
@@ -973,7 +974,7 @@ func _act_done(c: Chr, a: Dictionary) -> void:
 	match a.k:
 		"leave": leave(c)
 		"window": swap_seat(c, 1)
-		"back": go_in(c, vehs[c.veh], Vector3(0.2, 0, 0.6))
+		"back": go_in(c, vehs[c.veh], Vector3(0.0, 0, -0.4) if c.seat == 0 else Vector3(0.2, 0, 0.6))
 		"exit": var id := c.roof; go_out(c); ev(["door", id, c.pos])
 		"seat": take_seat(c, vehs[c.roof], a.a)
 		"board":
