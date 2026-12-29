@@ -10,6 +10,8 @@ freie Plätze spielen Bots. Regeln: Spielplan https://claude.ai/artifact/4evwQFY
   niemanden herein, ruft er selbst alle im WLAN an, und das Spiel läuft über diese Leitung.
 - **Im Eiswagen:** Ich-Sicht (`main.gd` `_ego_cam`, Hände in `ego.gd`). Wer hinten herumläuft, hat `roof` = Wagen und `lp.y` < 1
   (`Chr.inside()`), Orte und Hindernisse stehen in `veh.gd` (`STATIONS`, `STUFF`). Schüsse gehen nur durch Fenster und offene Türen.
+- **Eis verkaufen:** `theke.gd` macht das Eis (anschauen, Maustaste halten), nur beim Spieler selbst, erst das fertige Eis geht als Befehl `serve` an `sim.gd`. `eis.gd` zeigt ein Eis in der Hand.
+  Platz 1 und 3 im Wagen sind das Fenster, 3 nur für den zweiten Spieler. Trinkgeld, Geduld und verrückte Kunden (`ODDS`) stehen in `data.gd`. `--test=theke --teil=1` bis `3` macht Bilder davon.
 - **Stadt:** `city.gd` baut die runde Insel, `lager_plan.gd` das Lager innen, `karte.gd` die Karten, `quality.gd` die Schärfe.
 - **Modelle:** `tools/export.py` (Blender als Python-Modul), danach `tools/pack_models.gd`. Töne: `tools/make_sounds.py`.
 - **Prüfen:** `godot --path . -- --test=look --out=<Ordner>` macht Bilder (auch kampf, wagen, laden, rest, je mit 2 am Ende, innen bis innen4, stadt0 bis stadt5, karte),

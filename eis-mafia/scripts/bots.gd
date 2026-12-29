@@ -24,7 +24,7 @@ func tick(dt: float) -> void:
 	for c in s.chrs:
 		if c.peer != 0: continue
 		if c.bot == null: c.bot = B.new(); c.bot.think = s.rng.randf()
-		c.mv = Vector3.ZERO; c.jump = false; c.fire = false; c.aim = false; c.sprint = false
+		c.mv = Vector3.ZERO; c.jump = false; c.fire = false; c.aim = false; c.sprint = false; c.duck = false
 		if c.alive: _bot(c, c.bot, dt)
 		else: c.bot.mode = "ride"; c.bot.goal = Vector3.INF
 	for id in cars: _patrol(s.vehs[id], cars[id], dt)
@@ -326,7 +326,7 @@ func _look(c: Chr, b: B) -> void:
 	for e in s.chrs:
 		if e.team == c.team or not e.alive or s.is_safe(e) or s.box_of(e) != bx or b.skip.get("f%d" % e.id, 0.0) > s.time: continue
 		var d: float = e.pos.distance_to(c.pos) * (0.7 if e.id == b.tgt else 1.0)
-		if d < bd and s.city.sees(c.eye(), e.pos + Vector3(0, 1.2, 0)): bd = d; best = e.id
+		if d < bd and s.city.sees(c.eye(), e.body()): bd = d; best = e.id
 	if best != b.tgt: b.react = REACT[s.skill]; b.seen = 0.0; b.fight = s.time
 	elif best >= 0 and s.time - b.fight > 14 and c.hit_t > 9 and s.chrs[best].hit_t > 9: b.skip["f%d" % best] = s.time + 15.0; b.fight = s.time; best = -1   # keiner trifft: etwas anderes tun
 	b.tgt = best; b.tv = -1
@@ -643,7 +643,7 @@ func _fight(c: Chr, b: B, dt: float) -> void:
 	else: b.cover = Vector3.INF; b.covt = 0
 	var want: float = {"shotgun": 6.0, "rifle": 28.0, "smg": 13.0, "launcher": 16.0}.get(c.weapon, 14.0)
 	if c.hp < 30: want += 12
-	if not s.city.sees(c.eye(), e.pos + Vector3(0, 1.2, 0)): _walk(c, b, e.pos, dt); return
+	if not s.city.sees(c.eye(), e.body()): _walk(c, b, e.pos, dt); return
 	var m := D.right(D.yaw_of(n)) * b.strafe * 0.9
 	if l > want + 3: m += n
 	elif l < want - 3: m -= n

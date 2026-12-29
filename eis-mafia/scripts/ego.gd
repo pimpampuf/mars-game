@@ -4,7 +4,7 @@ extends Node3D
 var fam := ""; var hands: Array = []; var arms: Array = []; var hold := Node3D.new(); var gun := Node3D.new(); var cur := ["", ""]
 var t := 0.0; var rec := 0.0; var recv := 0.0; var swing := 1.0; var give := 1.0; var rel := 1.0; var reld := 1.0; var sway := Vector2.ZERO; var bob := 0.0; var aimk := 0.0; var raise := 0.0; var lasty := 0.0; var lastp := 0.0
 var h := [Vector3(0.3, -0.6, -0.4), Vector3(-0.3, -0.6, -0.4)]
-var wheel = null; var ice := Eis.new(); var out := Eis.new(); var sball: MeshInstance3D; var sp := Vector3(0.3, -0.34, -0.6)
+var walk := 0.0; var runk := 0.0; var wheel = null; var ice := Eis.new(); var out := Eis.new(); var sball: MeshInstance3D; var sp := Vector3(0.3, -0.34, -0.6)
 const Z := 0.74; const HEAD := Vector3(0, 0.05, -0.565)
 func setup(f: String) -> void:
 	if fam == f: return
@@ -12,14 +12,14 @@ func setup(f: String) -> void:
 	hands = []; arms = []
 	for i in 2: arms.append(D.mi("p_%s_farm" % f, self)); hands.append(D.mi("p_hand_" + ("l" if i == 0 else "r"), self))
 	if gun.get_parent() == null: add_child(gun); add_child(hold); add_child(ice); add_child(out); sball = D.mi("x_ball", self); sball.scale = Vector3.ONE * 0.062; sball.visible = false; _off(sball)
-func on_shot(k: String) -> void: recv += {"pistol": 3.2, "shotgun": 8.0, "smg": 1.8, "rifle": 7.0, "launcher": 7.0}.get(k, 3.0)
+func on_shot(k: String) -> void: recv += {"pistol": 4.4, "shotgun": 10.0, "smg": 2.1, "rifle": 9.0, "launcher": 9.0}.get(k, 3.0)
 func muzzle(k: String) -> Vector3: return gun.global_transform * Vector3(0, 0.02, {"pistol": -0.5, "shotgun": -0.85, "smg": -0.8, "rifle": -1.4, "launcher": -0.8}.get(k, -0.5))
 static func e(a: float, b: float, x: float) -> float: x = clampf((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x)
 func update(dt: float, me: Chr, on: bool, serving: bool, yaw: float, pitch: float, th: Theke) -> void:
 	visible = on; if not on: raise = 0.0; lasty = yaw; lastp = pitch; return
 	dt = minf(dt, 0.05); t += dt; raise = minf(1, raise + dt * 3.5); swing = minf(1, swing + dt / 0.42); give = minf(1, give + dt / 0.5); rel = minf(1, rel + dt / reld)
 	sway = sway.lerp(Vector2(clampf(wrapf(yaw - lasty, -PI, PI) / maxf(dt, 0.001) * 0.012, -0.07, 0.07), clampf((pitch - lastp) / maxf(dt, 0.001) * 0.01, -0.05, 0.05)), 1 - exp(-10 * dt)); lasty = yaw; lastp = pitch
-	recv += (-rec * 240 - recv * 21) * dt; rec += recv * dt; var mv := me.mv.length() if me.inside() else 0.0; bob += dt * mv * 10.0; aimk = lerpf(aimk, 1.0 if me.aim else 0.0, 1 - exp(-14 * dt))
+	recv += (-rec * 240 - recv * 21) * dt; rec += recv * dt; var mv := me.mv.length() if me.inside() else clampf(walk / 5.8, 0, 1.6) if me.veh < 0 and me.grounded and not me.aim else 0.0; bob += dt * (mv * 10.0 if me.inside() else lerpf(7.0, 15.0, clampf(walk / 9.0, 0, 1))); runk = lerpf(runk, 1.0 if me.sprint and me.veh < 0 and not me.inside() and walk > 6.5 and me.cool <= 0 else 0.0, 1 - exp(-12 * dt)); aimk = lerpf(aimk, 1.0 if me.aim else 0.0, 1 - exp(-14 * dt))
 	var off := Vector3(sin(bob) * 0.012 * mv, absf(cos(bob)) * 0.014 * mv - 0.4 * (1 - e(0, 1, raise)) + sin(t * 1.9) * 0.004, 0) + Vector3(sway.x, sway.y, 0)
 	var H := [Vector3(0.34, -0.62, -0.42), Vector3(-0.34, -0.62, -0.42)]; var rot := [Basis.IDENTITY, Basis.IDENTITY]; sball.visible = false; ice.visible = false; out.visible = false; var w := ""; var p := ""; var pp := Vector3.ZERO; var pb := Basis.IDENTITY
 	if wheel != null:
@@ -49,7 +49,7 @@ func update(dt: float, me: Chr, on: bool, serving: bool, yaw: float, pitch: floa
 		else: goal = Vector3(0.34, -0.5, -0.5); sp = sp.lerp(goal, 1 - exp(-12 * dt)); H[0] = sp
 		rot[0] = pb if p == "w_scoop" else Basis.IDENTITY
 	else:
-		w = me.weapon; var two: bool = D.WEAPONS[w].two; var g := Vector3(0.27, -0.25, -0.62 if not two else -0.45).lerp(Vector3(0.0, -0.155, -0.46 if not two else -0.3), aimk); var gb := Basis.from_euler(Vector3(rec * 0.5, 0.03 * (1 - aimk), 0)); g += Vector3(0, rec * 0.05, rec * 0.22)
+		w = me.weapon; var two: bool = D.WEAPONS[w].two; var g := Vector3(0.27, -0.25, -0.62 if not two else -0.45).lerp(Vector3(0.0, {"pistol": -0.36, "smg": -0.36}.get(w, -0.22), -0.52 if not two else -0.36), aimk); var gb := Basis.from_euler(Vector3(rec * 0.5, 0.03 * (1 - aimk), 0)); g += Vector3(0, rec * 0.05, rec * 0.22); gb = gb * Basis.from_euler(Vector3(-0.35 * runk, 0.55 * runk, 0.12 * sin(bob) * runk)); g += Vector3(-0.05, -0.05 + 0.025 * absf(cos(bob)), 0.04) * runk
 		if rel < 1: var q := sin(rel * PI); gb = gb * Basis.from_euler(Vector3(0.55 * q, 0.2 * q, 0.7 * q)); g.y -= 0.07 * q
 		if swing < 1:
 			w = ""; p = "w_scoop"; var k := e(0, 0.28, swing); var hh := e(0.28, 0.55, swing); var o := e(0.7, 1, swing); var a := lerpf(lerpf(-1.3 * k, 1.1, hh), 0, o); H[0] = Vector3(-sin(a) * 0.45, -0.05 - 0.25 * hh, -0.62); rot[0] = Basis.from_euler(Vector3(0.7 * k - 1.0 * hh, a, 0)); pp = H[0]; pb = rot[0]

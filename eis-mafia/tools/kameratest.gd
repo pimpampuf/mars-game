@@ -5,7 +5,7 @@ extends Node
 # sprung    die Kamera springt in einem Bild über 0,8 m näher oder weiter weg
 const KIND := ["schnitt", "innen", "figur", "verdeckt", "sprung"]
 var m; var out := "/tmp/kamera"; var cw: CamWelt; var sum := {}; var worst: Array = []; var last := Vector3.ZERO; var lastf := Vector3.ZERO; var fresh := true; var rng := RandomNumberGenerator.new(); var N := 60; var us := 0; var usmax := 0; var frames := 0; var box := PhysicsServer3D.convex_polygon_shape_create()
-func _ready() -> void: m = get_parent(); out = m.autotest.get("out", out); N = int(m.autotest.get("n", "60")); DirAccess.make_dir_recursive_absolute(out); run()
+func _ready() -> void: m = get_parent(); out = m.autotest.get("out", out); N = int(m.autotest.get("n", "60")); m.fp = m.autotest.get("sicht", "") == "ich"; DirAccess.make_dir_recursive_absolute(out); run()
 func frame(part: String, foc: Vector3, own := -1, dt := 1 / 60.0) -> void:
 	m.view.ego = m.ego; m.view.update(dt, 1.0); var t := Time.get_ticks_usec(); m._camera(dt, 1.0); t = Time.get_ticks_usec() - t; us += t; usmax = maxi(usmax, t); frames += 1
 	await judge(part, foc, own); sum[part][6] += t

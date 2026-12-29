@@ -11,12 +11,13 @@ func look(p: Vector3) -> void: var d: Vector3 = (p - m.cam.global_position).norm
 func run() -> void:
 	m.fill = false; m.play(); m.fill = true; var s: Sim = m.s; var v: Veh = s.truck_of(m.me.team); var th: Theke = m.theke; await frames(2)
 	for c in s.chrs: if c.team == m.me.team and c != m.me: c.pos = Vector3(0, 0, 0)
-	s.enter(m.me, v, 1) if m.me.veh < 0 else s.swap_seat(m.me, 1); v.sell = {"left": 3, "next": 1e9, "stop": v.pos, "odd": true}; v.spr = 5; v.tubs = [{"f": "erdbeere", "n": 9}, {"f": "zitrone", "n": 10}, {"f": "schoko", "n": 4}, {"f": "vanille", "n": 7}]
+	s.enter(m.me, v, 1) if m.me.veh < 0 else s.swap_seat(m.me, 1); v.sell = {"left": 3, "next": 1e9, "stop": v.pos, "odd": true}; v.spr = 5; v.tubs = [{"f": "erdbeere", "n": 9}, {"f": "zitrone", "n": 10}, {"f": "schoko", "n": 40}, {"f": "vanille", "n": 7}]
 	await frames(3); var fr := func(l: Vector3) -> Vector3: return m.view.vv[v.id].frame() * l
 	match m.autotest.get("teil", "1"):
 		"1":
 			var k := cust(0, ["zitrone", 0, true]); await frames(4); await pic("leer")
-			look(fr.call(Theke.CONES + Vector3(0, 0.22, 0))); await frames(2); await pic("waffeln"); th.base = 0
+			look(fr.call(Theke.CONES + Vector3(0, 0.22, 0))); await frames(2); await pic("waffeln")
+			var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = true; e.position = Vector2(400, 300); Input.parse_input_event(e); await frames(3); print("ok     " if th.base == 0 else "FEHLER ", "Waffel mit echter Maustaste genommen, Maus gefangen: ", Input.mouse_mode == Input.MOUSE_MODE_CAPTURED); e = e.duplicate(); e.pressed = false; Input.parse_input_event(e); th.base = 0
 			look(fr.call(Theke.tub_at(1))); m.set_meta("bot_press", true); th.armed = true
 			for q in [0.3, 0.55, 0.8]: th.k = q; th.kf = "zitrone"; await frames(1); th.k = q; await pic("kugel%d" % int(q * 100))
 			m.remove_meta("bot_press"); th.base = 0; th.f = "zitrone"; th.k = 0; look(fr.call(Theke.SHAKER + Vector3(0, 0.2, 0))); await frames(2); th.armed = true; m.set_meta("bot_press", true); th.sk = 0.3; await frames(1); th.sk = 0.3; await pic("streusel"); m.remove_meta("bot_press"); th.spr = true
@@ -37,4 +38,11 @@ func run() -> void:
 			if c: if c.veh >= 0: s.leave(c)
 			if c: c.bot = null; c.peer = 2; s.enter(c, v, 3)
 			var a := cust(0, ["schoko", 1, false], "promi"); var b := cust(1, ["chili", 0, true], "", 16.0); await frames(5); await pic("zwei"); th.base = 1; th.f = "schoko"; look(a.p + Vector3(0, 1.35, 0)); await frames(3); await pic("zwei_fertig")
+		"4":
+			# ohne Bilder: Geld und Beliebtheit für jeden Fall
+			set_process(false); m.set_physics_process(false); var d := City.dist_at(v.pos); var T: int = m.me.team; s.pop[d][T] = 60.0
+			for q in [["richtig schnell", "", 1.0, "schoko", 1, true, 20, 20.0], ["richtig langsam", "", 20.0, "schoko", 1, true, 12, 20.0], ["falsche Sorte", "", 1.0, "zitrone", 1, true, 2, -8.0], ["falscher Becher", "", 1.0, "schoko", 0, true, 2, -8.0], ["Promi", "promi", 1.0, "schoko", 1, true, 60, 20.0], ["Eilig", "eilig", 1.0, "schoko", 1, true, 32, 20.0], ["Vielfraß erstes Eis", "fress", 1.0, "schoko", 1, true, 20, 0.0]]:
+				s.cust = []; m.me.cool = 0; s.pop[d][T] = 60.0; var k := cust(0, ["schoko", 1, false], q[1], q[2]); var g: int = s.money[T]; s.serve(m.me, q[3], q[4], false, k.id); var dp: float = s.pop[d][T] - 60.0
+				print("ok     " if s.money[T] - g == q[6] and absf(dp - q[7]) < 0.01 else "FEHLER ", "%s: %d $ (soll %d), Beliebtheit %.0f (soll %.0f), Zustand %d" % [q[0], s.money[T] - g, q[6], dp, q[7], k.st])
+			s.cust = []; m.me.cool = 0; s.pop[d][T] = 60.0; var k := cust(0, ["schoko", 1, false]); var g: int = s.money[T]; s.send_away(m.me, k.id); print("ok     " if s.money[T] == g and is_equal_approx(s.pop[d][T], 57.0) and k.st == 4 else "FEHLER ", "Wegschicken")
 	get_tree().quit()

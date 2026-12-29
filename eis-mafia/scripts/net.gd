@@ -4,7 +4,7 @@ extends Node
 # Schnelle Bilder (Orte) gehen 30-mal je Sekunde ohne Garantie raus, alles andere als Änderungen mit Garantie.
 const PORT := 24870
 const FIND := 24871
-const VERSION := "3.2"
+const VERSION := "3.4"
 var main = null
 var s: Sim = null
 var peers := {}              # Gastgeber: peer -> {name, team, chr}
@@ -263,7 +263,7 @@ func cmd(a: Array) -> void: _cmd.rpc_id(1, a)
 func _v3(b: StreamPeerBuffer, p: Vector3) -> void: for i in 3: b.put_16(clampi(int(roundf(p[i] * 100)), -32000, 32000))
 func _g3(b: StreamPeerBuffer) -> Vector3: var x := b.get_16(); var y := b.get_16(); var z := b.get_16(); return Vector3(x, y, z) / 100.0
 func _pc(b: StreamPeerBuffer, c: Chr) -> void:
-	b.put_u8(c.id); b.put_u8((1 if c.grounded else 0) | (2 if c.aim else 0) | (4 if c.roll > 0 else 0) | (8 if c.climb > 0 else 0) | (16 if c.sprint else 0)); _v3(b, c.pos); _v3(b, c.vel); b.put_16(int(wrapf(c.yaw, -PI, PI) * 10000)); b.put_16(int(c.pitch * 10000)); b.put_8(c.roof); if c.roof >= 0: _v3(b, c.lp)
+	b.put_u8(c.id); b.put_u8((1 if c.grounded else 0) | (2 if c.aim else 0) | (4 if c.roll > 0 else 0) | (8 if c.climb > 0 else 0) | (16 if c.sprint else 0) | (32 if c.duck else 0)); _v3(b, c.pos); _v3(b, c.vel); b.put_16(int(wrapf(c.yaw, -PI, PI) * 10000)); b.put_16(int(c.pitch * 10000)); b.put_8(c.roof); if c.roof >= 0: _v3(b, c.lp)
 func _gc(b: StreamPeerBuffer) -> Dictionary:
 	var o := {"id": b.get_u8(), "f": b.get_u8(), "p": _g3(b), "v": _g3(b), "y": b.get_16() / 10000.0, "pi": b.get_16() / 10000.0, "r": b.get_8(), "lp": Vector3.ZERO}; if o.r >= 0: o.lp = _g3(b)
 	return o
@@ -295,7 +295,7 @@ func follow(dt: float) -> void:
 		if id >= s.chrs.size(): continue
 		var c: Chr = s.chrs[id]; var o: Dictionary = target[id]
 		if s.owns_chr(c): continue
-		c.yaw = lerp_angle(c.yaw, o.y, 0.45); c.pitch = lerpf(c.pitch, o.pi, 0.45); c.aim = o.f & 2; c.sprint = o.f & 16
+		c.yaw = lerp_angle(c.yaw, o.y, 0.45); c.pitch = lerpf(c.pitch, o.pi, 0.45); c.aim = o.f & 2; c.sprint = o.f & 16; c.duck = o.f & 32
 		if c.veh >= 0 or not c.alive and s.host: continue
 		if s.host and c.has_meta("hold") and c.get_meta("hold") > s.time: continue
 		o.p += o.v * dt; c.grounded = o.f & 1; c.roll = 0.3 if o.f & 4 else 0.0; c.climb = 0.2 if o.f & 8 else 0.0; c.vel = o.v

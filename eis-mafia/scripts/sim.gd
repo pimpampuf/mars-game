@@ -306,7 +306,7 @@ func muzzle(c: Chr) -> Vector3:
 	var a := c.aimdir()
 	if gunner(c): return vehs[c.veh].to_world(Vector3(0, 3.75, -0.65)) + a * 1.6
 	if box_of(c) >= 0: return c.eye() + a * 0.6
-	return c.pos + Vector3(0, 1.32, 0) + D.right(c.yaw) * 0.26 + a * 0.75
+	return c.pos + Vector3(0, 0.88 if c.duck else 1.32, 0) + D.right(c.yaw) * 0.26 + a * 0.75
 # o, dir: Blickstrahl der Kamera oder des Bots
 func fire(c: Chr, dir: Vector3, spreadk := 1.0) -> void:
 	if gunner(c):
@@ -319,7 +319,7 @@ func fire(c: Chr, dir: Vector3, spreadk := 1.0) -> void:
 	var o := muzzle(c)
 	if w.has("speed"): var dd := (dir + Vector3(0, 0.05, 0)).normalized(); _shot("ball", o, dd * w.speed + (vehs[c.veh].vel3() * 0.6 if c.veh >= 0 else Vector3.ZERO), c); ev(["shot", c.id, c.weapon, [o + dd]]); return
 	var ends: Array = []; var hits := {}
-	var sp: float = deg_to_rad(w.spread) * spreadk * (0.55 if c.aim else 1.0) * (1.6 if not c.grounded else 1.0)
+	var sp: float = deg_to_rad(w.spread) * spreadk * (0.55 if c.aim else 1.0) * (0.7 if c.duck else 1.0) * (1.6 if not c.grounded else 1.0)
 	for i in w.get("pellets", 1):
 		var dd := (dir + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * sp * 0.6).normalized(); var h := trace(o - c.aimdir() * 0.6, dd, w.range, c)
 		ends.append(h.p)
@@ -369,6 +369,7 @@ func trace(o: Vector3, d: Vector3, maxd: float, by: Chr) -> Dictionary:
 		var rel: Vector3 = c.pos + Vector3(0, 0.95, 0) - o; var along := rel.dot(d)
 		if along < 0 or along > best + 0.5: continue
 		var q: Vector3 = o + d * along - c.pos; var hd := Vector2(q.x, q.z).length()
+		if c.duck: q.y *= 1.42; if hd < 0.5 and q.y > 1.5: hd *= 0.9
 		if q.y > 1.5 and q.y < 2.12 and hd < 0.36: best = along; r = {"c": c.id, "head": true}
 		elif q.y > 0 and q.y <= 1.5 and hd < 0.5: best = along; r = {"c": c.id}
 	if r.has("c") and chrs[r.c].team == by.team: r = {}

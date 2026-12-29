@@ -4,7 +4,7 @@ extends Node3D
 # Arme und Beine finden ihre Beugung selbst (zwei Knochen), Federn sorgen für Nachschwingen.
 class S:                 # was die Figur gerade tut
 	var pos := Vector3.ZERO; var yaw := 0.0; var pitch := 0.0; var vel := Vector3.ZERO; var grounded := true; var aim := false; var weapon := ""; var two := false
-	var act := ""; var actp := 0.0; var carry := ""; var sit := ""; var steer := 0.0; var roll := 0.0; var climb := false; var dead := false; var fire := false; var held := false; var hurry := false; var scared := false; var truck := false
+	var act := ""; var actp := 0.0; var carry := ""; var sit := ""; var steer := 0.0; var roll := 0.0; var climb := false; var dead := false; var fire := false; var held := false; var hurry := false; var scared := false; var truck := false; var duck := false; var ch := 1.2
 const HIP := 0.62
 const UA := 0.3; const FA := 0.31; const TH := 0.27; const SH := 0.26
 var kind := "chili"
@@ -33,7 +33,7 @@ func setup(k: String, cols := []) -> void:
 	if cols.size():
 		for m in all: D.tint(m, cols)
 func flash(x: float) -> void: for m in all: m.set_instance_shader_parameter("flash", x)
-func on_shot(k: String) -> void: recv += {"pistol": 5.0, "shotgun": 13.0, "smg": 2.6, "rifle": 12.0, "launcher": 11.0}.get(k, 5.0); recup += {"pistol": 0.10, "shotgun": 0.3, "smg": 0.04, "rifle": 0.25, "launcher": 0.22}.get(k, 0.1); bs = 1.0
+func on_shot(k: String) -> void: recv += {"pistol": 8.0, "shotgun": 17.0, "smg": 3.6, "rifle": 15.0, "launcher": 14.0}.get(k, 5.0); leanv.x += {"pistol": 0.9, "shotgun": 3.2, "smg": 0.3, "rifle": 2.6, "launcher": 2.6}.get(k, 0.9); recup += {"pistol": 0.2, "shotgun": 0.42, "smg": 0.07, "rifle": 0.34, "launcher": 0.3}.get(k, 0.1); bs = 1.0
 func on_melee() -> void: swing = 0.0
 func on_reload(d: float) -> void: rel = 0.0; reld = d
 func on_give() -> void: give = 0.0
@@ -60,7 +60,26 @@ func _show(w: String, p: String) -> void:
 		if p != "": D.mi(p, prop)
 
 # Nah wird alles berechnet und alles wirft Schatten. Weiter weg fallen erst Schatten der kleinen Teile, dann die Hände weg.
-var far_ := -1
+var far_ := -1; var rt_ := 0.0
+# ---- Grundhaltung aus der Vorlage, mit mehr Schwung (Stil C)
+var gp_: Gang.P; var gkey := ""; var gold: Gang.P; var gk := 1.0; var skid := 0.0; var spo := 0.0; var clt := 0.0; var cly := 0.0; var hs := 0.0; var hsv := 0.0; var duckk := 0.0
+func _gait(loc: Vector3, sp: float, run: float, dt: float) -> Gang.P:
+	var q := ph / TAU; var key := "air" if not st.grounded else ("duck" if st.duck else "aim" if st.aim or aimk > 0.5 else "go") + ("1" if sp > 0.6 else "0"); var p: Gang.P
+	match key:
+		"air": p = Gang.pose("Jump_Idle", t)
+		"duck0": p = Gang.pose("Crouching", t / 1.6)
+		"duck1": p = Gang.pose("Sneaking", q if loc.z <= 0.3 * sp else -q)
+		"aim0": p = Gang.pose("Ranged_1H_Aiming", t / 1.4)
+		"go0": p = Gang.pose("Idle_A", t / 1.6 + seed_)
+		_:
+			var fw := -loc.z / sp; var rt := loc.x / sp
+			if fw < -0.35: p = Gang.pose("Walking_Backwards", q)
+			else: p = Gang.pose("Walking_A", q); p.mix(Gang.pose("Running_A", q), clampf((sp - 2.5) / 2.5, 0, 1))
+			if absf(rt) > 0.3: p.mix(Gang.pose("Running_Strafe_Right" if rt > 0 else "Running_Strafe_Left", q), smoothstep(0.3, 0.9, absf(rt)))
+	if key != gkey: gkey = key; gold = gp_; gk = 0.0
+	gk = minf(1, gk + dt / 0.11)
+	if gold and gk < 1: p.mix(gold, 1.0 - e(0, 1, gk))
+	gp_ = p; return p
 func _far(l: int) -> void:
 	far_ = l
 	for m in all: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l == 0 or (l == 1 and (m == torso or m == all[1])) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -84,8 +103,8 @@ func update(dt: float) -> void:
 	var tl := Vector3(clampf(loc.z * 0.035, -0.35, 0.22), 0, clampf(-loc.x * 0.03, -0.2, 0.2)) if s.sit == "" else Vector3.ZERO
 	leanv += ((tl - lean) * 120 - leanv * 15) * dt; lean += leanv * dt
 	var r := _spring(rec, recv, 260, 22, dt); rec = r[0]; recv = r[1]; recup = lerpf(recup, 0, 1 - exp(-9 * dt))
-	if s.grounded and not wasg: sqv -= clampf(absf(vy) * 0.75, 1.5, 6.0)
-	if not s.grounded and wasg and s.vel.y > 2: sqv += 3.0
+	if s.grounded and not wasg: sqv -= clampf(absf(vy) * 0.8, 1.8, 6.5)
+	if not s.grounded and wasg and s.vel.y > 2: sqv += 3.8
 	wasg = s.grounded; vy = s.vel.y
 	r = _spring(sq, sqv, 190, 13, dt); sq = clampf(r[0], -0.4, 0.35); sqv = r[1]
 	swing = minf(1, swing + dt / 0.42); rel = minf(1, rel + dt / reld); give = minf(1, give + dt / 0.6); thro = minf(1, thro + dt / 0.45); pain = maxf(0, pain - dt * 3.5); up = minf(1, up + dt / 0.75); bs = maxf(0, bs - dt * 1.4)
@@ -94,41 +113,40 @@ func update(dt: float) -> void:
 		hatv.y -= 14 * dt; hatp += hatv * dt; hatr += dt * 9
 		if hatp.y < 0.05: hatp.y = 0.05; hatv *= 0.0; hatr = 0
 		hat.global_transform = Transform3D(Basis(Vector3(1, 0.3, 0).normalized(), hatr), hatp)
-	aimk = lerpf(aimk, 1.0 if (s.aim or s.fire or bs > 0.25) else 0.0, 1 - exp(-13 * dt))
-	# ---- Beine
-	var moving := clampf(sp / 1.6, 0, 1); var run := clampf((sp - 3.5) / 4.0, 0, 1); var stride := lerpf(0.75, 1.75, clampf(sp / 9.0, 0, 1))
+	aimk = lerpf(aimk, 1.0 if (s.aim or s.fire or bs > 0.25) else 0.0, 1 - exp(-20 * dt))
+	# ---- Gang: Vorlage plus Schwung
+	var moving := clampf(sp / 1.6, 0, 1); var run := clampf((sp - 3.5) / 4.0, 0, 1); var stride := lerpf(0.72, 1.75, clampf(sp / 9.0, 0, 1))
+	var acc := (sp - spo) / maxf(dt, 0.001); spo = sp; skid = lerpf(skid, 1.0 if acc < -16 and sp > 0.8 and s.grounded and not s.aim else 0.0, 1 - exp(-16 * dt)); duckk = lerpf(duckk, 1.0 if s.duck else 0.0, 1 - exp(-14 * dt))
 	var op_ := ph; ph += sp * dt / stride * PI
 	if s.grounded and moving > 0.5 and stepcb.is_valid() and floorf(op_ / PI) != floorf(ph / PI): stepcb.call(self, run)
-	var dir := loc.normalized() if sp > 0.05 else Vector3.FORWARD; var hy := HIP + sq * 0.35; var bob := (absf(sin(ph)) * lerpf(0.05, 0.12, run) - 0.05 * run) * moving
-	var bp := Vector3(0, hy + bob, 0); var brot := Vector3(lean.x, 0, lean.z); var feet := [Vector3.ZERO, Vector3.ZERO]; var frot := [0.0, 0.0]; var fyaw := 0.0
-	for i in 2:
-		var sx := 1.0 if i == 0 else -1.0; var a := ph + (0.0 if i == 0 else PI); var f := Vector3(sx * 0.17, 0.1, 0.0)
-		f += dir * (cos(a) * stride * 0.36 * moving); f.y += maxf(0, sin(a)) * lerpf(0.16, 0.34, run) * moving; frot[i] = (-0.5 * maxf(0, sin(a + 0.9)) + 0.35 * maxf(0, cos(a)) * (1.0 if sin(a) > 0 else 0.0)) * moving * (1.0 if loc.z <= 0.5 else -0.6)
-		if moving < 0.05: f += Vector3(sx * 0.03, 0, -0.03 if i == 0 else 0.06)
-		feet[i] = f
-	brot.y = sin(ph) * 0.16 * moving; brot.z += cos(ph) * 0.05 * moving
-	if not s.grounded and s.sit == "" and not s.dead and not s.climb:
-		var k := clampf(s.vel.y / 7.0, -1, 1)
-		for i in 2: var sx := 1.0 if i == 0 else -1.0; feet[i] = Vector3(sx * 0.2, 0.32 + 0.12 * k + (0.14 if i == 0 else 0.0), -0.24 if i == 0 else 0.26); frot[i] = -0.5
-		brot.x += -0.12 * k; bp.y = HIP + 0.05
+	var gt := _gait(loc, sp, run if not s.duck else 0.0, dt); var B := gt.b; var bob := 0.0; var free := 1.0 - aimk
+	if s.grounded and not s.duck and sp > 0.6: B = Basis.from_euler(Vector3(-0.2 * run * free * clampf(-loc.z / sp, -0.4, 1), sin(ph + 0.4) * 0.24 * free * run, cos(ph) * 0.13 * run)) * B; bob = -cos(ph * 2 - 0.9) * 0.08 * run
+	if skid > 0.02 and not s.duck: B = B.slerp(Basis.from_euler(Vector3(0.42, 0, 0.08 * sin(t * 22))), skid * 0.8)
+	if s.duck: bob = -0.03 * cos(ph * 2) * moving
+	var be := B.get_euler(); be.y *= 0.35 if s.duck else lerpf(1.0, 0.6, aimk); var brot := Vector3(be.x + lean.x, be.y, be.z + lean.z); var hy: float = gt.y; if s.duck: hy = minf(hy, 0.5)
+	var bp := Vector3(0, hy + sq * 0.35 + bob, 0); var feet: Array = [gt.f[0], gt.f[1]]; var frot: Array = [asin(clampf(gt.fr[0], -1, 1)), asin(clampf(gt.fr[1], -1, 1))]
 	var breath := sin(t * 2.1 + seed_) * 0.012 * (1 - moving); bp.y += breath
-	# ---- Hände: Grundhaltung mit Armschwung
-	var H := [Vector3(0.42 * fat, 0.12, -0.05), Vector3(-0.42 * fat, 0.12, -0.05)]; var pole := [Vector3(0.7, -0.4, 0.8), Vector3(-0.7, -0.4, 0.8)]; var hrot := [Basis.IDENTITY, Basis.IDENTITY]; var open := [false, false]; var hx := Vector3(clampf(s.pitch, -0.7, 0.7), 0, 0); var pr := ""; var ps := Vector3.ZERO; var prb := Basis.IDENTITY; var showgun := s.weapon != ""
+	if s.act != "" or s.carry != "" or s.sit != "" or s.dead or s.climb: brot = Vector3(lean.x, 0, lean.z) + Vector3(0, sin(ph) * 0.16 * moving, cos(ph) * 0.05 * moving)
+	# ---- Hände: Armschwung der Vorlage, beim Rennen weiter ausgeholt
+	var H: Array = [gt.h[0], gt.h[1]]; var pole: Array = [gt.pole[0], gt.pole[1]]; var hrot := [Basis.IDENTITY, Basis.IDENTITY]; var open := [false, false]; var hx := Vector3(clampf(s.pitch, -0.7, 0.7), 0, 0); var pr := ""; var ps := Vector3.ZERO; var prb := Basis.IDENTITY; var showgun := s.weapon != ""
 	for i in 2:
-		var sx := 1.0 if i == 0 else -1.0; var a := cos(ph + (PI if i == 0 else 0.0)) * moving
-		H[i] += Vector3(-sx * 0.05 * absf(a), absf(a) * lerpf(0.05, 0.22, run) + 0.1 * run, -a * lerpf(0.2, 0.36, run)); hrot[i] = Basis.from_euler(Vector3(0.2 - a * 0.5, 0, 0))
-		H[i].y += sin(t * 2.1 + seed_ + 0.5) * 0.015
+		var sx := 1.0 if i == 0 else -1.0
+		if s.grounded and not s.duck: H[i] += (H[i] - Vector3(sx * 0.42, 0.15, 0)) * 0.45 * run; feet[i] *= Vector3(1, 1, 1.0 + 0.25 * run)
+		H[i].x += sx * (fat - 1.0) * 0.4; hrot[i] = Basis.from_euler(Vector3(0.2 - sin(ph + PI * i) * 0.4 * run, 0, 0))
+		if s.duck and s.weapon != "" and i == 0 and not s.two: H[0] = Vector3(0.32, 0.2, -0.5)
 	if not s.grounded and s.sit == "" and not s.climb:
 		var fl := clampf(-s.vel.y / 8.0, 0, 1)
-		for i in 2: var sx := 1.0 if i == 0 else -1.0; H[i] = Vector3(sx * 0.62, 0.62 + sin(t * 17 + i * 2.0) * 0.16 * fl, -0.12 + cos(t * 17 + i * 2.0) * 0.16 * fl); open[i] = true
+		for i in 2: var sx := 1.0 if i == 0 else -1.0; H[i] = H[i].lerp(Vector3(sx * 0.62, 0.66 + sin(t * 17 + i * 2.0) * 0.16, -0.12 + cos(t * 17 + i * 2.0) * 0.16), maxf(0.35, fl)); open[i] = true
 	var gunb := Basis.IDENTITY; var gunp := Vector3.ZERO
 	if showgun and s.carry == "" and s.act == "" and not s.climb:
-		var pit := clampf(s.pitch, -1.1, 1.1) + recup; var rb := Basis.from_euler(Vector3(pit, 0, 0) - Vector3(brot.x, 0, 0)); var low := 1.0 - aimk; var two := s.two
-		var g := (Vector3(0.2, 0.44, -0.36) if two else Vector3(0.24, 0.6, -0.56)); g = Vector3(0, 0.5, 0) + rb * (g - Vector3(0, 0.5, 0)); g += rb * Vector3(0, 0, 1) * rec * (0.7 if two else 1.0)
-		var idle := Vector3(0.24, 0.26 + bob * 0.4, -0.38) if two else Vector3(0.42 * fat, 0.2 + bob * 0.4, -0.25); var ib := Basis.from_euler(Vector3(-0.35, 0.75, 0) if two else Vector3(-0.55 - sin(ph) * 0.15 * moving, 0.0, 0)); var run2 := run * low
-		if two: ib = ib.slerp(Basis.from_euler(Vector3(0.5, 0.9, 0)), run2); idle.y += 0.12 * run2
-		gunp = idle.lerp(g, aimk); gunb = ib.slerp(rb, aimk); brot.y += (-0.32 if two else -0.42) * aimk; gunp = gunp.rotated(Vector3.UP, 0.32 * aimk if two else 0.42 * aimk); gunb = Basis(Vector3.UP, 0.32 * aimk if two else 0.42 * aimk) * gunb
-		H[0] = gunp + gunb * Vector3(0.0, -0.1, 0.03); hrot[0] = gunb; pole[0] = Vector3(0.9, -0.7, 0.4)
+		var pit := clampf(s.pitch, -1.1, 1.1) + recup * 1.5; var two := s.two; var Bi := Basis.from_euler(brot).inverse(); var rb := Bi * Basis.from_euler(Vector3(pit, 0, 0))
+		var tw := (-0.32 if two else -0.3) * aimk; brot.y += tw; Bi = Basis.from_euler(brot).inverse(); rb = Bi * Basis.from_euler(Vector3(pit, 0, 0))
+		var g := Vector3(0, 0.45, 0) + Basis.from_euler(Vector3(pit, 0, 0)) * ((Vector3(0.22, -0.02, -0.4) if two else Vector3(0.26, 0.04, -0.6)) + Vector3(0, 0, rec * (0.8 if two else 1.3))); g = Bi * g
+		var ib := Basis.from_euler(Vector3(-0.35, 0.75, 0) if two else Vector3(-0.15 + 0.4 * run - sin(ph) * 0.2 * moving, 0.0, 0)); var idle: Vector3 = Vector3(0.24, 0.26 + bob * 0.4, -0.38) if two else H[0] + ib * Vector3(0, 0.1, -0.03); var run2 := run * (1.0 - aimk)
+		if two: ib = ib.slerp(Basis.from_euler(Vector3(0.5, 0.9, 0)), run2); idle.y += 0.12 * run2 + 0.05 * sin(ph * 2) * run2
+		if s.duck: ib = Bi * Basis.from_euler(Vector3(0.05, 0.5 if two else 0.0, 0.1 * sin(ph))); idle = Bi * Vector3(0.3, 0.42, -0.45)
+		gunp = idle.lerp(g, aimk); gunb = ib.orthonormalized().slerp(rb.orthonormalized(), aimk)
+		H[0] = gunp + gunb * Vector3(0.0, -0.1, 0.03); hrot[0] = gunb; if two or aimk > 0.3 or s.duck: pole[0] = Vector3(0.9, -0.7, 0.4)
 		if two: H[1] = gunp + gunb * Vector3(-0.02, -0.04, -0.36); hrot[1] = gunb * Basis(Vector3.BACK, -0.6); pole[1] = Vector3(-0.8, -0.8, 0.0)
 		elif aimk > 0.4: H[1] = H[1].lerp(gunp + gunb * Vector3(-0.06, -0.13, 0.03), e(0.4, 1, aimk) if s.aim else 0.0)
 		if rel < 1:
@@ -168,15 +186,23 @@ func update(dt: float) -> void:
 		if give < 1: var k := e(0, 0.3, give) - e(0.7, 1, give); H[0] = H[0].lerp(Vector3(0.08, 0.5, -0.78), k); brot.x -= 0.25 * k; if ice: ice.visible = true; ice.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 1.1), H[0] + Vector3(0, 0.02, -0.02))
 		elif ice: ice.visible = false
 	elif s.sit == "gun": showgun = false; H = [Vector3(0.12, 0.42, -0.5), Vector3(-0.12, 0.42, -0.5)]; brot.x += rec * 1.2; feet = [Vector3(0.28, 0.1, 0.1), Vector3(-0.28, 0.1, -0.1)]
-	if s.climb: H = [Vector3(0.28, 1.05, -0.35), Vector3(-0.28, 0.9 + 0.1 * sin(t * 20), -0.35)]; feet = [Vector3(0.2, 0.35 + 0.15 * sin(t * 18), -0.2), Vector3(-0.2, 0.35 - 0.15 * sin(t * 18), -0.2)]; brot.x -= 0.25
+	if s.climb:
+		showgun = false
+		if clt <= 0.0: cly = s.pos.y
+		clt += dt; var k := clampf(clt / 0.45, 0, 1); var ey := maxf(0.0, s.ch - (s.pos.y - cly)); brot = Vector3(lerpf(0.15, -0.75, e(0.2, 0.8, k)), 0, 0.12 * sin(k * 22)); hx = Vector3(0.35, 0, 0); bp.y = HIP - 0.08 * sin(k * PI); var Bi := Basis.from_euler(brot).inverse()
+		for i in 2:
+			var sx := 1.0 if i == 0 else -1.0; H[i] = Bi * (Vector3(sx * 0.3, ey + 0.05, -0.42) - Vector3(0, bp.y, 0)); pole[i] = Vector3(sx, 0.2, 0.6); open[i] = true; var w := k * 20 + i * PI; feet[i] = Vector3(sx * 0.18, 0.3 + 0.2 * sin(w), -0.12 + 0.12 * cos(w)); frot[i] = 0.5
+		if k > 0.6: feet[0] = (feet[0] as Vector3).lerp(Vector3(0.3, 0.32, -0.32), e(0.6, 0.95, k))
+	else: clt = 0.0
 	if s.scared: H = [Vector3(0.4, 0.98 + 0.12 * sin(t * 19), -0.05), Vector3(-0.4, 0.98 + 0.12 * cos(t * 21), -0.05)]; open = [true, true]; showgun = false
 	if mood != "" and not s.scared and not s.dead: var mo := _mood(H, open, feet, dt); bp.y += mo[0]; brot += mo[1]; hx += mo[2]; showgun = false
 	brot.x += pain * 0.22 * sin(pain * 9); brot.z += pain * 0.1
 	# ---- Rolle, Umfallen, Aufspringen
-	var whole := Transform3D.IDENTITY
+	var whole := Transform3D.IDENTITY; var sqr := -cos(ph * 2 - 0.9) * 0.08 * run if s.grounded and s.sit == "" and not s.dead and not s.duck else 0.0
 	if s.roll > 0:
-		var q := 1.0 - s.roll / 0.5; var ax := Vector3(loc.z, 0, -loc.x).normalized() if sp > 0.5 else Vector3.LEFT; whole = Transform3D(Basis(ax, q * TAU), Vector3(0, 0.55, 0)) * Transform3D(Basis.IDENTITY, Vector3(0, -0.62, 0)); bp.y = 0.5; brot = Vector3(-0.8, 0, 0); hx.x = -0.7; showgun = false
-		feet = [Vector3(0.18, 0.28, -0.2), Vector3(-0.18, 0.28, -0.2)]; H = [Vector3(0.22, 0.1, -0.42), Vector3(-0.22, 0.1, -0.42)]
+		rt_ += dt; var q := clampf(rt_ / 0.5, 0, 1); var ax := Vector3(loc.z, 0, -loc.x).normalized() if sp > 0.5 else Vector3.LEFT; whole = Transform3D(Basis(ax, e(0, 1, q) * TAU), Vector3(0, 0.62 + sin(q * PI) * 0.18, 0)) * Transform3D(Basis.IDENTITY, Vector3(0, -0.6, 0)); bp.y = 0.5; brot = Vector3(-0.85, 0, 0); hx.x = -0.7; showgun = false; sqr = -0.12
+		feet = [Vector3(0.17, 0.3, -0.2), Vector3(-0.17, 0.3, -0.2)]; H = [Vector3(0.24, 0.05, -0.42), Vector3(-0.24, 0.05, -0.42)]; frot = [0.0, 0.0]
+	else: rt_ = 0.0
 	if s.dead:
 		showgun = false; var k := e(0, 0.75, fall); var b := sin(clampf((fall - 0.7) / 0.3, 0, 1) * PI) * 0.07; whole = Transform3D(Basis(Vector3.RIGHT, k * PI / 2), Vector3(0, 0.36 * k + b + sin(k * PI) * 0.25, 0.3 * k)); bp.y = HIP; brot = Vector3.ZERO; hx = Vector3(0.2, sin(seed_) * 0.5, 0)
 		feet = [Vector3(0.28, 0.12 + 0.1 * sin(k * PI), 0.0), Vector3(-0.24, 0.14, -0.1 * k)]; H = [Vector3(0.62, 0.55, 0.05), Vector3(-0.6, 0.62, 0.05)]; open = [true, true]; frot = [-0.6, -0.4]
@@ -184,9 +210,12 @@ func update(dt: float) -> void:
 	elif up < 1:
 		var k := 1.0 - e(0, 0.45, up); var j := sin(clampf(up / 0.8, 0, 1) * PI); whole = Transform3D(Basis(Vector3.RIGHT, k * PI / 2), Vector3(0, 0.36 * k + j * 0.75, 0)); H = [Vector3(0.45, 0.6 + 0.5 * j, -0.1), Vector3(-0.45, 0.6 + 0.5 * j, -0.1)]; open = [true, true]; showgun = up > 0.8
 	# ---- Zusammensetzen
-	var sc := Vector3(1.0 - sq * 0.55, 1.0 + sq, 1.0 - sq * 0.55); body.transform = whole * Transform3D(Basis.from_euler(brot).scaled_local(sc), bp)
+	var st2 := clampf(sq + sqr, -0.42, 0.38); var sc := Vector3(1.0 - st2 * 0.6, 1.0 + st2, 1.0 - st2 * 0.6); body.transform = whole * Transform3D(Basis.from_euler(brot).scaled_local(sc), bp)
 	_show(s.weapon if showgun else "", pr); gun.transform = Transform3D(gunb, gunp); prop.transform = Transform3D(prb, ps)
-	head.transform = Transform3D(Basis.from_euler(Vector3(hx.x * 0.75 - brot.x * 0.8, hx.y - brot.y * 0.75, sin(t * 1.3 + seed_) * 0.02 - lean.z * 0.5)), Vector3(0, 0.78 + sq * 0.12, 0.03)); if not hatfly: hat.position.y = maxf(0, sqv * 0.012 if sqv > 0 else 0.0) + maxf(0, -vy) * 0.008 * (0.0 if s.grounded else 1.0)
+	# Kopf hält den Blick und kommt etwas später nach
+	var ht := -cos(ph * 2) * 0.08 * run + clampf(acc * 0.004, -0.15, 0.15) if s.sit == "" and not s.dead else 0.0; hsv += ((ht - hs) * 160 - hsv * 11) * dt; hs = clampf(hs + hsv * dt, -0.4, 0.4); var tuck := 1.0 if s.roll > 0 else 0.0
+	head.transform = Transform3D((Basis.from_euler(brot * 0.9).inverse() if tuck == 0.0 else Basis.IDENTITY) * Basis.from_euler(Vector3(hx.x * 0.75 + hs, hx.y, sin(t * 1.3 + seed_) * 0.02 - lean.z * 0.5)), Vector3(0, 0.78 + st2 * 0.14 - 0.2 * tuck, 0.03 - 0.12 * tuck))
+	if not hatfly: hat.position.y = maxf(0, hsv * 0.025) + maxf(0, -vy) * 0.02 * (0.0 if s.grounded else 1.0); hat.rotation.x = clampf(-hsv * 0.05, -0.3, 0.3)
 	var hk := 1 - exp(-(38.0 if aimk > 0.5 else 24.0) * dt)
 	for i in 2:
 		var sx := 1.0 if i == 0 else -1.0; h0[i] = h0[i].lerp(H[i], hk); if gun.get_child_count() and (i == 0 or s.two) and rel >= 1: h0[i] = H[i]
