@@ -1,5 +1,5 @@
 extends Node3D
-# Vergleichsfilm: stil je Datei (jetzt, a, b, c). Aufruf mit --write-movie, Argumente: stil familie
+# Film aller Bewegungen einer Figur. Aufruf mit --write-movie, Argumente: waffe familie
 var p: Puppet; var stil := "jetzt"; var T := 0.0; var pos := Vector3.ZERO; var vel := Vector3.ZERO; var yaw := 0.0; var gr := true; var cz := 0.0; var cst := -1.0; var shots := 0; var cam: Camera3D; var cp := Vector3.ZERO; var L: Label; var puffs: Array = []; var fl: MeshInstance3D; var n := 0
 const CZ := 1.15
 func sim(t: float, dt: float, real: bool) -> Dictionary:
@@ -41,29 +41,23 @@ func _ready() -> void:
 	while tt < 12.3: sim(tt, 1 / 60.0, false); tt += 1 / 60.0
 	cz = cst; pos = Vector3.ZERO; vel = Vector3.ZERO; cst = -1.0; gr = true
 	var K := MeshInstance3D.new(); var km := BoxMesh.new(); km.size = Vector3(2.4, CZ, 2.4); K.mesh = km; var kk := StandardMaterial3D.new(); kk.albedo_color = Color("8f5a2c"); K.material_override = kk; K.position = Vector3(0, CZ / 2, cz - 0.42 - 1.2); add_child(K)
-	if stil == "jetzt": p = Puppet.new()
-	else:
-		p = StilPuppet.new(); p.stil = stil
-		if stil != "b": var y := Kay.new(); add_child(y); p.kay = y
+	p = Puppet.new()
 	add_child(p); p.setup(fam); p.st.weapon = "pistol"
 	fl = MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.13; sm.height = 0.26; fl.mesh = sm; var mm := StandardMaterial3D.new(); mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mm.albedo_color = Color("fff0a0"); fl.material_override = mm; fl.visible = false; add_child(fl)
 	cam = Camera3D.new(); cam.fov = 34; add_child(cam); cam.make_current(); L = Label.new(); L.position = Vector2(20, 14); L.add_theme_font_size_override("font_size", 52); L.add_theme_color_override("font_outline_color", Color("3a2030")); L.add_theme_constant_override("outline_size", 12); add_child(L)
-const NAME := {"jetzt": "Jetzt (3.2)", "a": "A  Vorlage", "b": "B  Trickfilm", "c": "C  Mischung"}
 func _process(_d: float) -> void:
 	var dt := 1 / 60.0
 	for i in 2:
 		var r := sim(T, dt, true); T += dt; var s: Puppet.S = p.st; s.pos = pos; s.vel = vel; s.grounded = gr; s.yaw = 0.0
-		if stil == "jetzt": s.aim = r.m == "aim"; s.roll = 0.5 * (1 - r.q) if r.m == "roll" else 0.0; s.climb = r.m == "climb"; s.two = false
-		else: p.mode = r.m; p.mp = r.q; p.edge = Vector3(pos.x, CZ, cz - 0.42)
+		s.aim = r.m == "aim"; s.roll = maxf(0.01, 0.5 * (1 - r.q)) if r.m == "roll" else 0.0; s.climb = r.m == "climb"; s.duck = r.m == "crouch"; s.ch = CZ; s.weapon = stil if D.WEAPONS.has(stil) else "pistol"; s.two = D.WEAPONS[s.weapon].two
 		if r.m == "aim" and T > 4.45 and int((T - 4.45) / 0.24) >= shots:
-			shots += 1; if stil == "jetzt": p.on_shot("pistol")
-			else: p.shot()
+			shots += 1; p.on_shot(p.st.weapon)
 			fl.visible = true; n = 2
 		p.update(dt)
 	n -= 1; if n < 0: fl.visible = false
 	fl.global_position = p.gun.global_transform * Vector3(0, 0.03, -0.42)
 	var look := Vector3(pos.x * 0.5, pos.y * 0.6, pos.z); cp = look if T < 0.05 else cp.lerp(look, 0.35); cam.position = cp + Vector3(4.9, 1.7, -4.3); cam.look_at(cp + Vector3(0, 0.78, 0))
 	var c := ""
-	for x in [[0, "Stehen"], [0.7, "Rennen"], [3.0, "Bremsen"], [4.1, "Schießen"], [7.0, "Rennen"], [7.6, "Rolle"], [8.4, "Rennen"], [9.1, "Ducken" if stil != "jetzt" else "Ducken (fehlt noch)"], [11.6, "Rennen"], [12.1, "Klettern"], [13.1, "Springen"], [14.2, "Stehen"]]: if T >= x[0]: c = x[1]
-	L.text = NAME[stil] + "\n" + c
+	for x in [[0, "Stehen"], [0.7, "Rennen"], [3.0, "Bremsen"], [4.1, "Schießen"], [7.0, "Rennen"], [7.6, "Rolle"], [8.4, "Rennen"], [9.1, "Ducken"], [11.6, "Rennen"], [12.1, "Klettern"], [13.1, "Springen"], [14.2, "Stehen"]]: if T >= x[0]: c = x[1]
+	L.text = "Im Spiel\n" + c
 	if T > 15.2: get_tree().quit()

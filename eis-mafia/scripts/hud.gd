@@ -218,6 +218,7 @@ func _gear(W: float, H: float) -> void:
 	if me.veh >= 0 and me.seat < 2 and s.vehs[me.veh].kind == "truck": return
 	if me.veh >= 0: return
 	for i in 4:
+		if i == 0 and me.veh < 0 and not me.inside() and me.alive and not (tut.has("duck") and tut.has("sicht")): txt(Vector2(W / 2, H - 76), "C ducken, beim Rennen rollen     V Ich-Sicht     Leertaste springen und klettern", 17, CR, 1)
 		var r := Rect2(W / 2 - 238 + i * 121, H - 58, 113, 42); var has := i < me.items.size(); rr(r, Color(CR, 0.95) if has else Color(INK, 0.35), 12, 3 if has else 2, INK); if has: txt(r.position + Vector2(9, 27), str(i + 1), 18, Ui.PINK, 0, true, 0); txt(r.position + Vector2(65, 27), {"pills": "Pillen", "medkit": "Medkit", "defi": "Defi", "repair": "Werkzeug", "pick": "Dietrich"}[me.items[i]], 17, INK, 1, false, 0)
 func _prompts(W: float, H: float) -> void:
 	if not me.act.is_empty():

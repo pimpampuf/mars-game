@@ -39,6 +39,9 @@ var in_veh := -1            # Leiche liegt im Wagen
 var climb := 0.0
 var climb_to := Vector3.ZERO
 var land := 0.0
+var duck := false            # geduckt: kleiner, langsamer, genauer
+var jbuf := 0.0              # Sprung kurz vor dem Aufkommen gedrückt
+var climb_d := 0.45; var climb_a := Vector3.ZERO; var climb_v := Vector3.ZERO   # Hochziehen an Zaun, Mauer oder Kiste
 var kills := 0; var deaths := 0; var revives := 0; var served := 0
 var bot: RefCounted = null
 var net_t := 0.0
@@ -50,20 +53,29 @@ var fire := false
 var thr := 0.0; var steer := 0.0; var hb := false; var nitro := false
 
 func inside() -> bool: return roof >= 0 and lp.y < 1.0   # läuft hinten im Eiswagen herum
-func eye() -> Vector3: return pos + Vector3(0, 1.55, 0)
+func eye() -> Vector3: return pos + Vector3(0, 1.0 if duck else 1.55, 0)
+func body() -> Vector3: return pos + Vector3(0, 0.7 if duck else 1.2, 0)   # dahin zielen Bots
 func aimdir() -> Vector3: return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
 func speed() -> float:
 	if not act.is_empty() and act.k != "pills": return 0.0 if act.k in ["medkit", "repair"] else 2.0
-	var s := 5.2
-	if not carry.is_empty(): s = (7.2 if sprint and act.is_empty() else 3.9) if carry.k == "tub" else 3.2   # mit Leichen bleibt man langsam
-	elif aim: s = 3.6
-	elif sprint and act.is_empty(): s = 8.2
-	if act.get("k", "") == "pills": s = 7.2 if sprint and carry.is_empty() else minf(s, 4.0)
+	var s := 5.8
+	if not carry.is_empty(): s = (7.6 if sprint and act.is_empty() else 4.2) if carry.k == "tub" else 3.2   # mit Leichen bleibt man langsam
+	elif duck: s = 2.6 if aim else 3.3
+	elif aim: s = 4.0
+	elif sprint and act.is_empty(): s = 9.0
+	if act.get("k", "") == "pills": s = 7.6 if sprint and carry.is_empty() and not duck else minf(s, 4.0)
 	return s * (1.25 if boost.has("speed") else 1.0)
 
 func step(dt: float, s) -> void:
 	cool = maxf(0, cool - dt); melee_t = maxf(0, melee_t - dt); land = maxf(0, land - dt)
+	if not alive or veh >= 0 or inside(): duck = false
 	if not alive or veh >= 0: return
+	if climb > 0.0 and roof < 0:
+		# erst hoch, dann hinüber, Schwung bleibt erhalten
+		climb -= dt; var k := 1.0 - clampf(climb / climb_d, 0, 1); var old_ := pos
+		pos = Vector3(climb_a.x, 0, climb_a.z).lerp(Vector3(climb_to.x, 0, climb_to.z), smoothstep(0.5, 1.0, k)) + Vector3(0, lerpf(climb_a.y, climb_to.y, smoothstep(0.0, 0.72, k)), 0); vel = (pos - old_) / maxf(dt, 0.001); jump = false; grounded = false
+		if climb <= 0.0: climb = 0.0; pos = climb_to; vel = climb_v; air = 0
+		return
 	if climb > 0.0:
 		climb -= dt; if climb <= 0.0: landed = 5.0
 		var v = s.vehs[roof]
@@ -71,7 +83,7 @@ func step(dt: float, s) -> void:
 		if climb <= 0.0: lp = climb_to; grounded = true
 		return
 	var want := mv * speed(); var r := 0.4
-	if roll > 0.0: roll -= dt; want = rdir * 10.5
+	if roll > 0.0: roll -= dt; want = rdir * 11.5
 	if roof >= 0:
 		var v = s.vehs[roof]
 		if v.dead: roof = -1; grounded = false; return
@@ -93,11 +105,15 @@ func step(dt: float, s) -> void:
 		if jump and roof >= 0: _jump(v.vel3(), s)
 		jump = false
 		return
-	var k := 14.0 if grounded else 2.2
+	var k := (22.0 if mv.length() > 0.1 else 17.0) if grounded else 4.5
 	var hv := Vector3(vel.x, 0, vel.z).lerp(want, 1.0 - exp(-k * dt)); vel.x = hv.x; vel.z = hv.z
-	if jump:
-		jump = false
-		if grounded:
+	jbuf = maxf(0, jbuf - dt)
+	if jump: jbuf = 0.14
+	jump = false
+	if jbuf > 0.0:
+		if roll <= 0.0 and carry.is_empty() and act.is_empty() and _mantle(s): return
+		if grounded or (air < 0.1 and vel.y <= 0.0):
+			jbuf = 0.0; duck = false
 			# am Wagen hochziehen
 			for v in s.vehs:
 				if v.dead or v.kind == "moped" or absf(v.vel.length()) > 7: continue
@@ -213,9 +229,28 @@ func _jump(base: Vector3, s) -> void:
 			var t := (up + sqrt(disc)) / 21.0; var goal: Vector3 = tgt.pos + tgt.vel3() * t
 			var near: Vector3 = tgt.to_local(pos); near = tgt.to_world(Vector3(0, 0, clampf(near.z, -0.8, tgt.hl - 1.2))) + tgt.vel3() * t
 			goal = near; vel.x = (goal.x - pos.x) / t; vel.z = (goal.z - pos.z) / t
+# Vor einem Hindernis zwischen Knie und Reichweite: hochziehen. Dünne Zäune überklettert man in einem Zug
+func _mantle(s) -> bool:
+	var d := mv.normalized() if mv.length() > 0.1 else D.fwd(yaw); var c: City = s.city
+	for i in 5:
+		var q := pos + d * (0.5 + i * 0.16); var h: float = c.floor_y(Vector3(q.x, pos.y + 1.75, q.z), 0.0)
+		if h < pos.y + 0.55: continue
+		if h > 2.35: return false   # Hausdächer bleiben tabu
+		var goal := Vector3(q.x, h, q.z) + d * 0.3; var over := pos + d * (0.5 + i * 0.16 + 1.15); var fl: float = c.floor_y(Vector3(over.x, h, over.z), 0.3)
+		var thin := fl < h - 0.4 and _fits(c, Vector3(over.x, h, over.z))
+		if thin: goal = Vector3(over.x, h + 0.02, over.z)
+		elif not _fits(c, goal): return false
+		var o := Vector3(pos.x, h + 0.3, pos.z); var w := goal - pos; w.y = 0; var l := w.length()
+		for y in [0.3, 1.0, 1.6]: if c.ray(Vector3(o.x, h + y, o.z), w / l, l + 0.25) < l + 0.2: return false
+		if c.ceil_y(pos, pos.y + 1.8) < h + 1.8: return false
+		for v in s.vehs: if v.pos.distance_squared_to(goal) < 40.0 and not v.dead and v.top_at(v.to_local(goal)) > 0.0: return false
+		climb_d = 0.3 + 0.14 * (h - pos.y); climb = climb_d; climb_a = pos; climb_to = goal; climb_v = d * (speed() * 0.85 if mv.length() > 0.1 else 1.0); grounded = false; jbuf = 0.0; duck = false; air = 0; return true
+	return false
+func _fits(c: City, q: Vector3) -> bool:
+	var w := c.push(q, 0.32, q.y, 1.8, 0.12); return absf(w.x - q.x) + absf(w.z - q.z) < 0.02 and c.ceil_y(q, q.y + 0.2) > q.y + 1.8
 func dodge() -> void:
 	if roll > 0 or not grounded or veh >= 0 or not carry.is_empty() or roof >= 0 or not alive: return
-	roll = 0.5; rdir = mv.normalized() if mv.length() > 0.1 else D.fwd(yaw)
+	duck = false; roll = 0.5; rdir = mv.normalized() if mv.length() > 0.1 else D.fwd(yaw)
 func pack() -> Array:
 	return [id, pos, vel, yaw, pitch, (1 if alive else 0) | (2 if grounded else 0) | (4 if aim else 0) | (8 if roll > 0 else 0) | (16 if climb > 0 else 0) | (32 if fire else 0) | (64 if sprint else 0), roof, lp, veh, seat]
 func unpack(a: Array, own: bool) -> void:

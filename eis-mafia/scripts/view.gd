@@ -26,6 +26,7 @@ func before_tick() -> void:
 	for i in prev_c.size(): prev_c[i][0] = s.chrs[i].pos; prev_c[i][1] = s.chrs[i].yaw
 	for i in prev_v.size(): prev_v[i][0] = s.vehs[i].pos; prev_v[i][1] = s.vehs[i].yaw
 func vpos(v: Veh, a: float) -> Vector3: var o: Vector3 = prev_v[v.id][0]; return v.pos if o.distance_squared_to(v.pos) > 16 else o.lerp(v.pos, a)
+var fp := false              # Ich-Sicht zu Fuß
 var ego := -1                 # Wagen, in dem man gerade in Ich-Sicht steckt
 func inpos(id: int, l: Vector3) -> Vector3: return (vv[id] as VehView).frame() * l
 func cpos(c: Chr, a: float) -> Vector3:
@@ -44,10 +45,10 @@ func update(dt: float, a: float) -> void:
 		w.update(dt, p, lerp_angle(prev_v[v.id][1], v.yaw, a), fx, near, gu.aimdir() if gu else Vector3.ZERO, gu != null, v.door > s.time)
 	for c in s.chrs:
 		var p: Puppet = pup[c.id]; var q := p.st; var pos := cpos(c, a); var d := pos.distance_squared_to(cp)
-		var v: Veh = s.vehs[c.veh] if c.veh >= 0 else null; var hid: bool = (v != null and v.kind != "moped" and v.kind != "truck") or (s.box_of(c) >= 0 and d > 1400) or (c == me and ego >= 0) or (ego >= 0 and me and c.team == me.team and c.alive and s.box_of(c) == ego and Vector2(pos.x - cp.x, pos.z - cp.z).length() < 0.62) or c.in_veh >= 0 or d > 22500 or (c.team < D.N and s.out[c.team] and not c.alive and false)
+		var v: Veh = s.vehs[c.veh] if c.veh >= 0 else null; var hid: bool = (v != null and v.kind != "moped" and v.kind != "truck") or (s.box_of(c) >= 0 and d > 1400) or (c == me and (ego >= 0 or fp)) or (ego >= 0 and me and c.team == me.team and c.alive and s.box_of(c) == ego and Vector2(pos.x - cp.x, pos.z - cp.z).length() < 0.62) or c.in_veh >= 0 or d > 22500 or (c.team < D.N and s.out[c.team] and not c.alive and false)
 		p.visible = not hid
 		if hid: q.pos = pos; continue
-		q.pos = pos; q.yaw = c.yaw; q.pitch = c.pitch; q.vel = c.vel; q.grounded = c.grounded or c.climb > 0; q.aim = c.aim; q.weapon = c.weapon; q.two = D.WEAPONS[c.weapon].two; q.roll = c.roll; q.climb = c.climb > 0; q.fire = c.cool > 0 and c.weapon != "launcher" and c.act.is_empty() and D.WEAPONS[c.weapon].auto; q.held = c.held_by >= 0; q.sit = ""; q.steer = 0
+		q.pos = pos; q.yaw = c.yaw; q.pitch = c.pitch; q.vel = c.vel; q.grounded = c.grounded or c.climb > 0; q.aim = c.aim; q.weapon = c.weapon; q.two = D.WEAPONS[c.weapon].two; q.roll = c.roll; q.climb = c.climb > 0; q.duck = c.duck; q.ch = c.climb_to.y - c.climb_a.y if c == me and c.roof < 0 else 1.2 if c.roof < 0 else 3.0; q.fire = c.cool > 0 and c.weapon != "launcher" and c.act.is_empty() and D.WEAPONS[c.weapon].auto; q.held = c.held_by >= 0; q.sit = ""; q.steer = 0
 		q.act = c.act.get("k", ""); q.actp = c.act.t / maxf(0.01, c.act.d) if q.act != "" else 0.0
 		if q.act == "revive" and c.items.has("defi"): q.act = "defi"
 		q.carry = "" if c.carry.is_empty() else "corpse" if c.carry.k == "corpse" else c.carry.a; q.dead = not c.alive
@@ -120,7 +121,7 @@ func _cust(dt: float) -> void:
 		if not on.has(id): cu[id].p.visible = false; pool.append(cu[id].p); cu.erase(id)
 func _mz(c: Chr) -> Vector3:
 	var p: Puppet = pup[c.id]
-	if c == me and ego >= 0 and vm: return vm.muzzle(c.weapon)
+	if c == me and (ego >= 0 or fp) and vm: return vm.muzzle(c.weapon)
 	if p.gun.get_child_count(): return p.gun.global_transform * Vector3(0, 0.02, {"pistol": -0.58, "shotgun": -0.92, "smg": -0.85, "rifle": -1.6, "launcher": -0.9}.get(c.weapon, -0.6))
 	return s.muzzle(c)
 func add_shake(p: Vector3, k: float, r := 30.0) -> void: shake = minf(1.0, shake + k * clampf(1 - p.distance_to(cam.global_position) / r, 0, 1))
