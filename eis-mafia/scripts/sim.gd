@@ -873,9 +873,9 @@ func _zurueck(k: Dictionary) -> void:
 func wake(c: Chr, kid: int) -> void:
 	if not c.at_window(): return
 	for k in cust: if k.id == kid and k.veh == c.veh and k.odd == "suff2" and k.st == 1: k.odd = "suff"; k.t = k.wach; ev(["wake", k.id, k.t]); return
-func _inspect(k: Dictionary, v: Veh, good: bool) -> void:
+func _inspect(k: Dictionary, v: Veh, good: bool, bad := 0.0) -> void:
 	ev(["inspect", v.team, k.id, good, k.odd])
-	if not good: popular(City.dist_at(v.pos), v.team, D.ODDS[k.odd].bad)
+	if not good: popular(City.dist_at(v.pos), v.team, bad if bad < 0 else D.ODDS[k.odd].bad)
 func _pick_odd(v: Veh) -> String:
 	var leute: bool = time > D.SAFE and chrs.any(func(c): return c.team == v.team and c.peer != 0); var fams := range(D.N).filter(func(t): return t != v.team and not out[t])
 	var l := D.ODD_PICK.filter(func(o): return ((leute and fams.size()) or not D.ODDS[o].get("leute", false)) and (o != "dieb" or v.tubs.size() > 0)); var sum := 0.0
@@ -975,7 +975,10 @@ func serve(c: Chr, f: String, cupp: int, spr: bool, kid := -1) -> void:
 		var pay := roundi((D.PRICE_ICE + (8 if spr and want[2] else 0) + (4 if f in D.FAMS else 0)) * o.get("pay", 1.0)) + tip; money[tm] += pay
 		var p := D.POP_SPR if spr and want[2] else (0.0 if want[2] else D.POP_OK)
 		if owner[d] >= 0 and owner[d] != tm and f == D.FAMS[owner[d]]: p *= 2.0
-		if k.odd in ["kontrolle", "influ"]: p *= o.good; _inspect(k, v, true)
+		if k.odd == "influ": p *= o.good; _inspect(k, v, true)
+		if k.odd == "kontrolle":
+			if want[2] and not spr: p = 0.0; _inspect(k, v, false, D.ODDS.kontrolle.spr)
+			else: p = o.pop; _inspect(k, v, true)
 		if k.odd == "oma":
 			# zählt erst ewig ihr Kleingeld
 			money[tm] -= pay; k.odd = "oma2"; k.t = 0.0; k.pay = [pay, tip, p]; c.served += 1; stats.served += 1; ev(["serve", c.id, k.id, f, cupp, spr, 0, true, 0, false]); return

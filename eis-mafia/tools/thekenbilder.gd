@@ -42,7 +42,7 @@ func run() -> void:
 		"4":
 			# ohne Bilder: Geld und Beliebtheit für jeden Fall
 			v.cups = 99; v.waffles = 99; set_process(false); m.set_physics_process(false); var d := City.dist_at(v.pos); var T: int = m.me.team; s.pop[d][T] = 60.0
-			for q in [["richtig schnell", "", 1.0, "schoko", 1, true, 20, D.POP_OK], ["richtig langsam", "", 20.0, "schoko", 1, true, 12, D.POP_OK], ["falsche Sorte", "", 1.0, "zitrone", 1, true, 2, maxf(-10.0, D.POP_BAD)], ["falscher Becher", "", 1.0, "schoko", 0, true, 2, maxf(-10.0, D.POP_BAD)], ["Promi ohne Streusel", "promi", 1.0, "schoko", 1, true, 20, D.POP_OK], ["Eilig", "eilig", 1.0, "schoko", 1, true, 44, D.POP_OK], ["Kontrolleur zufrieden", "kontrolle", 1.0, "schoko", 1, true, 20, D.POP_OK * 1.5], ["Kontrolleur falsch", "kontrolle", 1.0, "vanille", 1, true, 2, -10.0], ["Spion bedient", "spion", 1.0, "schoko", 1, true, 20, D.POP_OK], ["Vielfraß erstes Eis", "fress", 1.0, "schoko", 1, true, 20, 0.0]]:
+			for q in [["richtig schnell", "", 1.0, "schoko", 1, true, 20, D.POP_OK], ["richtig langsam", "", 20.0, "schoko", 1, true, 12, D.POP_OK], ["falsche Sorte", "", 1.0, "zitrone", 1, true, 2, maxf(-10.0, D.POP_BAD)], ["falscher Becher", "", 1.0, "schoko", 0, true, 2, maxf(-10.0, D.POP_BAD)], ["Promi ohne Streusel", "promi", 1.0, "schoko", 1, true, 20, D.POP_OK], ["Eilig", "eilig", 1.0, "schoko", 1, true, 44, D.POP_OK], ["Kontrolleur zufrieden", "kontrolle", 1.0, "schoko", 1, true, 20, 14.0], ["Kontrolleur falsch", "kontrolle", 1.0, "vanille", 1, true, 2, -10.0], ["Spion bedient", "spion", 1.0, "schoko", 1, true, 20, D.POP_OK], ["Vielfraß erstes Eis", "fress", 1.0, "schoko", 1, true, 20, 0.0]]:
 				s.cust = []; m.me.cool = 0; s.pop[d][T] = 60.0; var k := cust(0, ["schoko", 1, false], q[1], q[2]); var g: int = s.money[T]; s.serve(m.me, q[3], q[4], false, k.id); var dp: float = s.pop[d][T] - 60.0
 				print("ok     " if s.money[T] - g == q[6] and absf(dp - q[7]) < 0.01 else "FEHLER ", "%s: %d $ (soll %d), Beliebtheit %.0f (soll %.0f), Zustand %d" % [q[0], s.money[T] - g, q[6], dp, q[7], k.st])
 			s.cust = []; m.me.cool = 0; s.pop[d][T] = 60.0; var k := cust(0, ["schoko", 1, false]); var g: int = s.money[T]; s.send_away(m.me, k.id); print("ok     " if s.money[T] == g and is_equal_approx(s.pop[d][T], 60.0 + D.POP_AWAY) and k.st == 4 else "FEHLER ", "Wegschicken")
@@ -51,7 +51,7 @@ func run() -> void:
 			var vor: bool = s.tips.is_empty(); for i in 15: s._customers(0.1)
 			print("ok     " if vor and s.tips.size() == 1 and s.tips.values()[0].v == v.id and not s.tips.has(T) else "FEHLER ", "Spion verrät: ", s.tips)
 			# Kontrolleur wartet zu lange
-			s.cust = []; s.pop[d][T] = 60.0; k = cust(0, ["schoko", 1, false], "kontrolle", 27.0); s._customers(0.1); print("ok     " if k.st == 4 and s.pop[d][T] == 50.0 else "FEHLER ", "Kontrolleur zu lange, Beliebtheit ", s.pop[d][T])
+			s.cust = []; s.pop[d][T] = 60.0; k = cust(0, ["schoko", 1, false], "kontrolle", 15.5); s._customers(0.1); print("ok     " if k.st == 4 and s.pop[d][T] == 50.0 else "FEHLER ", "Kontrolleur zu lange, Beliebtheit ", s.pop[d][T])
 			# Dieb: entwischt, oder wird zu Fuß mit Vorsprung eingeholt (Sprint 9 m/s, erst nach 3 Sekunden)
 			for jagd in [0, 1, 2]:
 				s.cust = []; m.me.cool = 0; if m.me.veh < 0: s.enter(m.me, v, 1)
@@ -63,6 +63,7 @@ func run() -> void:
 					s._customers(0.05); tt += 0.05; weit = maxf(weit, k.p.distance_to(p0))
 					if jagd and tt > 3.0: m.me.pos = m.me.pos.move_toward(k.p, 9.0 * 0.05)
 				ok(weg and v.tubs.size() == (2 if jagd else 1) and s.money[T] == g2 and s.pop[d][T] == b2 and (not jagd or v.tubs.all(func(q): return q.n == (4 if q.f == "schoko" else 3))), "Dieb %s: nach %.1f s, %.0f m weit, Kübel %s" % [["entwischt", "eingeholt", "erschossen"][jagd], tt, weit, v.tubs])
+			s.leave(m.me); s.enter(m.me, v, 1); m.me.cool = 0; v.tubs = [{"f": "schoko", "n": 40}]; s.cust = []; s.pop[d][T] = 90.0; k = cust(0, ["schoko", 1, true], "kontrolle"); s.serve(m.me, "schoko", 1, false, k.id); ok(s.pop[d][T] == 55.0 and k.st == 2, "Kontrolleur ohne Streusel: 90 auf %.0f" % s.pop[d][T])
 			v.tubs = [{"f": "schoko", "n": 40}, {"f": "zitrone", "n": 40}, {"f": "vanille", "n": 40}]
 			# Warten am Platz: Der Unentschlossene ändert die Bestellung, ein normaler Kunde geht nach 26 Sekunden
 			s.cust = []; k = cust(0, ["schoko", 1, false], "wankel", 2.9); s._customers(0.2); print("ok     " if k.want[0] != "schoko" else "FEHLER ", "Unentschlossener will jetzt ", k.want[0]); s.leave(m.me); s.enter(m.me, v, 1); m.me.cool = 0; g = s.money[T]; s.serve(m.me, "schoko", 1, false, k.id); ok(s.money[T] - g > 5, "Altes Eis zählt noch 0,5 s: %+d $" % (s.money[T] - g))

@@ -152,7 +152,7 @@ func _ice(c: Dictionary, k: Dictionary, p: Puppet, dt: float) -> void:
 	elif k.odd == "oma2": p.set_mood("zaehlt")
 	elif k.odd == "dieb2" and k.st == 1: p.set_mood("greift")
 	elif not c.ice.is_empty(): pass
-	elif k.st == 1: p.set_mood({"wankel": "waehlt", "wankel2": "waehlt", "eilig": "eilig", "influ": "filmt", "suff": "lallt", "suff2": "schlaeft", "dieb2": "greift"}.get(k.odd, "warten"))
+	elif k.st == 1: p.set_mood({"kontrolle": "mustert", "wankel": "waehlt", "wankel2": "waehlt", "eilig": "eilig", "influ": "filmt", "suff": "lallt", "suff2": "schlaeft", "dieb2": "greift"}.get(k.odd, "warten"))
 	else: p.set_mood("")
 func _mz(c: Chr) -> Vector3:
 	var p: Puppet = pup[c.id]
@@ -268,6 +268,7 @@ func event(e: Array) -> void:
 		"reach": var k = cu.get(e[2]); if k: snd.at("whoosh", k.pos + Vector3(0, 1.3, 0), 0, 0.8, 20)
 		"caught": var k = cu.get(e[2]); if k: k.p.st.carry = ""; fx.hearts(k.pos + Vector3(0, 2, 0)); snd.at("clank", k.pos, 0, 0.9, 30)
 		"sleep": var k = cu.get(e[1]); if k: snd.at("schleck", k.pos, -2, 0.5, 20)
+		"inspect": var k = cu.get(e[2]); if k and e[4] == "kontrolle": fx.text(k.pos + Vector3(0, 2.3, 0), "KONTROLLE!", Color("8aff6a") if e[3] else Color("ff5a4a"), 1.4); snd.at("order", k.pos, 0, 1.1 if e[3] else 0.6, 30)
 		"wake":
 			var k = cu.get(e[1])
 			for q in s.cust: if q.id == e[1]: q.t = e[2]

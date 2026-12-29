@@ -41,7 +41,7 @@ const ODDS := {
 	"wankel": {"change": 3.0, "twice": 0.2, "old": 0.5}, "wankel2": {},
 	"spion": {"after": 3.0, "dur": 45.0},              # verrät dem nächsten Gegnerteam so lange den Wagen
 	"dieb": {"speed": 6.6, "dur": 18.0, "look": 1.2, "grab": 1.0, "sig": 0.03}, "dieb2": {}, # Sprinten schafft 9 m/s
-	"kontrolle": {"good": 1.5, "bad": -40.0},          # Beliebtheit: Faktor, wenn alles stimmt, und Strafe
+	"kontrolle": {"wait": 15.0, "pop": 14.0, "bad": -45.0, "spr": -35.0},   # Beliebtheit: wenn alles stimmt, bei einem Fehler, ohne gewünschte Streusel
 	"oma": {"name": "Oma", "vis": true, "wait": 45.0, "count": 7.0, "tip": 0.0, "near": 60.0, "sp": 0.6}, "oma2": {"wait": 1e9, "vis": true, "name": "Oma"},
 	"influ": {"name": "Influencer", "vis": true, "pay": 0.0, "good": 2.0, "bad": -51.0, "away": 3.0},   # zahlt nichts, wirbt aber,
 	"suff": {"name": "Betrunken", "vis": true, "tips": [30, 60, 0.03], "sleep": 0.4, "after": 3.0, "lamp": 22.0},
