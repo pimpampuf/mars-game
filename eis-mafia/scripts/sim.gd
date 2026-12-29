@@ -89,6 +89,7 @@ func tick(dt: float) -> void:
 	if host: bots.tick(dt)
 	for c in chrs:
 		if owns_chr(c): c.step(dt, self)
+		elif host: c.cool = maxf(0, c.cool - dt); c.melee_t = maxf(0, c.melee_t - dt)   # Mitspieler laufen bei sich, ihre Abklingzeit zählt trotzdem hier
 		if c.veh >= 0:
 			var v: Veh = vehs[c.veh]; c.pos = v.to_world(seat_pos(v, c.seat)); c.roof = -1; c.vel = v.vel3(); c.grounded = true
 		elif c.roof >= 0 and not owns_chr(c): c.pos = vehs[c.roof].to_world(c.lp)
