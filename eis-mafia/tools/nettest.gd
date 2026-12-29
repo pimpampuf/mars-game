@@ -15,12 +15,20 @@ func run() -> void:
 		ok(m.net.host(), "Port offen"); ok(Net.decode(m.net.code) == Net.local_ip(), "Code %s <-> %s" % [m.net.code, Net.local_ip()]); ok(await until(func(): return m.net.peers.size() == 1, 10), "Mitspieler da"); m.fill = not OS.has_environment("NURWIR"); m.play(true)
 		var c: Chr = m.s.chrs[m.net.peers.values()[0].chr]; ok(c.name == "client" and c.team == 0, "Platz im gleichen Team"); var p0 := c.pos
 		ok(await until(func(): return c.pos.distance_to(p0) > 3, 6), "sieht Mitspieler laufen"); ok(await until(func(): return c.mag < 10, 6), "Schuss kommt an")
+		if m.autotest.has("kampf"):
+			ok(await until(func(): return c.bombs == 0, 20), "Bombe kommt an"); var sm := [0.0, 0]; var zahl := func(): sm[1] += int(c.melee_t > sm[0]); sm[0] = c.melee_t; return m.net.peers.is_empty() or c.weapon == "smg"
+			for i in 400:
+				if zahl.call() or c.mag == 8: break
+				await w(0.02)
+			ok(sm[1] >= 2, "Schläge kommen an: %d" % sm[1]); await until(func(): return c.mag == 8, 10); await w(2.0); c.weapon = "smg"; c.mag = 32; c.res.smg = 64
+			await until(func(): return m.net.peers.is_empty(), 30); print(role, " FERTIG Fehler: ", err); get_tree().quit(); return
 		c.pos = m.s.truck_of(0).pos; ok(await until(func(): return c.veh >= 0 and c.seat == 0, 14), "Mitspieler steigt ein")
 		var v: Veh = m.s.truck_of(0); m.s.swap_seat(c, 0); var q := v.pos; ok(await until(func(): return v.pos.distance_to(q) > 6, 8), "Mitspieler fährt den Wagen %.1f" % v.pos.distance_to(q))
 		m.s.hurt(c, 30, m.s.chrs[4], "x") ; m.s.time = 200.0; m.s.hurt(c, 30, m.s.chrs[4], "x"); await w(0.5); m.s.die(c, m.s.chrs[4], "x"); await w(1.0); c.alive = true; c.hp = 50; m.s.ev(["revive", c.id, -1]); m.s.ev(["pos", c.id, c.pos, -1, Vector3.ZERO, Vector3.ZERO]); m.s._police(0)
 		ok(await until(func(): return m.net.peers.is_empty(), 20), "Abmeldung"); ok(c.peer == 0, "Bot übernimmt"); await w(1.0); ok(m.s.winner < 0, "Runde läuft weiter")
 	else:
 		await w(0.6); m.net.join(OS.get_environment("IP") if OS.has_environment("IP") else "127.0.0.1"); ok(await until(func(): return m.mode == "game", 14), "im Spiel"); await w(0.5); ok(m.me.name == "client", "eigene Figur"); m.yaw = PI
+		if m.autotest.has("kampf"): await kampf(); print(role, " FERTIG Fehler: ", err); m.to_menu(); await w(0.3); get_tree().quit(); return
 		m.set_meta("bot_in", {"f": 1.0, "sprint": true}); await w(1.2); m.set_meta("bot_in", {"fire": true, "aim": true}); await w(0.8); ok(m.me.mag < 10, "Munition vom Gastgeber: %d" % m.me.mag); m.set_meta("bot_in", {}); await w(0.4)
 		var v: Veh = m.s.truck_of(0)
 		for i in 30:
@@ -36,3 +44,17 @@ func run() -> void:
 		ok(top > 3, "Tempo höchstens %.1f" % top); m.set_meta("bot_in", {}); 
 		ok(died or await until(func(): return not m.me.alive, 8), "Tod kommt an"); ok(await until(func(): return m.me.alive, 6), "Wiederbelebt"); ok(await until(func(): return m.s.chrs.size() > 12, 5), "Polizei-Figuren da"); var s0: float = m.s.time; await w(1.0); ok(m.s.time > s0 + 0.5, "Uhr läuft"); print("Netz-Ereignisse ok, Wagen ", m.s.vehs.size()); m.to_menu(); await w(0.5); ok(m.mode == "menu", "Menü")
 	print(role, " FERTIG Fehler: ", err); get_tree().quit()
+# Alles, was ein Mitspieler im Kampf tut, und zwar mehrmals hintereinander: --kampf auf beiden Seiten
+func kampf() -> void:
+	var c: Chr = m.me; m.set_meta("bot_in", {"f": 1.0, "sprint": true}); await w(1.0); m.set_meta("bot_in", {})
+	for i in 3:
+		m.set_meta("bot_in", {"fire": true}); await w(0.1); m.set_meta("bot_in", {}); await w(0.6)
+	ok(c.mag == 7, "3 Schüsse nacheinander, Magazin %d" % c.mag)
+	m.press(KEY_R); ok(await until(func(): return c.mag == 10, 4), "Nachladen, Magazin %d" % c.mag); await w(0.3)
+	m.pitch = 0.3; m.press(KEY_G); ok(await until(func(): return c.bombs == 0, 2), "Bombe geworfen, übrig %d" % c.bombs); await w(1.0)
+	for i in 2: m.press(KEY_V); await w(1.0)
+	ok(c.alive, "lebt noch")
+	for i in 2:
+		m.set_meta("bot_in", {"fire": true}); await w(0.1); m.set_meta("bot_in", {}); await w(0.6)
+	ok(c.mag == 8, "Schießen nach Bombe und Schlag, Magazin %d" % c.mag)
+	ok(await until(func(): return c.weapon == "smg" and c.mag == 32, 5), "MP in der Hand"); m.set_meta("bot_in", {"fire": true}); await w(1.5); m.set_meta("bot_in", {}); await w(0.2); ok(c.mag < 22, "Dauerfeuer, Magazin %d" % c.mag)
