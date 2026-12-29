@@ -19,7 +19,6 @@ const NAMES := [["Tony Peperoni", "Carla Chili", "Enzo Inferno"], ["Kalle Krake"
 
 # ---- Regeln
 const SAFE := 180.0
-const FINALE := 720.0       # ab hier kommt keine Familie mehr zurück, wenn alle umgekippt sind
 const CUSTOMERS := 5
 const STOP_COOLDOWN := 150.0
 const STOP_RADIUS := 34.0

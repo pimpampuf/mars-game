@@ -56,10 +56,10 @@ func aimdir() -> Vector3: return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -co
 func speed() -> float:
 	if not act.is_empty() and act.k != "pills": return 0.0 if act.k in ["medkit", "repair"] else 2.0
 	var s := 5.2
-	if not carry.is_empty(): s = 3.9 if carry.k == "tub" else 3.2
+	if not carry.is_empty(): s = (7.2 if sprint and act.is_empty() else 3.9) if carry.k == "tub" else 3.2   # mit Leichen bleibt man langsam
 	elif aim: s = 3.6
 	elif sprint and act.is_empty(): s = 8.2
-	if act.get("k", "") == "pills": s = minf(s, 4.0)
+	if act.get("k", "") == "pills": s = 7.2 if sprint and carry.is_empty() else minf(s, 4.0)
 	return s * (1.25 if boost.has("speed") else 1.0)
 
 func step(dt: float, s) -> void:

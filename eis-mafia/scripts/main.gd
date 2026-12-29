@@ -18,7 +18,7 @@ func _ready() -> void:
 	snd = Snd.new(); add_child(snd); apply_cfg(); to_menu()
 	var a := OS.get_cmdline_user_args()
 	for q in a: if q.begins_with("--"): var kv := q.substr(2).split("="); autotest[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "find": "findtest", "perf": "perftest", "karte": "kartentest"}.get(autotest.test, "playtest")).new())
+	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "item": "itemtest", "find": "findtest", "perf": "perftest", "karte": "kartentest"}.get(autotest.test, "playtest")).new())
 func load_cfg() -> void:
 	var c := ConfigFile.new(); if c.load("user://einstellungen.cfg") != OK: return
 	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); fill = c.get_value("a", "auffuellen", true); sens = c.get_value("a", "sens", 1.0); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "grafik", 1); quality.show_fps = c.get_value("a", "fps", true); quality.r.h = c.get_value("a", "hoehe", 1080.0)
@@ -236,7 +236,8 @@ func _camera(dt: float, a: float) -> void:
 	else:
 		var c := me
 		if not me.alive:
-			var ms := s.chrs.filter(func(q): return q.team == me.team and q.alive); if ms.size(): c = ms[posmod(watch, ms.size())]
+			var ms := s.chrs.filter(func(q): return q.team == me.team and q.alive); if ms.is_empty() and s.out[me.team]: ms = s.chrs.filter(func(q): return q.team < D.N and q.alive)
+			if ms.size(): c = ms[posmod(watch, ms.size())]
 			hud.watching = c if c != me else null
 		else: hud.watching = null
 		if c.veh >= 0:

@@ -104,8 +104,10 @@ func _things(at: Callable, k: float, lim: float, up: float) -> void:
 	for v in s.vehs:
 		if v.dead: continue
 		var p: Vector2 = at.call(v.pos); var a: float = v.yaw - up - (yaw if not big else 0.0)
-		if v.kind == "truck" and v.team < 0: if inside.call(p): _truck(p, a, 8 * k, Color("cfc4b8"))
-		elif v.kind == "cool": if inside.call(p): _truck(p, a, 9 * k, Color("bff2ff"))
+		if v.kind == "truck" and v.team < 0:
+			if inside.call(p): _truck(p, a, 8 * k, Color("cfc4b8"))
+		elif v.kind == "cool":
+			if inside.call(p): _truck(p, a, 9 * k, Color("bff2ff"))
 		elif v.team != T and (not v.sell.is_empty() or (v.seats[0] >= 0 and s.spotted.has(v.seats[0]))):
 			var c: Color = D.COL[clampi(v.team, 0, D.POL)]
 			if inside.call(p):

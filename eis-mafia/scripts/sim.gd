@@ -20,11 +20,11 @@ var loot: Array = []           # je Fundort "" oder Inhalt
 var dealer: Array = []         # Angebot je Händler (Index in city.shops)
 var lager: Array = []          # {tubs, open, by, taken, trap, cd, rest, alarm}
 var wipe: Array = D.nul()
+var extra: Array = range(D.N).map(func(_i): return true)   # Extraleben: Das Team darf genau einmal zurückkommen
 var safe_sig: Array = range(D.N).map(func(_i): return true)
 var spotted := {}              # figur -> Zeit, bis zu der sie auf der Karte steht
 var police := false
-var finale := false
-var duel := false               # im Finale sind nur noch zwei Familien übrig
+var duel := false               # nur noch zwei Familien übrig
 var votes := {}
 var winner := -1
 var events: Array = []
@@ -146,13 +146,16 @@ func _second() -> void:
 		if L.trap > 0 and time > L.trap: L.trap = 0.0; _gate(t, true)
 		if L.open and L.by >= 0 and time - L.since > 60: _gate(t, false); L.by = -1; L.rest = time + 300; L.taken = 0
 		if not out[t] and alive_n(t) == 0:
-			# Alle drei tot: kostet ein Viertel, dafür kommen alle am Lager zurück. Ohne Viertel ist das Team raus.
+			# Alle gleichzeitig tot: Mit dem Extraleben kommt das Team genau einmal zurück, das kostet außerdem ein Viertel. Beim zweiten Mal ist es raus.
 			if wipe[t] <= 0:
 				var worst := -1
 				for d in 9: if owner[d] == t and (worst < 0 or pop[d][t] < pop[worst][t]): worst = d
-				if time < D.SAFE: wipe[t] = 12.0; ev(["wipe", t, -1])   # Schonzeit: kostet nichts
-				elif worst < 0 or time > D.FINALE: out[t] = true; ev(["out", t])
-				else: owner[worst] = -1; pop[worst] = D.nul(); wipe[t] = 15.0; ev(["wipe", t, worst])
+				if not extra[t]: out[t] = true; ev(["out", t])
+				else:
+					extra[t] = false; wipe[t] = 15.0
+					if time < D.SAFE: worst = -1   # in der Schonzeit bleibt das Viertel
+					if worst >= 0: owner[worst] = -1; pop[worst] = D.nul()
+					ev(["wipe", t, worst])
 			else:
 				wipe[t] -= 1.0
 				if wipe[t] <= 0: _comeback(t)
@@ -162,11 +165,10 @@ func _second() -> void:
 		if left.size() == 1: winner = left[0]; ev(["win", winner])
 		elif left.is_empty(): winner = D.POL; ev(["win", D.POL])
 		for t in D.N: if winner < 0 and districts(t) == 9: winner = t; ev(["win", t])
-	if finale and left.size() == 2:
+	if left.size() == 2:
 		# Duell: Beide sehen sich auf der Karte, damit niemand suchen muss
 		if not duel: duel = true; ev(["duel"])
 		for c in chrs: if c.alive and c.team < D.N: spotted[c.id] = time + 2.5
-	if not finale and time > D.FINALE: finale = true; ev(["finale"])
 	# Polizei
 	if not police:
 		var hum := {}
@@ -727,7 +729,8 @@ func options(c: Chr) -> Array:
 			if v.kind == "cool":
 				if v.speed() < 2: o.append({"k": "coolbuy", "a": v.id, "label": "Kübel kaufen (18 $)", "d": 0.4})
 			elif enemy:
-				if rear: if v.speed() < 5: o.append({"k": "board", "a": v.id, "label": "Hecktür aufreißen" if v.door <= time else "Rein da!", "d": 1.4 if v.door <= time else 0.15})
+				if rear:
+					if v.speed() < 5: o.append({"k": "board", "a": v.id, "label": "Hecktür aufreißen" if v.door <= time else "Rein da!", "d": 1.4 if v.door <= time else 0.15})
 				elif cab and drv >= 0 and chrs[drv].team != c.team: o.append({"k": "kick", "a": v.id, "label": "Fahrer rauswerfen", "d": 1.6})
 				elif cab and drv < 0: o.append({"k": "steal", "a": v.id, "label": "Wagen klauen", "d": 3.0})
 			else:
@@ -754,12 +757,15 @@ func _inside_opts(c: Chr, v: Veh, o: Array, held: String) -> void:
 		match x[1]:
 			"door": o.append({"k": "exit", "label": "Hinten raus", "d": 0.0})
 			"fridge":
-				if held == "tub": if not foe: o.push_front({"k": "loadtub", "a": v.id, "label": "Kübel reinstellen", "d": 0.3})
-				elif held == "" and foe: if v.tubs.size(): o.append({"k": "robtub", "a": v.id, "label": "Kübel klauen (%s)" % D.FLAV[v.tubs[0].f], "d": 1.4})
+				if held == "tub":
+					if not foe: o.push_front({"k": "loadtub", "a": v.id, "label": "Kübel reinstellen", "d": 0.3})
+				elif held == "" and foe:
+					if v.tubs.size(): o.append({"k": "robtub", "a": v.id, "label": "Kübel klauen (%s)" % D.FLAV[v.tubs[0].f], "d": 1.4})
 				elif held == "": o.append({"k": "truckmenu", "a": v.id, "label": "Kühlschrank", "d": 0.0})
 			"counter":
 				if held == "tub" and not foe: o.push_front({"k": "loadtub", "a": v.id, "label": "Kübel reinstellen", "d": 0.3})
-				elif foe: if held == "" and v.sig != "": o.append({"k": "robsig", "a": v.id, "label": "SIGNATURE KLAUEN (%s)" % D.FLAV[v.sig], "d": 2.0})
+				elif foe:
+					if held == "" and v.sig != "": o.append({"k": "robsig", "a": v.id, "label": "SIGNATURE KLAUEN (%s)" % D.FLAV[v.sig], "d": 2.0})
 				elif held == "" and v.team == c.team: o.append({"k": "seat", "a": 1, "label": "Eis verkaufen", "d": 0.0})
 			"arms":
 				if held != "": continue
@@ -857,15 +863,19 @@ func _act_done(c: Chr, a: Dictionary) -> void:
 			q.held_by = c.id; q.roof = -1; c.carry = {"k": "corpse", "a": q.id, "n": 1}; ev(["grab", c.id])
 			if q.team != c.team: ev(["msgt", q.team, "%s klauen die Leiche von %s!" % [D.TEAM[c.team], q.name]])
 		"take":
-			for g in ground: if g.id == a.a: ground.erase(g); _give(c, g.k, g.n, g.pos); break
+			for g in ground:
+				if g.id != a.a: continue
+				ground.erase(g); _give(c, g.k, g.n, g.pos)
+				if D.ITEMS.has(g.k): ev(["got", c.id, _pocket(c, g.k)])
+				break
 		"loot":
 			var k: String = loot[a.a]; loot[a.a] = ""; stats.loot += 1
 			if k == "sprinkles":
 				var v := truck_of(c.team); if v: v.spr += 3
 				ev(["got", c.id, "3 Streusel"])
 			elif k == "cash": var n := rng.randi_range(20, 60); money[c.team] += n; ev(["got", c.id, "%d $" % n])
-			elif D.ITEMS.has(k) and c.items.size() >= 4: drop(k, c.pos)
-			else: _give(c, k, D.RESERVE.get(k, 1), c.pos); ev(["got", c.id, D.nice(k)])
+			elif D.ITEMS.has(k) and c.items.size() >= 4: drop(k, c.pos); ev(["got", c.id, "%s, aber deine Taschen sind voll" % D.nice(k)])
+			else: _give(c, k, D.RESERVE.get(k, 1), c.pos); ev(["got", c.id, _pocket(c, k) if D.ITEMS.has(k) else D.nice(k)])
 		"loadtub":
 			var v: Veh = vehs[a.a]; var f: String = c.carry.a
 			if f in D.FAMS and v.sig == "" : v.sig = f; v.sig_t = 0.0; c.carry = {}
@@ -922,8 +932,11 @@ func _give(c: Chr, k: String, n: int, p: Vector3) -> void:
 		if c.weapon != "pistol": c.res[c.weapon] = mini(c.res[c.weapon] + D.RESERVE[c.weapon], D.RESERVE[c.weapon] * 2)
 		ev(["pick", c.id])
 	elif k == "bomb": c.bombs = mini(4, c.bombs + n); ev(["pick", c.id])
-	elif k == "sprinkles": var v := truck_of(c.team); if v: v.spr += n
+	elif k == "sprinkles":
+		var v := truck_of(c.team); if v: v.spr += n
 	elif D.ITEMS.has(k): if c.items.size() < 4: c.items.append(k); ev(["pick", c.id])
+# Meldung, wo die Sache steckt und wie man sie benutzt
+func _pocket(c: Chr, k: String) -> String: return "%s eingesteckt, %s" % [D.nice(k), "Taste %d benutzt es" % (c.items.rfind(k) + 1) if D.ITEMS[k].t > 0 else "wirkt von selbst"]
 func drop_held(c: Chr) -> void:
 	if not c.alive or c.veh >= 0 or (c.inside() and c.carry.is_empty()): return
 	if not c.carry.is_empty(): _drop_carry(c); ev(["drop", c.id])
@@ -984,7 +997,9 @@ func buy(c: Chr, i: int, k: String) -> void:
 	elif k == "ammo" and c.weapon == "pistol": ev(["msg", c.id, "Die Pistole braucht keine Munition."]); return
 	elif k == "bomb" and c.bombs >= 4: ev(["msg", c.id, "Mehr kannst du nicht tragen."]); return
 	elif D.ITEMS.has(k) and c.items.size() >= 4: ev(["msg", c.id, "Deine Taschen sind voll."]); return
-	else: _give(c, k, 1, c.pos)
+	else:
+		_give(c, k, 1, c.pos)
+		if D.ITEMS.has(k): ev(["got", c.id, _pocket(c, k)])
 	money[c.team] -= p; stats.buy += 1; ev(["buy", c.id])
 func _mount(v: Veh, k: String) -> void:
 	for i in D.SLOTS[k].size():

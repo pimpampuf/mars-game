@@ -74,7 +74,8 @@ func _landings(a: float) -> void:
 		if c.roof >= 0 and not c.inside():
 			vv[c.roof].stomp(k * 1.5); snd.at("stampf", p, 1 + k * 4, randf_range(0.9, 1.1), 60); var foe: bool = s.vehs[c.roof].team >= 0 and s.vehs[c.roof].team != c.team
 			for i in 14: var w := i * TAU / 14; fx.p(p + Vector3(cos(w), 0.12, sin(w)) * 0.35, Vector3(cos(w), 0.25, sin(w)) * 4.5 * k, 0.4, 0.14, 0.34, Color("fff2e0"), -0.2, 5)
-			if c == me: shake = minf(1, shake + 0.4 * k); hud.main.punch(-5.0 * k); if foe: fx.text(p + Vector3(0, 2.2, 0), "RUMS!", Ui.GOLD, 1.7)
+			if c == me:
+				shake = minf(1, shake + 0.4 * k); hud.main.punch(-5.0 * k); if foe: fx.text(p + Vector3(0, 2.2, 0), "RUMS!", Ui.GOLD, 1.7)
 			elif me and (me.veh == c.roof or me.roof == c.roof): shake = minf(1, shake + 0.3 * k)
 		else:
 			snd.at("thud", p, -6 + k * 4, 0.8, 25); fx.smoke(p + Vector3(0, 0.1, 0), 3 + int(k * 4), 0.6, Color("e6d6bd"), 0.4); if c == me and k > 0.8: shake = minf(1, shake + 0.2 * k)
@@ -97,7 +98,8 @@ func _proj(dt: float) -> void:
 		if q.k == "bomb" and q.p.y < 0.2: q.p.y = 0.2; q.v = Vector3(q.v.x * 0.5, absf(q.v.y) * 0.35, q.v.z * 0.5)
 		q.n.position = q.p; q.n.rotation += Vector3(6, 3, 0) * dt
 		var c: Color = q.c
-		if q.k == "bomb": if randf() < dt * 40: fx.p(q.p + Vector3(0, 0.4, 0), fx.rv(0.8) + Vector3(0, 1, 0), 0.3, 0.09, 0.02, Color("8fe8ff"), 4)
+		if q.k == "bomb":
+			if randf() < dt * 40: fx.p(q.p + Vector3(0, 0.4, 0), fx.rv(0.8) + Vector3(0, 1, 0), 0.3, 0.09, 0.02, Color("8fe8ff"), 4)
 		else: fx.p(q.p, fx.rv(0.4), 0.35, 0.2 if q.k == "cannon" else 0.26, 0.02, c, 3)
 		if q.t > 4.5: q.n.queue_free(); proj.erase(k)
 func _cust(dt: float) -> void:
