@@ -2,11 +2,12 @@ class_name Bots
 extends RefCounted
 # Computergegner und Mitspieler. Jedes Team hat einen Plan (T), jede Figur einen eigenen Kopf (B).
 class T:
+	var home := Vector3.ZERO; var homet := 0.0
 	var goal := "start"; var pos := Vector3.ZERO; var path := PackedVector3Array(); var pi := 0; var t := 0.0; var until := 0.0; var tgt := -1; var d := -1
 	var stuck := 0.0; var rev := 0.0; var rs := 1.0; var wait := 0.0; var order := ""; var heist_cd := 0.0; var hunt_cd := 0.0; var last := Vector3.ZERO; var think := 0.0; var trapped := false; var shop_cd := 0.0; var wish := ""
 class B:
 	var mode := "ride"; var path := PackedVector3Array(); var pi := 0; var goal := Vector3.INF; var think := 0.0; var tgt := -1; var tv := -1; var seen := 0.0; var err := Vector2.ZERO; var errt := 0.0
-	var strafe := 1.0; var st := 0.0; var a = null; var stuck := 0.0; var last := Vector3.ZERO; var react := 0.0; var until := 0.0; var repath := 0.0; var skip := {}; var since := 0.0
+	var strafe := 1.0; var st := 0.0; var a = null; var stuck := 0.0; var last := Vector3.ZERO; var react := 0.0; var until := 0.0; var repath := 0.0; var home := Vector3.ZERO; var homet := 0.0; var skip := {}; var since := 0.0
 var s: Sim
 var teams: Array = [T.new(), T.new(), T.new(), T.new()]
 var cool := T.new()
@@ -202,6 +203,16 @@ func _drive(c: Chr, v: Veh, q: T, dt: float) -> void:
 		return
 	if q.path.is_empty() or (q.goal == "hunt" and s.time - q.t > 2.5): q.path = s.city.road_path(v.pos, q.pos); q.path.append(q.pos if q.goal != "sell" else q.pos); q.pi = 0; q.t = s.time
 	follow(c, v, q, dt)
+	# Festgefahren: nach 20 Sekunden zurück auf die Straße setzen, sofern dort Platz ist
+	if v.pos.distance_to(q.home) > 5.0: q.home = v.pos; q.homet = 0.0
+	else: q.homet += dt
+	if q.homet > 20.0:
+		q.homet = 10.0; var P := s.city.road_path(v.pos, q.pos)
+		for i in mini(6, P.size()):
+			var p := P[i]; p.y = 0
+			if p.distance_to(v.pos) < 25 and s.city.clear(p, 2.4) and not s.vehs.any(func(o): return o != v and o.pos.distance_to(p) < 6):
+				v.pos = p; v.vel = Vector2.ZERO; if i + 1 < P.size(): v.yaw = D.yaw_of(P[i + 1] - P[i])
+				q.path = PackedVector3Array(); q.rev = 0; q.homet = 0.0; break
 func follow(c, v: Veh, q: T, dt: float) -> void:
 	# weich dem Weg folgen: ein Stück voraus zielen, vor Kurven bremsen
 	var P := q.path; var n := P.size(); var bd := v.pos.distance_squared_to(P[mini(q.pi, n - 1)])
@@ -274,6 +285,7 @@ func _patrol(v: Veh, q: T, dt: float) -> void:
 # ================================================================ Einzelne Figur
 func _bot(c: Chr, b: B, dt: float) -> void:
 	b.think -= dt; b.st -= dt; b.repath -= dt; b.react = maxf(0, b.react - dt)
+	if c.veh >= 0: b.goal = Vector3.INF   # sonst steigt man nach dem Aussteigen sofort wieder ein
 	if b.think <= 0: b.think = 0.35 + s.rng.randf() * 0.15; _look(c, b); _decide(c, b)
 	var v: Veh = s.vehs[c.veh] if c.veh >= 0 else null
 	if v:
@@ -484,7 +496,13 @@ func _walk(c: Chr, b: B, p: Vector3, dt: float) -> void:
 	if b.tgt < 0 or b.seen < 0.4: c.yaw = lerp_angle(c.yaw, D.yaw_of(d), 1 - exp(-10 * dt)); c.pitch = 0
 	if c.pos.distance_to(b.last) < 0.8 * dt: b.stuck += dt
 	else: b.stuck = 0
-	b.last = c.pos
+	b.last = c.pos; b.homet += dt
+	# Kommt jemand 3 Sekunden lang nicht vom Fleck, klemmt er zwischen Wagen und Wand
+	if c.pos.distance_to(b.home) > 1.2 or b.homet > 12: b.home = c.pos; b.homet = 0.0
+	elif b.homet > 3.0:
+		if c.ghost <= 0: c.ghost = 1.5
+		if b.homet > 7.0: c.pos = s.city.push(c.pos.move_toward(q, 2.5), 0.4, 0, 1.8); b.homet = 0.0; b.path = PackedVector3Array(); s.ev(["pos", c.id, c.pos, -1, c.lp, c.vel])
+		return
 	if b.stuck > 0.5: c.mv = c.mv.rotated(Vector3.UP, 1.3 * b.strafe); if b.stuck > 1.0: b.stuck = 0; b.strafe *= -1; b.path = PackedVector3Array()
 func _fight(c: Chr, b: B, dt: float) -> void:
 	var e: Chr = s.chrs[b.tgt]; var d := e.pos - c.pos; d.y = 0; var l := d.length(); var n := d / maxf(l, 0.01)

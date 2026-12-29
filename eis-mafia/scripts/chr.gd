@@ -36,6 +36,7 @@ var hit_t := 99.0
 var air := 0.0
 var held_by := -1           # Leiche wird getragen
 var in_veh := -1            # Leiche liegt im Wagen
+var ghost := 0.0            # Bot klemmt fest: kurz durch Fahrzeuge hindurch
 var climb := 0.0
 var climb_to := Vector3.ZERO
 var land := 0.0
@@ -62,7 +63,7 @@ func speed() -> float:
 	return s * (1.25 if boost.has("speed") else 1.0)
 
 func step(dt: float, s) -> void:
-	cool = maxf(0, cool - dt); melee_t = maxf(0, melee_t - dt); land = maxf(0, land - dt)
+	cool = maxf(0, cool - dt); melee_t = maxf(0, melee_t - dt); ghost = maxf(0, ghost - dt); land = maxf(0, land - dt)
 	if not alive or veh >= 0: return
 	if climb > 0.0:
 		climb -= dt; var v = s.vehs[roof]
@@ -109,7 +110,7 @@ func step(dt: float, s) -> void:
 		var l: Vector3 = v.to_local(pos); var h: float = v.top_at(l)
 		if h > 0.0 and vel.y <= 0.0 and fy >= h - 0.35 and pos.y <= h + 0.05:
 			roof = v.id; lp = Vector3(l.x, h, l.z); pos = v.to_world(lp); _land(); grounded = true; return
-		if v.kind == "moped" or pos.y >= v.top - 0.1: continue
+		if v.kind == "moped" or pos.y >= v.top - 0.1 or ghost > 0: continue
 		var ex: float = v.hw + r - absf(l.x); var ez: float = v.hl + r - absf(l.z)
 		if ex > 0 and ez > 0:
 			if ex < ez: l.x += ex * signf(l.x)

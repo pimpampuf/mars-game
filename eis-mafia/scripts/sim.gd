@@ -536,6 +536,7 @@ func sell_block(v: Veh) -> String:
 	var d := City.dist_at(v.pos)
 	if time < D.SAFE and D.DSTART[d] >= 0 and D.DSTART[d] != v.team: return "In den ersten 3 Minuten sind Startviertel sicher."
 	for q in stops: if q.p.distance_to(v.pos) < D.STOP_RADIUS: return "Hier hat gerade keiner Lust auf Eis. Fahrt ein Stück weiter."
+	if not city.clear(queue_pos(v, 0), 0.3): return "Vor dem Verkaufsfenster ist kein Platz. Stellt den Wagen etwas anders hin."
 	if v.tubs.is_empty() and v.sig == "": return "Ihr habt kein Eis. Holt Kübel im Supermarkt oder Lager."
 	return ""
 func stop_sell(v: Veh) -> void:
@@ -577,7 +578,8 @@ func _customers(dt: float) -> void:
 			if k.t > 7.0: cust.erase(k); continue
 		var d: Vector3 = goal - k.p; d.y = 0
 		if d.length() > 0.3:
-			var n := d.normalized(); k.p = city.push(k.p + n * minf(sp * dt, d.length()), 0.35, 0, 1.6); k.y = lerp_angle(k.y, D.yaw_of(n), 1 - exp(-10 * dt))
+			var n := d.normalized(); k.p += n * minf(sp * dt, d.length()); if k.st != 0 or k.t < 11.0: k.p = city.push(k.p, 0.35, 0, 1.6)   # wer nicht hinfindet, läuft irgendwann quer durch
+			k.y = lerp_angle(k.y, D.yaw_of(n), 1 - exp(-10 * dt))
 func front_cust(v: Veh) -> Dictionary:
 	for k in cust: if k.veh == v.id and k.st == 1: return k
 	return {}
