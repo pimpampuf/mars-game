@@ -2,7 +2,7 @@ class_name Menu
 extends Control
 # Hauptmenü, Beitreten, Pause, Einstellungen, Hilfe.
 var main = null; var box: Control; var lob: VBoxContainer; var gl: VBoxContainer; var page := ""; var gt := 0.0; var codel: Label; var from := "main"
-const HELP := [["Laufen", "W A S D,  Umschalt rennt,  C rollt"], ["Springen, aufs Wagendach", "Leertaste"], ["Schießen / Zielen", "Linke / rechte Maustaste (Alt-Taste zielt auch)"], ["Nachladen, Eislöffel, Brausebombe", "R,  V,  G"], ["Benutzen, was du anschaust", "E,  zweite Möglichkeit F"], ["Sachen benutzen", "1 bis 4"], ["Platz im Wagen wechseln", "Q"], ["Im Eiswagen", "C halten: nach hinten schauen,  V: Sicht von außen,  W A S D geht vom Fenster weg"], ["Driften, Turbo, Hupe", "Leertaste,  Umschalt,  H"], ["Eis verkaufen", "Sorte mit 1 bis 6 oder Mausrad,  links Waffel,  rechts Becher,  mit Umschalt Streusel,  B isst selbst"], ["Bots befehlen", "T"], ["Karte", "M oder Tab"], ["Lagerfalle, Ablegen", "J,  X"]]
+const HELP := [["Laufen", "W A S D,  Umschalt rennt,  C rollt"], ["Springen, aufs Wagendach", "Leertaste"], ["Schießen / Zielen", "Linke / rechte Maustaste (Alt-Taste zielt auch)"], ["Nachladen, Eislöffel, Brausebombe", "R,  V,  G"], ["Benutzen, was du anschaust", "E,  zweite Möglichkeit F"], ["Sachen benutzen", "1 bis 4"], ["Platz im Wagen wechseln", "Q"], ["Im Eiswagen", "C halten: nach hinten schauen,  V: Sicht von außen,  W A S D geht vom Fenster weg"], ["Driften, Turbo, Hupe", "Leertaste halten und lenken, loslassen gibt Schub,  Umschalt,  H"], ["Eis verkaufen", "Sorte mit 1 bis 6 oder Mausrad,  links Waffel,  rechts Becher,  mit Umschalt Streusel,  B isst selbst"], ["Bots befehlen", "T"], ["Karte", "M oder Tab"], ["Lagerfalle, Ablegen", "J,  X"]]
 func _ready() -> void: set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_STOP
 func open(p: String, msg := "") -> void:
 	visible = true; page = p; lob = null; gl = null; codel = null
@@ -12,19 +12,21 @@ func open(p: String, msg := "") -> void:
 	if p == "main": _title()
 	var c := VBoxContainer.new(); c.add_theme_constant_override("separation", 13); var pn := Ui.panel(); pn.add_child(c)
 	var wide := p in ["help", "settings"]
-	if p == "main": pn.position = Vector2(90, 272); pn.custom_minimum_size.x = 470; box.add_child(pn)
+	if p == "main": pn.position = Vector2(90, 256); pn.custom_minimum_size.x = 760; box.add_child(pn)
 	else: var cc := CenterContainer.new(); cc.set_anchors_and_offsets_preset(PRESET_FULL_RECT); box.add_child(cc); pn.custom_minimum_size.x = 860 if wide else 560; cc.add_child(pn); var dim := ColorRect.new(); dim.color = Color(0.15, 0.05, 0.1, 0.45); dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT); box.add_child(dim); box.move_child(dim, 0); dim.mouse_filter = MOUSE_FILTER_IGNORE
 	match p:
 		"main":
 			if msg != "": var l := Ui.label(msg, 20, Color("c02a3a")); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 400; c.add_child(l)
 			var h := HBoxContainer.new(); c.add_child(h); h.add_child(Ui.label("Dein Name  ", 20)); var n := LineEdit.new(); n.text = main.my_name; n.max_length = 14; n.size_flags_horizontal = SIZE_EXPAND_FILL; _edit(n); n.text_changed.connect(func(t): main.my_name = t if t.strip_edges() != "" else "Boss"; main.save_cfg()); h.add_child(n)
-			c.add_child(Ui.label("Deine Familie", 20)); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); c.add_child(g)
-			for t in D.N: var b := Ui.button(D.TEAM[t], D.COL[t] if t == main.my_team else D.COL[t].lerp(Color("cbbcb0"), 0.72), 20); b.custom_minimum_size.x = 200; b.pressed.connect(func(): main.my_team = t; main.save_cfg(); open("main")); g.add_child(b)
+			c.add_child(Ui.label("Deine Familie", 20)); var g := GridContainer.new(); g.columns = 4; g.add_theme_constant_override("h_separation", 8); g.add_theme_constant_override("v_separation", 10); c.add_child(g)
+			for t in D.N: var b := Ui.button(D.TEAM[t], D.COL[t] if t == main.my_team else D.COL[t].lerp(Color("cbbcb0"), 0.72), 17); b.custom_minimum_size.x = 172; b.pressed.connect(func(): main.my_team = t; main.save_cfg(); open("main")); g.add_child(b)
 			var sk := HBoxContainer.new(); sk.add_theme_constant_override("separation", 8); c.add_child(sk); sk.add_child(Ui.label("Bots ", 20))
 			for i in 3: var b := Ui.button(["Leicht", "Mittel", "Schwer"][i], Ui.GOLD if i == main.skill else Color("e6d6c0"), 18); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): main.skill = i; main.save_cfg(); open("main")); sk.add_child(b)
 			var fi := HBoxContainer.new(); fi.add_theme_constant_override("separation", 8); c.add_child(fi); fi.add_child(Ui.label("Euer Team ", 20))
 			for i in 2: var b := Ui.button(["Mit Bots auffüllen", "Nur wir"][i], Ui.GOLD if (i == 0) == main.fill else Color("e6d6c0"), 18); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): main.fill = i == 0; main.save_cfg(); open("main")); fi.add_child(b)
-			_b(c, "Losspielen", func(): main.play(), Ui.PINK, 34); _b(c, "Mit Freunden: Spiel öffnen", func(): _host(), Ui.MINT); _b(c, "Einem Freund beitreten", func(): open("join"), Ui.MINT)
+			_b(c, "Losspielen", func(): main.play(), Ui.PINK, 34)
+			var fr := HBoxContainer.new(); fr.add_theme_constant_override("separation", 10); c.add_child(fr)
+			for z in [["Mit Freunden: Spiel öffnen", func(): _host()], ["Einem Freund beitreten", func(): open("join")]]: var b := Ui.button(z[0], Ui.MINT, 22); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): main.snd.ui("pick", -6); z[1].call()); fr.add_child(b)
 			var q := HBoxContainer.new(); q.add_theme_constant_override("separation", 8); c.add_child(q)
 			for z in [["Steuerung", "help"], ["Einstellungen", "settings"]]: var b := Ui.button(z[0], Ui.CREAM, 19); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): open(z[1])); q.add_child(b)
 			var e := Ui.button("Beenden", Ui.CREAM, 19); e.pressed.connect(func(): get_tree().quit()); q.add_child(e)

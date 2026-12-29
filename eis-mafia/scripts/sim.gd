@@ -24,6 +24,7 @@ var safe_sig: Array = range(D.N).map(func(_i): return true)
 var spotted := {}              # figur -> Zeit, bis zu der sie auf der Karte steht
 var police := false
 var finale := false
+var duel := false               # im Finale sind nur noch zwei Familien übrig
 var votes := {}
 var winner := -1
 var events: Array = []
@@ -160,6 +161,10 @@ func _second() -> void:
 		if left.size() == 1: winner = left[0]; ev(["win", winner])
 		elif left.is_empty(): winner = D.POL; ev(["win", D.POL])
 		for t in D.N: if winner < 0 and districts(t) == 9: winner = t; ev(["win", t])
+	if finale and left.size() == 2:
+		# Duell: Beide sehen sich auf der Karte, damit niemand suchen muss
+		if not duel: duel = true; ev(["duel"])
+		for c in chrs: if c.alive and c.team < D.N: spotted[c.id] = time + 2.5
 	if not finale and time > D.FINALE: finale = true; ev(["finale"])
 	# Polizei
 	if not police:
@@ -738,7 +743,8 @@ func _inside_opts(c: Chr, v: Veh, o: Array, held: String) -> void:
 	l.sort_custom(func(a, b): return a[0] > b[0])
 	if held == "corpse": o.append({"k": "loadcorpse", "a": v.id, "label": "Hier ablegen", "d": 0.4})
 	if held == "":
-		for id in v.corpses:
+		# eigene Leute zuerst, sonst verdeckt eine fremde Leiche den Mitspieler
+		for id in v.corpses.filter(func(x): return chrs[x].team == c.team) + v.corpses.filter(func(x): return chrs[x].team != c.team):
 			var q: Chr = chrs[id]
 			if c.lp.z < 1.4 and c.peer != 0: continue
 			if q.team == c.team: o.append({"k": "revive", "a": id, "label": "%s wiederbeleben" % q.name, "d": D.REVIVE_DEFI if c.items.has("defi") else D.REVIVE})

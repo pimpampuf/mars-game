@@ -4,7 +4,7 @@ extends Node
 # Schnelle Bilder (Orte) gehen 30-mal je Sekunde ohne Garantie raus, alles andere als Änderungen mit Garantie.
 const PORT := 24870
 const FIND := 24871
-const VERSION := "2"
+const VERSION := "3"
 var main = null
 var s: Sim = null
 var peers := {}              # Gastgeber: peer -> {name, team, chr}

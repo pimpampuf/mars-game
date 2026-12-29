@@ -12,7 +12,7 @@ func until(f: Callable, sec: float) -> bool:
 func run() -> void:
 	await w(0.3)
 	if role == "host":
-		ok(m.net.host(), "Port offen"); ok(Net.decode(m.net.code) == Net.local_ip(), "Code %s <-> %s" % [m.net.code, Net.local_ip()]); ok(await until(func(): return m.net.peers.size() == 1, 10), "Mitspieler da"); m.play(true)
+		ok(m.net.host(), "Port offen"); ok(Net.decode(m.net.code) == Net.local_ip(), "Code %s <-> %s" % [m.net.code, Net.local_ip()]); ok(await until(func(): return m.net.peers.size() == 1, 10), "Mitspieler da"); m.fill = not OS.has_environment("NURWIR"); m.play(true)
 		var c: Chr = m.s.chrs[m.net.peers.values()[0].chr]; ok(c.name == "client" and c.team == 0, "Platz im gleichen Team"); var p0 := c.pos
 		ok(await until(func(): return c.pos.distance_to(p0) > 3, 6), "sieht Mitspieler laufen"); ok(await until(func(): return c.mag < 10, 6), "Schuss kommt an")
 		c.pos = m.s.truck_of(0).pos; ok(await until(func(): return c.veh >= 0 and c.seat == 0, 14), "Mitspieler steigt ein")

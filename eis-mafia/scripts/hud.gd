@@ -38,6 +38,7 @@ func event(e: Array) -> void:
 		"got": if e[1] == me.id: toast(e[2], Ui.MINT)
 		"out": toast("%s ist raus!" % D.TEAM[e[1]] if e[1] == 1 else "%s sind raus!" % D.TEAM[e[1]], D.COL[e[1]].lightened(0.3)); snd.ui("lost" if e[1] == T else "take", 0)
 		"finale": toast("FINALE! Wer jetzt komplett umkippt, ist raus.", Ui.PINK); snd.ui("take", 2)
+		"duel": toast("DUELL! Nur noch zwei Familien. Alle sind auf der Karte zu sehen.", Ui.PINK); snd.ui("take", 2)
 		"wipe": toast("%s: alle umgekippt! %s" % [D.TEAM[e[1]], D.DIST[e[2]] + " geht verloren." if e[2] >= 0 else "In der Schonzeit kostet das nichts."], D.COL[e[1]].lightened(0.3))
 		"take": toast("%s gehört jetzt euch!" % D.DIST[e[1]] if e[2] == T else "%s: %s übernimmt." % [D.DIST[e[1]], D.TEAM[e[2]]], Ui.MINT if e[2] == T else D.COL[e[2]].lightened(0.35)); snd.ui("take" if e[2] == T else "lost" if e[3] == T else "pick", 0)
 		"lost": if e[2] == T: toast("Ihr habt %s verloren!" % D.DIST[e[1]], Color("ff7a5a")); snd.ui("lost", 0)
@@ -295,7 +296,7 @@ func _tut(W: float, _H: float) -> void:
 	elif me.veh != v.id: m = "Geh zu eurem Eiswagen und steig mit E ein, hinten kommst du mit E in den Verkaufsraum."
 	elif me.seat == 0:
 		if not v.sell.is_empty(): m = "Drück Q für das Verkaufsfenster und verkauf Eis."
-		elif s.owner[d] == T: m = "Fahr mit W A S D in ein Viertel, das noch keinem gehört (grau auf der Karte)."
+		elif s.owner[d] == T: m = "Fahr mit W A S D zum Marktplatz in der Mitte. Der gehört noch keinem (grau auf der Karte)."
 		elif v.speed() < 1.5: m = "Drück F: Die Musik lockt Kunden an." if s.sell_block(v) == "" else s.sell_block(v)
 		else: m = "Halt irgendwo am Straßenrand an."
 	elif me.seat == 1 and not v.sell.is_empty(): m = "Schau in die Blase: Sorte mit 1 bis %d wählen, Linksklick Waffel, Rechtsklick Becher." % main.flavs().size()

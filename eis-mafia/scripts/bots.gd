@@ -7,7 +7,7 @@ class T:
 	var stuck := 0.0; var rev := 0.0; var rs := 1.0; var wait := 0.0; var order := ""; var heist_cd := 0.0; var hunt_cd := 0.0; var last := Vector3.ZERO; var think := 0.0; var trapped := false; var shop_cd := 0.0; var wish := ""
 class B:
 	var mode := "ride"; var path := PackedVector3Array(); var pi := 0; var goal := Vector3.INF; var think := 0.0; var tgt := -1; var tv := -1; var seen := 0.0; var err := Vector2.ZERO; var errt := 0.0
-	var strafe := 1.0; var st := 0.0; var a = null; var stuck := 0.0; var last := Vector3.ZERO; var react := 0.0; var until := 0.0; var repath := 0.0; var home := Vector3.ZERO; var homet := 0.0; var skip := {}; var since := 0.0; var job := ""; var jobt := 0.0; var jp := Vector3.ZERO; var ja := -1; var cover := Vector3.INF; var covt := 0.0; var fight := 0.0; var entt := 0.0
+	var strafe := 1.0; var st := 0.0; var a = null; var stuck := 0.0; var last := Vector3.ZERO; var react := 0.0; var until := 0.0; var repath := 0.0; var home := Vector3.ZERO; var homet := 0.0; var skip := {}; var since := 0.0; var job := ""; var jobt := 0.0; var jp := Vector3.ZERO; var ja := -1; var cover := Vector3.INF; var covt := 0.0; var fight := 0.0; var entt := 0.0; var carryt := 0.0
 var s: Sim
 var teams: Array = range(D.N).map(func(_i): return T.new())
 var cool := T.new()
@@ -59,14 +59,14 @@ func _goal(q: T, g: String, p: Vector3, dur := 60.0) -> void: q.goal = g; q.pos 
 func _plan(t: int, q: T, v: Veh) -> void:
 	if v == null or v.dead: q.goal = "none"; return
 	var alarm: Dictionary = s.lager[t]
-	if q.goal != "flee" and (v.hp < v.maxhp * 0.35 or s.alive_n(t) < 2) and _danger(t, v.pos, 40) > 0 and s.time - v.hurt < 5 and v.seats[0] >= 0 and s.chrs[v.seats[0]].peer == 0: s.stop_sell(v); _retreat(t, q, v, 16); return
+	if not s.duel and q.goal != "flee" and (v.hp < v.maxhp * 0.35 or s.alive_n(t) < 2) and _danger(t, v.pos, 40) > 0 and s.time - v.hurt < 5 and v.seats[0] >= 0 and s.chrs[v.seats[0]].peer == 0: s.stop_sell(v); _retreat(t, q, v, 16); return
 	q.wait += 0.5
 	if q.goal == "sell" and not v.sell.is_empty() and s.time < q.until: return
 	if q.goal == "shop" and s.time < q.until: _shopping(t, q, v); return
 	if s.time < q.until and q.goal != "none" and q.goal != "start":
 		if q.goal == "hunt":
 			var e: Veh = s.vehs[q.tgt]
-			if e.dead or e.team == t or e.team < 0 or v.hp < v.maxhp * 0.3: q.until = 0
+			if e.dead or e.team == t or e.team < 0 or (v.hp < v.maxhp * 0.3 and not s.duel): q.until = 0
 			else: q.pos = e.pos
 		elif q.goal == "heist" and not _heist_ok(q.tgt): q.until = 0
 		elif q.goal == "revive":
@@ -78,6 +78,13 @@ func _plan(t: int, q: T, v: Veh) -> void:
 		if m.in_veh == v.id: continue
 		if _danger(t, m.pos, 34) > s.alive_n(t) - (1 if v.count("cannon") else 0) and fmod(s.time + t * 17, 60.0) < 38.0: _retreat(t, q, v, 14); return
 		q.tgt = m.id; _goal(q, "revive", m.pos, 45); return
+	# Duell der letzten zwei: nicht mehr verkaufen, sondern angreifen
+	if s.duel:
+		var o := -1; for k in D.N: if k != t and not s.out[k]: o = k
+		if o >= 0:
+			var ev_ := s.truck_of(o)
+			if ev_: q.tgt = ev_.id; _goal(q, "hunt", ev_.pos, 40); return
+			for m in s.chrs: if m.team == o and m.alive: _goal(q, "jagd", m.pos, 12); return
 	var stockn := v.tubs.size() + (1 if v.sig != "" else 0)
 	if v.tubs.size() < 2 or v.waffles < 5 or v.cups < 5 or (v.hp < v.maxhp * 0.45 and s.money[t] > 70):
 		if s.money[t] >= 30: var m := _shop(t, "markt", v.pos); _goal(q, "shop", s.city.shops[m].pos, 60); q.tgt = m; return
@@ -367,7 +374,7 @@ func _decide(c: Chr, b: B) -> void:
 			if c.seat == 1 and cv.seats[0] < 0 and cv.sell.left <= 0 and s.front_cust(cv).is_empty(): s.swap_seat(c, 0); return
 		if cv.speed() < 2.0:
 			for m in dead_mates(t):
-				if (m.in_veh == cv.id or (m.in_veh < 0 and m.pos.distance_to(cv.pos) < 26 and m.held_by < 0 and _safe_revive(t, m, c))) and not _claimed(t, m.id, c) and (c.seat != 0 or not s.chrs.any(func(x): return x.team == t and x != c and x.alive and x.pos.distance_to(m.pos) < 40)) and b.skip.get("m%d" % m.id, 0.0) < s.time: b.skip["m%d" % m.id] = s.time + 12.0; s.leave(c); b.think = 0; return
+				if (m.in_veh == cv.id or (m.pos.distance_to(cv.pos) < 26 and m.held_by < 0 and _safe_revive(t, m, c))) and not _claimed(t, m.id, c) and (c.seat != 0 or not s.chrs.any(func(x): return x.team == t and x != c and x.alive and x.pos.distance_to(m.pos) < 40)) and b.skip.get("m%d" % m.id, 0.0) < s.time: b.skip["m%d" % m.id] = s.time + 12.0; s.leave(c); b.think = 0; return
 			if _raid_ok(t, q) and (c.seat == 1 or (c.seat == 2 and not s.gunner(c))) and s.vehs[q.tgt].pos.distance_to(cv.pos) < 26: s.leave(c); return
 			if q.goal in ["heist", "defend"] and c.seat > 0 and (_heist_ok(q.tgt) if q.goal == "heist" else s.lager[t].open and s.city.in_lager(s.city.lager[t].in) >= 0 and _danger(t, s.city.lager[t].in, 14) > 0) and cv.pos.distance_to(q.pos) < 14 and s.time < q.until: s.leave(c); return
 			if _get_out(c, b, cv, q): b.job = ""; s.leave(c); b.think = 0; return
@@ -385,9 +392,15 @@ func _decide(c: Chr, b: B) -> void:
 	if c.carry.is_empty() and b.tgt >= 0 and not (s.chrs[b.tgt].pos.distance_to(c.pos) > 26 and dead_mates(t).size()): b.mode = "fight"; return
 	if not c.carry.is_empty():
 		if c.carry.k == "corpse": s.act(c, "revive"); return
+		b.carryt += 0.42
+		if b.carryt > 25.0:   # Einladen klappt nicht: liegen lassen und den Haufen vergessen
+			b.carryt = 0.0; s.drop_held(c)
+			for g in s.ground: if g.pos.distance_to(c.pos) < 14: b.skip[g.id] = s.time + 120
+			return
 		if v and v.pos.distance_to(c.pos) < 90: _go(b, "ride", _side(v, c.pos), 1.0, ["loadtub"])
 		else: s.drop_held(c)
 		return
+	b.carryt = 0.0
 	for m in dead_mates(t):
 		if m.held_by >= 0 and s.chrs[m.held_by].team != t: b.tgt = m.held_by; b.mode = "fight"; return
 		if (m.pos.distance_to(c.pos) < 130 or v == null or v.dead) and _safe_revive(t, m, c) and not _claimed(t, m.id, c): _go(b, "revive", m.pos if m.in_veh < 0 else _side(s.vehs[m.in_veh], c.pos), 1.5, ["revive", m.id]); return
@@ -410,11 +423,13 @@ func _decide(c: Chr, b: B) -> void:
 		var L: Dictionary = s.lager[q.tgt]; var P: Dictionary = s.city.lager[q.tgt]
 		if L.open and L.taken < 2 and L.tubs.size() and s.time - L.since < 20: _go(b, "heist", P.fridge, 1.4, ["raid", q.tgt]); return
 		if not L.open and s.time > L.rest and L.trap <= 0: _go(b, "heist", P.door, 1.6, ["break", q.tgt]); return
+	if s.duel and q.goal in ["jagd", "hunt"] and c.hp > 30 and q.pos.distance_to(c.pos) < 45: _go(b, "jagd", q.pos, 3.0, null); return
 	if _job(c, b, v, q, hs): return
 	if v.speed() < 4 or v.pos.distance_to(c.pos) > 20: _go(b, "ride", _side(v, c.pos), 1.1, ["enter", v.id])
 # Steigt ein Mitfahrer aus? Niemand soll am Fenster oder auf dem Dach stehen bleiben, wenn es draußen etwas zu tun gibt
 func _get_out(c: Chr, b: B, v: Veh, q: T) -> bool:
 	if s.time < b.skip.get("raus", 0.0) or v.speed() > 0.8 or q.goal == "flee": return false
+	if s.duel and q.goal in ["jagd", "hunt"] and v.pos.distance_to(q.pos) < 30 and (c.seat == 1 or not s.gunner(c)): b.skip["raus"] = s.time + 8.0; return true
 	var t := c.team; var selling: bool = not v.sell.is_empty() and v.sell.left > 0; var gun := s.gunner(c); var foe := b.tgt >= 0 or b.tv >= 0
 	if selling:
 		if c.seat == 2:

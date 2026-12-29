@@ -1,6 +1,6 @@
 # Eis-Mafia
 
-Eigenes Spiel neben dem Mars-Spiel, eigenes Godot-Projekt (4.7.2, Forward+). Mehrspieler für den Mac, 4 Familien zu je 3,
+Eigenes Spiel neben dem Mars-Spiel, eigenes Godot-Projekt (4.7.2, Forward+). Mehrspieler für den Mac, 8 Familien zu je 3 (Lücken füllen Bots, auf Wunsch nicht im eigenen Team),
 freie Plätze spielen Bots. Regeln: Spielplan https://claude.ai/artifact/4evwQFYMvmCtgpmDSHTTGo
 
 - **Zahlen und Preise:** alle in `scripts/data.gd`.
