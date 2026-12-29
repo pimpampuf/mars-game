@@ -1,0 +1,14 @@
+# Eis-Mafia
+
+Eigenes Spiel neben dem Mars-Spiel, eigenes Godot-Projekt (4.7.2, Forward+). Mehrspieler für den Mac, 4 Familien zu je 3,
+freie Plätze spielen Bots. Regeln: Spielplan https://claude.ai/artifact/4evwQFYMvmCtgpmDSHTTGo
+
+- **Zahlen und Preise:** alle in `scripts/data.gd`.
+- **Aufbau:** `sim.gd` rechnet die Regeln (nur beim Gastgeber), `bots.gd` die Bots, `chr.gd`/`veh.gd` Laufen und Fahren,
+  `view.gd` mit `puppet.gd`, `veh_view.gd`, `city_view.gd`, `fx.gd` zeigt alles, `hud.gd` und `menu.gd` Anzeigen,
+  `net.gd` Mehrspieler (UDP 24870, Suche im WLAN 24871).
+- **Modelle:** `tools/export.py` (Blender als Python-Modul), danach `tools/pack_models.gd`. Töne: `tools/make_sounds.py`.
+- **Prüfen:** `godot --path . -- --test=look --out=<Ordner>` macht Bilder (auch kampf, wagen, laden, rest, je mit 2 am Ende),
+  `--test=net --role=host` und `--role=client` gleichzeitig prüft den Mehrspieler, `tools/simtest.gd` lässt Bots ganze Runden spielen.
+- **Mac-Fassung:** `godot --headless --path . --export-release Mac build/Eis-Mafia-Mac.zip`. Sie ist nicht bei Apple angemeldet,
+  deshalb muss man sie beim ersten Mal in den Systemeinstellungen freigeben.

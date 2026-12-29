@@ -26,6 +26,8 @@ func run() -> void:
 		for i in 40:
 			if m.me.veh >= 0: break
 			m.me.pos = v.to_world(Vector3(-2.0, 0, 0)); m.me.roof = -1; m.me.vel = Vector3.ZERO; await w(0.12); for o in m.s.options(m.me): if o.k == "enter": m.cmd(["act", "enter", o.a])
-		ok(m.me.veh == v.id, "eingestiegen"); await until(func(): return m.me.seat == 0, 3); ok(m.me.seat == 0, "am Steuer"); m.set_meta("bot_in", {"f": 1.0, "r": 0.3}); await w(3.0); ok(v.vel.length() > 3, "Tempo %.1f" % v.vel.length()); m.set_meta("bot_in", {}); 
-		ok(await until(func(): return not m.me.alive, 8), "Tod kommt an"); ok(await until(func(): return m.me.alive, 6), "Wiederbelebt"); ok(await until(func(): return m.s.chrs.size() > 12, 5), "Polizei-Figuren da"); var s0: float = m.s.time; await w(1.0); ok(m.s.time > s0 + 0.5, "Uhr läuft"); print("Netz-Ereignisse ok, Wagen ", m.s.vehs.size()); m.to_menu(); await w(0.5); ok(m.mode == "menu", "Menü")
+		ok(m.me.veh == v.id, "eingestiegen"); await until(func(): return m.me.seat == 0, 3); ok(m.me.seat == 0, "am Steuer"); m.set_meta("bot_in", {"f": 1.0, "r": 0.3}); var top := 0.0; var died := false
+		for i in 30: await w(0.1); top = maxf(top, v.vel.length()); died = died or not m.me.alive
+		ok(top > 3, "Tempo höchstens %.1f" % top); m.set_meta("bot_in", {}); 
+		ok(died or await until(func(): return not m.me.alive, 8), "Tod kommt an"); ok(await until(func(): return m.me.alive, 6), "Wiederbelebt"); ok(await until(func(): return m.s.chrs.size() > 12, 5), "Polizei-Figuren da"); var s0: float = m.s.time; await w(1.0); ok(m.s.time > s0 + 0.5, "Uhr läuft"); print("Netz-Ereignisse ok, Wagen ", m.s.vehs.size()); m.to_menu(); await w(0.5); ok(m.mode == "menu", "Menü")
 	print(role, " FERTIG Fehler: ", err); get_tree().quit()

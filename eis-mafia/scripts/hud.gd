@@ -178,7 +178,7 @@ func _mapbase(r: Rect2, big: bool, T: int) -> void:
 		if at and fmod(t, 0.6) < 0.3: col = Color.WHITE
 		for bz in 2: for bx in 2: rr(Rect2(q + Vector2(bx, bz) * c / 2 + Vector2.ONE * c * 0.035, Vector2.ONE * c * 0.43), col, 3 if not big else 8)
 		if big:
-			var m := q + Vector2(c / 2, 30); txt(m, D.DIST[d], 21, CR, 1, true, 8); txt(m + Vector2(0, 22), "mag " + D.FLAV[D.DLIKE[d]], 14, CR, 1, false, 5); var y := q.y + c - 14; for k in 4: if s.pop[d][k] > 0.5: bar(Rect2(q.x + 16, y - 6, c - 32, 12), s.pop[d][k] / 100, D.COL[k].lightened(0.15)); y -= 14
+			var m := q + Vector2(c / 2, 30); txt(m, D.DIST[d], 21, CR, 1, true, 8); txt(Vector2(m.x, q.y + c - 46), "mag " + D.FLAV[D.DLIKE[d]], 14, CR, 1, false, 5); var y := q.y + c - 14; for k in 4: if s.pop[d][k] > 0.5: bar(Rect2(q.x + 16, y - 6, c - 32, 12), s.pop[d][k] / 100, D.COL[k].lightened(0.15)); y -= 14
 	for q in s.city.shops: var p := mpt(q.pos, r); var k := 1.9 if big else 1.0; draw_circle(p, 4.4 * k, INK); draw_circle(p, 3 * k, {"markt": Color("4fd0ff"), "dealer": Color("ff5ad0"), "werkstatt": Color("ffd23c")}[q.kind]); if big: txt(p + Vector2(0, -10), {"markt": "Markt", "dealer": "Schwarzmarkt", "werkstatt": "Werkstatt"}[q.kind], 13, CR, 1, false, 5)
 	for i in 4: var p := mpt(s.city.lager[i].pos, r); var k := 1.7 if big else 1.0; draw_rect(Rect2(p - Vector2(5, 5) * k, Vector2(10, 10) * k), INK); draw_rect(Rect2(p - Vector2(3.4, 3.4) * k, Vector2(6.8, 6.8) * k), D.COL[i].lightened(0.4)); if big: txt(p + Vector2(0, 24), "Lager", 13, CR, 1, false, 5)
 	var kk := 1.6 if big else 1.0
