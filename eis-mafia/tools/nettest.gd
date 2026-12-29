@@ -15,7 +15,7 @@ func run() -> void:
 		ok(m.net.host(), "Port offen"); ok(Net.decode(m.net.code) == Net.local_ip(), "Code %s <-> %s" % [m.net.code, Net.local_ip()]); ok(await until(func(): return m.net.peers.size() == 1, 10), "Mitspieler da"); m.play(true)
 		var c: Chr = m.s.chrs[m.net.peers.values()[0].chr]; ok(c.name == "client" and c.team == 0, "Platz im gleichen Team"); var p0 := c.pos
 		ok(await until(func(): return c.pos.distance_to(p0) > 3, 6), "sieht Mitspieler laufen"); ok(await until(func(): return c.mag < 10, 6), "Schuss kommt an")
-		c.pos = m.s.truck_of(0).pos; ok(await until(func(): return c.veh >= 0, 8), "Mitspieler steigt ein")
+		c.pos = m.s.truck_of(0).pos; ok(await until(func(): return c.veh >= 0 and c.seat == 0, 14), "Mitspieler steigt ein")
 		var v: Veh = m.s.truck_of(0); m.s.swap_seat(c, 0); var q := v.pos; ok(await until(func(): return v.pos.distance_to(q) > 6, 8), "Mitspieler fährt den Wagen %.1f" % v.pos.distance_to(q))
 		m.s.hurt(c, 30, m.s.chrs[4], "x") ; m.s.time = 200.0; m.s.hurt(c, 30, m.s.chrs[4], "x"); await w(0.5); m.s.die(c, m.s.chrs[4], "x"); await w(1.0); c.alive = true; c.hp = 50; m.s.ev(["revive", c.id, -1]); m.s.ev(["pos", c.id, c.pos, -1, Vector3.ZERO, Vector3.ZERO]); m.s._police(0)
 		ok(await until(func(): return m.net.peers.is_empty(), 20), "Abmeldung"); ok(c.peer == 0, "Bot übernimmt"); await w(1.0); ok(m.s.winner < 0, "Runde läuft weiter")
@@ -23,6 +23,11 @@ func run() -> void:
 		await w(0.6); m.net.join("127.0.0.1"); ok(await until(func(): return m.mode == "game", 14), "im Spiel"); await w(0.5); ok(m.me.name == "client", "eigene Figur"); m.yaw = PI
 		m.set_meta("bot_in", {"f": 1.0, "sprint": true}); await w(1.2); m.set_meta("bot_in", {"fire": true, "aim": true}); await w(0.8); ok(m.me.mag < 10, "Munition vom Gastgeber: %d" % m.me.mag); m.set_meta("bot_in", {}); await w(0.4)
 		var v: Veh = m.s.truck_of(0)
+		for i in 30:
+			if m.me.inside(): break
+			m.me.pos = v.to_world(Vector3(0.1, 0, v.hl + 0.7)); m.me.pos.y = 0; m.me.roof = -1; m.me.vel = Vector3.ZERO; await w(0.12); m.cmd(["act", "board", v.id])
+		ok(m.me.inside() and m.ego == v.id, "hinten im Wagen, Ich-Sicht"); await w(0.3); var z0: float = m.me.lp.z; m.yaw = v.yaw; m.set_meta("bot_in", {"f": 1.0}); await w(0.6); m.set_meta("bot_in", {}); ok(m.me.lp.z < z0 - 0.8, "läuft im Wagen %.1f -> %.1f" % [z0, m.me.lp.z]); await w(0.3)
+		m.cmd(["seat", 1]); ok(await until(func(): return m.me.seat == 1, 2), "am Fenster"); m.cmd(["act", "back", null]); ok(await until(func(): return m.me.inside(), 2), "vom Fenster weg"); await w(0.2); m.cmd(["seat", 0]); await w(0.3)
 		for i in 40:
 			if m.me.veh >= 0: break
 			m.me.pos = v.to_world(Vector3(-2.0, 0, 0)); m.me.roof = -1; m.me.vel = Vector3.ZERO; await w(0.12); for o in m.s.options(m.me): if o.k == "enter": m.cmd(["act", "enter", o.a])

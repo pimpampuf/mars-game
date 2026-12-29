@@ -2,7 +2,7 @@ class_name Hud
 extends Control
 # Alle Anzeigen im Spiel. Fast alles wird direkt gezeichnet, nur Läden und Befehle sind echte Knöpfe.
 var main = null; var watching: Chr = null; var bigmap := false; var panel: Control = null; var pkeys: Array = []
-var toasts: Array = []; var feeds: Array = []; var hm := 0.0; var hmh := false; var dmg: Array = []; var red := 0.0; var kick_ := 0.0; var tut := {}; var hpv := 100.0; var moneyv := 0.0; var moneyb := 0.0; var t := 0.0; var popv := {}; var fin := 0.0; var shopi := -1; var pk := ""; var ibig := 0.0
+var toasts: Array = []; var feeds: Array = []; var hm := 0.0; var hmh := false; var dmg: Array = []; var red := 0.0; var kick_ := 0.0; var tut := {}; var hpv := 100.0; var moneyv := 0.0; var moneyb := 0.0; var t := 0.0; var popv := {}; var fin := 0.0; var shopi := -1; var pk := ""; var ibig := 0.0; var blink := 0.0
 var karte: Karte
 var s: Sim; var me: Chr; var F: Font; var B: Font
 const INK := Ui.INK; const CR := Ui.CREAM
@@ -77,7 +77,7 @@ func open_panel(k: String, a) -> void:
 	c.add_child(Ui.label("Zahl oder Klick kauft,  E schließt", 17, Color("7a5a5a")))
 func _reopen() -> void: await get_tree().create_timer(0.12 if s.host else 0.25).timeout; if panel and me.alive: open_panel(pk, shopi)
 func _trunk(v: Veh) -> void:
-	var c := _frame("Kofferraum", 620); c.add_child(Ui.label("Waffeln %d    Becher %d    Streusel %d" % [v.waffles, v.cups, v.spr], 20)); c.add_child(Ui.label("Waffenschrank", 24, INK, true)); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); c.add_child(g)
+	var c := _frame("Im Eiswagen", 620); c.add_child(Ui.label("Waffeln %d    Becher %d    Streusel %d" % [v.waffles, v.cups, v.spr], 20)); c.add_child(Ui.label("Waffenschrank", 24, INK, true)); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); c.add_child(g)
 	for i in v.arms.size(): _tb(g, "%d  %s nehmen" % [pkeys.size() + 1, D.nice(v.arms[i].k)], ["truck", "arm", i], Color("ffe3a8"))
 	if me.weapon != "pistol": _tb(g, "%d  %s ablegen" % [pkeys.size() + 1, D.nice(me.weapon)], ["truck", "put", 0], Color("e6d6c0"))
 	if v.arms.is_empty() and me.weapon == "pistol": g.add_child(Ui.label("leer", 18, Color("7a5a5a")))
@@ -141,6 +141,7 @@ func _draw() -> void:
 	var lo := clampf(0.5 - me.hp / 100, 0, 0.5) * (0.7 + 0.3 * sin(t * 5)) if me.alive else 0.0; var ra := maxf(red * 0.55, lo)
 	if ra > 0.01:
 		for i in 14: var k := i / 14.0; draw_rect(Rect2(i * 9, i * 9, W - i * 18, H - i * 18), Color(0.9, 0.1, 0.2, ra * (1 - k) * (1 - k)), false, 9)
+	blink = maxf(0, blink - dt * 4.5); if blink > 0: draw_rect(Rect2(0, 0, W, H), Color(0.1, 0.03, 0.06, blink * blink))
 	_markers(W, H, T)
 	if s.winner >= 0:
 		fin += dt; var k := minf(1, fin * 2)
@@ -205,20 +206,23 @@ func _gear(W: float, H: float) -> void:
 		var r := Rect2(W / 2 - 238 + i * 121, H - 58, 113, 42); var has := i < me.items.size(); rr(r, Color(CR, 0.95) if has else Color(INK, 0.35), 12, 3 if has else 2, INK); if has: txt(r.position + Vector2(9, 27), str(i + 1), 18, Ui.PINK, 0, true, 0); txt(r.position + Vector2(65, 27), {"pills": "Pillen", "medkit": "Medkit", "defi": "Defi", "repair": "Werkzeug", "pick": "Dietrich"}[me.items[i]], 17, INK, 1, false, 0)
 func _prompts(W: float, H: float) -> void:
 	if not me.act.is_empty():
-		var nm: String = {"revive": "Adrenalinspritze …", "break": "Tor wird geöffnet …", "steal": "Wagen wird geklaut …", "kick": "Raus da!", "loot": "Wühlen …"}.get(me.act.k, D.ITEMS[me.act.k].name if D.ITEMS.has(me.act.k) else ""); if nm != "": txt(Vector2(W / 2, H / 2 + 128), nm, 24, CR, 1, true)
+		var nm: String = {"revive": "Adrenalinspritze …", "break": "Tor wird geöffnet …", "steal": "Wagen wird geklaut …", "kick": "Raus da!", "loot": "Wühlen …", "board": "Hecktür klemmt …", "robsig": "Signature wird geklaut …", "robtub": "Kübel wird geklaut …", "robarm": "Waffe wird geklaut …", "robspr": "Taschen vollstopfen …"}.get(me.act.k, D.ITEMS[me.act.k].name if D.ITEMS.has(me.act.k) else ""); if nm != "": txt(Vector2(W / 2, H / 2 + 128), nm, 24, CR, 1, true)
 		return
+	if me.veh >= 0 and me.seat == 0 and s.vehs[me.veh].speed() > 3: return
 	var o := s.options(me); var y := H * 0.62; if me.veh >= 0: y = H - 128
 	for i in mini(2, o.size()):
 		var m: String = o[i].label; var w := tw(B, m, 23) + 70; var x := W / 2 - w / 2; if me.veh >= 0: x = W / 2 + (-w - 8 if i == 0 else 8)
 		rr(Rect2(x, y, w, 42), Color(INK, 0.82), 14); rr(Rect2(x + 6, y + 6, 32, 30), CR if i == 0 else Ui.GOLD, 8); txt(Vector2(x + 22, y + 30), "E" if i == 0 else "F", 23, INK, 1, true, 0); txt(Vector2(x + 50, y + 29), m, 23, CR, 0, false, 0); if me.veh < 0: y += 50
 func _vehicle(W: float, H: float) -> void:
+	if me.inside():
+		var w: Veh = s.vehs[me.roof]; bar(Rect2(W / 2 - 170, H - 92, 340, 22), w.hp / w.maxhp, D.COL[w.team] if w.team >= 0 and w.team < 4 else Color("8ac8ff")); txt(Vector2(W / 2, H - 75), "Euer Wagen" if w.team == me.team else "Wagen der %s" % D.TEAM[w.team].trim_prefix("Die ") if w.team >= 0 and w.team < 4 else "Ersatzwagen", 16, CR, 1, true, 6)
 	if me.veh < 0: return
 	var v: Veh = s.vehs[me.veh]; var c := W / 2
 	if me.seat == 0:
 		txt(Vector2(W - 28, H - 34), "%d" % int(v.speed() * 3.6), 58, CR, 2, true, 12); txt(Vector2(W - 28, H - 88), "km/h", 18, CR, 2)
 		if v.count("turbo"): bar(Rect2(W - 228, H - 132, 200, 18), v.nitro / (2.0 * v.count("turbo")), Color("ff9a3a")); txt(Vector2(W - 28, H - 138), "Turbo  Umschalt", 16, CR, 2)
 	bar(Rect2(c - 170, H - 58, 340, 26), v.hp / v.maxhp, Color("ff6a5a") if v.hp < v.maxhp * 0.3 else Color("8ac8ff")); txt(Vector2(c, H - 38), "Wagen %d" % int(v.hp), 18, CR, 1, true, 6)
-	txt(Vector2(c, H - 14), "Q Platz wechseln    H Hupe" + ("    Leertaste driften" if me.seat == 0 else ""), 16, Color(CR, 0.85), 1, false, 5)
+	txt(Vector2(c, H - 14), "Q Platz wechseln    H Hupe" + ("    Leertaste driften" if me.seat == 0 else "") + ("    C nach hinten schauen    V Sicht" if s.box_of(me) >= 0 else ""), 16, Color(CR, 0.85), 1, false, 5)
 	if v.kind != "truck": return
 	if not v.sell.is_empty(): txt(Vector2(c, 128), "Noch %d Kunden kommen" % v.sell.left if v.sell.left > 0 else "Letzte Kunden", 24, Ui.GOLD, 1, true)
 	if me.seat == 1:
@@ -232,7 +236,7 @@ func _vehicle(W: float, H: float) -> void:
 func _markers(W: float, H: float, T: int) -> void:
 	var cp: Vector3 = main.cam.global_position
 	for c in s.chrs:
-		if c == me or c.in_veh >= 0 or (c.veh >= 0 and c.veh == me.veh): continue
+		if c == me or c.in_veh >= 0 or (c.alive and s.box_of(c) >= 0 and s.box_of(c) == s.box_of(me)): continue
 		var d := cp.distance_to(c.pos)
 		if c.team == T:
 			var p: Vector3 = main.view.pup[c.id].global_position + Vector3(0, 2.45 if c.alive else 1.2, 0); var edge = not c.alive; if not front(p) or (c.alive and d > 90): if not edge: continue
@@ -248,7 +252,9 @@ func _markers(W: float, H: float, T: int) -> void:
 		var cv = main.view.cu.get(k.id); if cv == null: continue
 		var p: Vector3 = cv.pos + Vector3(0, 2.7, 0); var d := cp.distance_to(p); if d > 28 or not front(p): continue
 		var v: Veh = s.vehs[k.veh]; if v.team != T and d > 14: continue
-		var q := scr(p); var z := clampf(9.0 / d, 0.6, 1.25); var kk: float = 1.0 - k.t / 26.0; var r := 40 * z; draw_colored_polygon(PackedVector2Array([q + Vector2(-10, r * 0.8), q + Vector2(10, r * 0.8), q + Vector2(0, r + 22 * z)]), INK); draw_circle(q, r + 5, INK); draw_circle(q, r, CR); draw_arc(q, r - 3, -PI / 2, -PI / 2 + TAU * kk, 40, Ui.MINT if kk > 0.5 else Ui.GOLD if kk > 0.25 else Color("ff5a4a"), 6)
+		var q := scr(p); var z := clampf(9.0 / d, 0.6, 1.25)
+		if main.ego >= 0 and me.seat == 1: z = 1.35; q = scr(p + Vector3(0, -1.0, 0)) + Vector2(210, -40); q = q.clamp(Vector2(330, 260), Vector2(W - 200, H - 360))
+		var kk: float = 1.0 - k.t / 26.0; var r := 40 * z; draw_colored_polygon(PackedVector2Array([q + Vector2(-10, r * 0.8), q + Vector2(10, r * 0.8), q + Vector2(0, r + 22 * z)]), INK); draw_circle(q, r + 5, INK); draw_circle(q, r, CR); draw_arc(q, r - 3, -PI / 2, -PI / 2 + TAU * kk, 40, Ui.MINT if kk > 0.5 else Ui.GOLD if kk > 0.25 else Color("ff5a4a"), 6)
 		_order(q, k.want, z); txt(q + Vector2(0, -r - 12), "%s, %s%s" % [D.FLAV[k.want[0]], "Becher" if k.want[1] else "Waffel", ", Streusel" if k.want[2] else ""], int(20 * minf(z, 1.0)), CR, 1)
 func _edge(p: Vector3, W: float, H: float) -> Vector2:
 	var q := scr(p); if not front(p): q = Vector2(W, H) - q; q.y = H if absf(q.x - W / 2) < W * 0.45 else q.y
@@ -276,9 +282,11 @@ func _tut(W: float, _H: float) -> void:
 	if s.districts(T) >= 3: tut["done"] = true; return
 	if not tut.has("walk") and me.veh < 0: m = "Lauf mit W A S D, schau dich mit der Maus um."
 	elif v == null: m = "Euer Wagen ist weg. Holt euch einen Ersatzwagen (grauer Punkt auf der Karte)."
-	elif me.veh != v.id: m = "Geh zu eurem Eiswagen und steig mit E ein."
+	elif me.inside() and me.roof == v.id: m = "Du bist hinten drin. Schau etwas an und drück E: Theke, Kühlschrank, Waffenschrank oder Steuer." if s.box_of(me) == v.id else ""
+	elif me.inside(): m = "Schnapp dir was: links Waffen, rechts Eis, vorne der Fahrer. Raus geht es hinten."
+	elif me.veh != v.id: m = "Geh zu eurem Eiswagen und steig mit E ein, hinten kommst du mit E in den Verkaufsraum."
 	elif me.seat == 0:
-		if not v.sell.is_empty(): m = "Drück Q, bis du am Fenster stehst, und verkauf Eis."
+		if not v.sell.is_empty(): m = "Drück Q für das Verkaufsfenster und verkauf Eis."
 		elif s.owner[d] == T: m = "Fahr mit W A S D in ein Viertel, das noch keinem gehört (grau auf der Karte)."
 		elif v.speed() < 1.5: m = "Drück F: Die Musik lockt Kunden an." if s.sell_block(v) == "" else s.sell_block(v)
 		else: m = "Halt irgendwo am Straßenrand an."

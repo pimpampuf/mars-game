@@ -49,6 +49,7 @@ var jump := false
 var fire := false
 var thr := 0.0; var steer := 0.0; var hb := false; var nitro := false
 
+func inside() -> bool: return roof >= 0 and lp.y < 1.0   # läuft hinten im Eiswagen herum
 func eye() -> Vector3: return pos + Vector3(0, 1.55, 0)
 func aimdir() -> Vector3: return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
 func speed() -> float:
@@ -73,6 +74,9 @@ func step(dt: float, s) -> void:
 	if roof >= 0:
 		var v = s.vehs[roof]
 		if v.dead: roof = -1; grounded = false; return
+		if inside():
+			lp = Veh.room(lp + want.limit_length(3.6).rotated(Vector3.UP, -v.yaw) * dt); pos = v.to_world(lp); vel = v.vel3() + want.limit_length(3.6); grounded = true; jump = false; roll = 0.0
+			return
 		var l: Vector3 = lp + want.rotated(Vector3.UP, -v.yaw) * dt
 		var h: float = v.top_at(l)
 		if h < 0.0 or h < lp.y - 0.6: roof = -1; grounded = false; pos = v.to_world(l); vel = v.vel3() + want
@@ -90,7 +94,7 @@ func step(dt: float, s) -> void:
 				if v.dead or v.kind == "moped" or absf(v.vel.length()) > 7: continue
 				var l: Vector3 = v.to_local(pos); var d := Vector2(maxf(absf(l.x) - v.hw, 0), maxf(absf(l.z) - v.hl, 0)).length()
 				if d < 1.15 and carry.is_empty():
-					roof = v.id; lp = l; climb = 0.55; climb_to = Vector3(clampf(l.x, -v.hw + 0.35, v.hw - 0.35), v.top, clampf(l.z, -1.2 if v.kind == "truck" else -v.hl * 0.3, v.hl - 0.4)); vel = Vector3.ZERO; grounded = false; return
+					roof = v.id; lp = l; climb = 0.55; climb_to = Vector3(clampf(l.x, -v.hw + 0.35, v.hw - 0.35), v.top, clampf(l.z, -1.5 if v.kind == "truck" else -v.hl * 0.3, v.hl - 0.4)); vel = Vector3.ZERO; grounded = false; return
 			_jump(Vector3.ZERO, s)
 	vel.y -= 21.0 * dt
 	var old := pos; var fy := pos.y; pos += vel * dt

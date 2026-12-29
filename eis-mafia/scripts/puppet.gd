@@ -4,7 +4,7 @@ extends Node3D
 # Arme und Beine finden ihre Beugung selbst (zwei Knochen), Federn sorgen für Nachschwingen.
 class S:                 # was die Figur gerade tut
 	var pos := Vector3.ZERO; var yaw := 0.0; var pitch := 0.0; var vel := Vector3.ZERO; var grounded := true; var aim := false; var weapon := ""; var two := false
-	var act := ""; var actp := 0.0; var carry := ""; var sit := ""; var steer := 0.0; var roll := 0.0; var climb := false; var dead := false; var fire := false; var held := false; var hurry := false; var scared := false
+	var act := ""; var actp := 0.0; var carry := ""; var sit := ""; var steer := 0.0; var roll := 0.0; var climb := false; var dead := false; var fire := false; var held := false; var hurry := false; var scared := false; var truck := false
 const HIP := 0.62
 const UA := 0.3; const FA := 0.31; const TH := 0.27; const SH := 0.26
 var kind := "chili"
@@ -161,7 +161,7 @@ func update(dt: float) -> void:
 		"steal", "kick", "enter": var c := sin(t * 14); H = [Vector3(0.2, 0.55 + 0.06 * c, -0.62), Vector3(-0.2, 0.55 - 0.06 * c, -0.62)]; brot.z += 0.08 * c; brot.x -= 0.15
 	if kneel > 0: bp.y = lerpf(bp.y, 0.36, kneel); feet = [Vector3(0.2, 0.1, -0.24), Vector3(-0.18, 0.12, 0.38)]; frot = [0.0, -1.1]
 	# ---- Sitzen und Stehen im Wagen
-	if s.sit == "drive": showgun = false; bp.y = 0.42; brot = Vector3(0.12, 0, -s.steer * 0.12 + lean.z); feet = [Vector3(0.17, 0.12, -0.5), Vector3(-0.17, 0.12, -0.5)]; var q := s.steer * 0.9; H = [Vector3(0.0, 0.42, -0.5) + Vector3(cos(q) * 0.2, -sin(q) * 0.17, 0), Vector3(0.0, 0.42, -0.5) + Vector3(-cos(q) * 0.2, sin(q) * 0.17, 0)]; hx.x = 0; frot = [0.4, 0.4]
+	if s.sit == "drive": showgun = false; bp.y = 0.42; brot = Vector3(0.12, 0, -s.steer * 0.12 + lean.z); feet = [Vector3(0.17, 0.12, -0.5), Vector3(-0.17, 0.12, -0.5)]; var q := s.steer * 0.9; var hc := Vector3(0, 0.74, -0.56) if s.truck else Vector3(0, 0.42, -0.5); H = [hc + Vector3(cos(q) * 0.2, -sin(q) * 0.17, 0), hc + Vector3(-cos(q) * 0.2, sin(q) * 0.17, 0)]; hx.x = 0; frot = [0.4, 0.4]
 	elif s.sit == "ride": bp.y = 0.42; feet = [Vector3(0.17, 0.12, -0.45), Vector3(-0.17, 0.12, -0.45)]; frot = [0.4, 0.4]
 	elif s.sit == "serve":
 		showgun = false; var w := t * 3; H = [Vector3(0.24, 0.34 + 0.02 * sin(w), -0.45), Vector3(-0.24, 0.34 + 0.02 * cos(w), -0.45)]; hx.x = -0.1

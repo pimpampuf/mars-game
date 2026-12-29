@@ -117,7 +117,7 @@ func _hunt_target(t: int, v: Veh, q: T) -> int:
 	var best := -1; var bs := 0.0; var end := clampf((s.time - 900) / 900.0, 0, 1)
 	for e in s.vehs:
 		if e.kind != "truck" or e.dead or e.team < 0 or e.team == t or e.team > 3 or s.out[e.team]: continue
-		var sc: float = 1.0 - e.pos.distance_to(v.pos) / 220.0 + (0.4 if e.hp < e.maxhp * 0.5 else 0.0) + 0.15 * (v.parts.size() - e.parts.size()) + 0.12 * s.districts(e.team) + end * 0.6 + (0.3 if s.alive_n(e.team) < 3 else 0.0)
+		var sc: float = 1.0 - e.pos.distance_to(v.pos) / 220.0 + (0.4 if e.hp < e.maxhp * 0.5 else 0.0) + 0.15 * (v.parts.size() - e.parts.size()) + 0.12 * s.districts(e.team) + end * 0.6 + (0.3 if s.alive_n(e.team) < 3 else 0.0) + (0.35 if not e.sell.is_empty() else 0.0)
 		if sc > bs: bs = sc; best = e.id
 	return best if s.rng.randf() < clampf(bs * 0.45, 0, 0.8) * clampf((s.time - 150) / 420.0, 0.12, 1.0) else -1
 func _shop(t: int, k: String, p: Vector3) -> int:
@@ -292,14 +292,14 @@ func _bot(c: Chr, b: B, dt: float) -> void:
 	elif b.a: s.act(c, b.a[0], b.a[1] if b.a.size() > 1 else null); b.think = minf(b.think, 0.1)
 	if b.tgt >= 0 and b.seen > 0.4 and c.carry.is_empty(): _shoot(c, b, dt)
 func _look(c: Chr, b: B) -> void:
-	var best := -1; var bd := 48.0 if c.weapon in ["rifle", "launcher"] or (c.veh >= 0 and c.seat == 2) else 36.0
+	var bx := s.box_of(c); var best := -1; var bd := 48.0 if c.weapon in ["rifle", "launcher"] or (c.veh >= 0 and c.seat == 2) else 36.0
 	for e in s.chrs:
-		if e.team == c.team or not e.alive or s.is_safe(e) or (e.veh >= 0 and s.vehs[e.veh].kind == "truck" and e.seat < 2): continue
+		if e.team == c.team or not e.alive or s.is_safe(e) or s.box_of(e) != bx: continue
 		var d: float = e.pos.distance_to(c.pos) * (0.7 if e.id == b.tgt else 1.0)
 		if d < bd and s.city.sees(c.eye(), e.pos + Vector3(0, 1.2, 0)): bd = d; best = e.id
 	if best != b.tgt: b.react = REACT[s.skill]; b.seen = 0.0
 	b.tgt = best; b.tv = -1
-	if best < 0 or (s.gunner(c) and bd > 12) or c.weapon == "launcher":
+	if bx < 0 and (best < 0 or (s.gunner(c) and bd > 12) or c.weapon == "launcher"):
 		var vd := 52.0 if s.gunner(c) else 34.0
 		for e in s.vehs:
 			if e.dead or e.kind != "truck" or e.team < 0 or e.team == c.team or e.seats.all(func(x): return x < 0) or (s.time < D.SAFE and D.DSTART[City.dist_at(e.pos)] == e.team): continue
@@ -328,6 +328,11 @@ func _decide(c: Chr, b: B) -> void:
 	if c.veh >= 0:
 		var cv: Veh = s.vehs[c.veh]
 		if cv.kind != "truck": s.leave(c); return
+		if _intruder(cv) and (c.seat > 0 or cv.speed() < 6):
+			if b.skip.get("wehr", 0.0) == 0.0: b.skip["wehr"] = s.time + REACT[s.skill] + 0.3
+			elif s.time > b.skip["wehr"]: b.skip.erase("wehr"); s.go_in(c, cv, Vector3(0.0, 0, -0.4 if c.seat == 0 else 0.3)); b.think = 0
+			return
+		b.skip.erase("wehr")
 		# Platz verteilen: Fahrer, dann Schütze, dann Verkäufer. Beim Verkaufen muss hinten jemand stehen
 		if cv.seats[0] < 0 and c.seat != 0 and cv.sell.is_empty() and (humans(t).all(func(h): return not h.alive or h.veh != cv.id) or q.order == "go" or cv.seats.all(func(x): return x < 0 or s.chrs[x].peer == 0)): s.swap_seat(c, 0); return
 		if not cv.sell.is_empty():
@@ -337,16 +342,20 @@ func _decide(c: Chr, b: B) -> void:
 		if cv.speed() < 2.0:
 			for m in dead_mates(t):
 				if (m.in_veh == cv.id or (m.in_veh < 0 and m.pos.distance_to(cv.pos) < 26 and m.held_by < 0 and _safe_revive(t, m, c))) and not _claimed(t, m.id, c) and (c.seat != 0 or s.alive_n(t) == 1) and b.skip.get("m%d" % m.id, 0.0) < s.time: b.skip["m%d" % m.id] = s.time + 12.0; s.leave(c); b.think = 0; return
-			if q.goal == "hunt" and c.seat == 1 and s.vehs[q.tgt].pos.distance_to(cv.pos) < 26 and s.vehs[q.tgt].speed() < 3: s.leave(c); return
+			if _raid_ok(t, q) and (c.seat == 1 or (c.seat == 2 and not s.gunner(c))) and s.vehs[q.tgt].pos.distance_to(cv.pos) < 26: s.leave(c); return
 			if q.goal in ["heist", "defend"] and c.seat > 0 and (_heist_ok(q.tgt) if q.goal == "heist" else s.lager[t].open and s.city.in_lager(s.city.lager[t].in) >= 0 and _danger(t, s.city.lager[t].in, 14) > 0) and cv.pos.distance_to(q.pos) < 14 and s.time < q.until: s.leave(c); return
 			if not cv.sell.is_empty() and c.seat == 0 and cv.sell.left > 1 and b.tgt < 0 and _loot_near(cv.pos, 20, b) >= 0 and cv.seats[1] >= 0 and b.skip.get("raus", 0.0) < s.time: b.skip["raus"] = s.time + 10.0; s.leave(c); return
 			if c.seat > 0 and b.tgt >= 0 and s.chrs[b.tgt].veh < 0 and s.chrs[b.tgt].pos.distance_to(c.pos) < 14 and cv.seats[0] >= 0 and not cv.sell.is_empty() and c.seat == 2 and not s.gunner(c): s.leave(c); return
 		return
+	if c.inside(): _decide_in(c, b, s.vehs[c.roof], q); return
 	# ---- zu Fuß
 	var il := s.city.in_lager(c.pos)
 	if il >= 0 and not s.lager[il].open:
 		if il == t: s._gate(t, true); s.lager[t].by = -1
 		return
+	if _raid_ok(t, q) and c.carry.is_empty() and s.vehs[q.tgt].pos.distance_to(c.pos) < 11 and c.hp > 35:
+		var e: Veh = s.vehs[q.tgt]; var hinten := e.to_world(Vector3(0.12, 0, e.hl + 0.75))
+		if s.city.clear(hinten, 0.35): _go(b, "raid", hinten, 0.7, ["board", e.id]); return
 	if c.carry.is_empty() and b.tgt >= 0 and not (s.chrs[b.tgt].pos.distance_to(c.pos) > 26 and dead_mates(t).size()): b.mode = "fight"; return
 	if not c.carry.is_empty():
 		if c.carry.k == "corpse": s.act(c, "revive"); return
@@ -367,8 +376,10 @@ func _decide(c: Chr, b: B) -> void:
 	var hs := humans(t).filter(func(h): return h.alive)
 	if hs.size() and q.order == "follow" and hs[0].veh < 0: _go(b, "follow", hs[0].pos + D.right(hs[0].yaw) * (2.5 if c.slot % 2 else -2.5), 3.0); return
 	if q.goal == "hunt" and s.vehs[q.tgt].pos.distance_to(c.pos) < 32 and not s.vehs[q.tgt].dead and s.vehs[q.tgt].speed() < 5 and s.vehs[q.tgt].team != t and s.vehs[q.tgt].team >= 0:
-		var e: Veh = s.vehs[q.tgt]; var act := "steal" if e.seats[0] < 0 else ("robtub" if e.sig != "" or e.tubs.size() else "kick")
-		_go(b, "raid", _side(e, c.pos), 1.1, [act, e.id]); return
+		var e: Veh = s.vehs[q.tgt]; var hinten := e.to_world(Vector3(0.12, 0, e.hl + 0.75))
+		if s.city.clear(hinten, 0.35) and c.slot != 0: _go(b, "raid", hinten, 0.7, ["board", e.id])
+		else: _go(b, "raid", _side(e, c.pos, -1.4), 1.1, ["steal" if e.seats[0] < 0 else "kick", e.id])
+		return
 	if q.goal == "heist" and s.time < q.until:
 		var L: Dictionary = s.lager[q.tgt]; var P: Dictionary = s.city.lager[q.tgt]
 		if L.open and L.taken < 2 and L.tubs.size() and s.time - L.since < 20: _go(b, "heist", P.fridge, 1.4, ["raid", q.tgt]); return
@@ -377,6 +388,32 @@ func _decide(c: Chr, b: B) -> void:
 		var l := _loot_near(c.pos, 34, b)
 		if l >= 0 and s.city.loot[l].pos.distance_to(v.pos) < 30: _go(b, "loot", s.city.loot[l].pos, 1.6, ["loot", l]); return
 	if v.speed() < 4 or v.pos.distance_to(c.pos) > 20: _go(b, "ride", _side(v, c.pos), 1.1, ["enter", v.id])
+func _raid_ok(t: int, q: T) -> bool:
+	if q.goal != "hunt" or q.tgt < 0: return false
+	var e: Veh = s.vehs[q.tgt]; return not e.dead and e.team >= 0 and e.team != t and e.speed() < 4 and s.time > D.SAFE
+func _intruder(v: Veh) -> bool:
+	for e in s.chrs: if e.alive and e.team != v.team and e.inside() and e.roof == v.id: return true
+	return false
+# Hinten im Eiswagen: im eigenen einen Platz suchen, im fremden plündern
+func _decide_in(c: Chr, b: B, v: Veh, q: T) -> void:
+	if b.tgt >= 0 and s.chrs[b.tgt].alive and s.box_of(s.chrs[b.tgt]) == v.id and c.carry.is_empty(): b.mode = "fight"; return
+	b.mode = "ride"; b.goal = Vector3.INF; var foe: bool = v.team >= 0 and v.team != c.team
+	if foe:
+		if not c.carry.is_empty(): s.act(c, "exit"); return
+		if v.sig != "" and s.rng.randf() < 0.7: s.act(c, "robsig", v.id)
+		elif v.seats[0] < 0: s.act(c, "steal", v.id)
+		elif s.rng.randf() < 0.6: s.act(c, "kick", v.id)
+		elif v.tubs.size(): s.act(c, "robtub", v.id)
+		else: s.act(c, "exit")
+		return
+	if v.team != c.team: s.act(c, "exit"); return
+	if not c.carry.is_empty():
+		if c.carry.k == "tub" and (v.tubs.size() < v.cap() or v.sig == ""): s.act(c, "loadtub", v.id)
+		else: s.drop_held(c)
+		return
+	for id in v.corpses: if s.chrs[id].team == c.team and not _claimed(c.team, id, c): s.act(c, "revive", id); return
+	var i := v.seats.find(-1)
+	if i >= 0: s.take_seat(c, v, i)
 func _safe_revive(t: int, m: Chr, c: Chr) -> bool:
 	# Umkämpfte Leichen erst nach einer Weile riskieren, sonst warten beide Seiten ewig
 	return _danger(t, m.pos, 30) <= s.alive_n(t) or fmod(s.time + c.team * 17, 60.0) > 38.0
@@ -399,6 +436,7 @@ func _police_bot(c: Chr, b: B) -> void:
 	for e in s.chrs: if e.alive and e.team < 4 and e.pos.distance_to(c.pos) < bd: bd = e.pos.distance_to(c.pos); best = e
 	if best: _go(b, "hunt", best.pos, 8.0)
 func _walk(c: Chr, b: B, p: Vector3, dt: float) -> void:
+	if c.inside(): return
 	if c.roof >= 0: c.mv = D.right(s.vehs[c.roof].yaw) * (-1.0 if s.city.clear(s.vehs[c.roof].to_world(Vector3(-2.2, 0, 0)), 0.3) else 1.0); return
 	if b.path.is_empty() or b.repath <= 0: b.path = s.city.walk_path(c.pos, p); b.pi = 0; b.repath = 2.5
 	while b.pi < b.path.size() - 1 and Vector2(b.path[b.pi].x - c.pos.x, b.path[b.pi].z - c.pos.z).length() < 1.0: b.pi += 1
@@ -413,6 +451,11 @@ func _walk(c: Chr, b: B, p: Vector3, dt: float) -> void:
 	if b.stuck > 0.5: c.mv = c.mv.rotated(Vector3.UP, 1.3 * b.strafe); if b.stuck > 1.0: b.stuck = 0; b.strafe *= -1; b.path = PackedVector3Array()
 func _fight(c: Chr, b: B, dt: float) -> void:
 	var e: Chr = s.chrs[b.tgt]; var d := e.pos - c.pos; d.y = 0; var l := d.length(); var n := d / maxf(l, 0.01)
+	if c.inside():
+		# Nahkampf im engen Gang
+		if s.box_of(e) != c.roof: b.mode = "ride"; b.think = 0; return
+		c.mv = n if l > 1.5 else Vector3.ZERO; if l < 2.0 and c.melee_t <= 0 and s.rng.randf() < 2.2 * dt * (s.skill + 1): c.yaw = D.yaw_of(n); s.melee(c)
+		_shoot(c, b, dt); return
 	if b.st <= 0:
 		b.st = s.rng.randf_range(0.5, 1.4); b.strafe = -b.strafe if s.rng.randf() < 0.6 else b.strafe
 		if l < 22 and s.rng.randf() < 0.13 * (s.skill + 1) and c.hit_t < 1.5: c.mv = D.right(c.yaw) * b.strafe; c.dodge()

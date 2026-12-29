@@ -14,6 +14,7 @@ var cam: Camera3D
 var shake := 0.0
 var ice := {}                 # Figur -> [Eis, Restzeit] in der Hand
 var arrow: MeshInstance3D
+var vm: Ego = null
 func setup(sim: Sim) -> void: s = sim; add_child(fx); add_child(city); city.setup(s); _sync()
 func _sync() -> void:
 	while pup.size() < s.chrs.size():
@@ -24,7 +25,10 @@ func before_tick() -> void:
 	for i in prev_c.size(): prev_c[i][0] = s.chrs[i].pos; prev_c[i][1] = s.chrs[i].yaw
 	for i in prev_v.size(): prev_v[i][0] = s.vehs[i].pos; prev_v[i][1] = s.vehs[i].yaw
 func vpos(v: Veh, a: float) -> Vector3: var o: Vector3 = prev_v[v.id][0]; return v.pos if o.distance_squared_to(v.pos) > 16 else o.lerp(v.pos, a)
+var ego := -1                 # Wagen, in dem man gerade in Ich-Sicht steckt
+func inpos(id: int, l: Vector3) -> Vector3: return (vv[id] as VehView).frame() * l
 func cpos(c: Chr, a: float) -> Vector3:
+	if s.box_of(c) >= 0: return inpos(s.box_of(c), s.seat_pos(s.vehs[c.veh], c.seat) if c.veh >= 0 else c.lp)
 	if c.veh >= 0: var v: Veh = s.vehs[c.veh]; return vpos(v, a) + s.seat_pos(v, c.seat).rotated(Vector3.UP, lerp_angle(prev_v[v.id][1], v.yaw, a))
 	if c.roof >= 0 and c.climb <= 0: var v: Veh = s.vehs[c.roof]; return vpos(v, a) + c.lp.rotated(Vector3.UP, lerp_angle(prev_v[v.id][1], v.yaw, a))
 	var o: Vector3 = prev_c[c.id][0]; return c.pos if o.distance_squared_to(c.pos) > 9 else o.lerp(c.pos, a)
@@ -35,11 +39,11 @@ func _step(p: Puppet, run: float) -> void:
 func update(dt: float, a: float) -> void:
 	_sync(); var cp := cam.global_position; shake = maxf(0, shake - dt * 2.2)
 	for v in s.vehs:
-		var w: VehView = vv[v.id]; var p := vpos(v, a); var near := p.distance_squared_to(cp) < 14400; w.low = me != null and me.veh == v.id and me.seat == 2; var gu: Chr = s.chrs[v.seats[2]] if v.kind == "truck" and v.seats[2] >= 0 else null
-		w.update(dt, p, lerp_angle(prev_v[v.id][1], v.yaw, a), fx, near, gu.aimdir() if gu else Vector3.ZERO, gu != null)
+		var w: VehView = vv[v.id]; var p := vpos(v, a); var near := p.distance_squared_to(cp) < 14400; w.close = p.distance_squared_to(cp) < 1400; w.ego = ego == v.id; w.low = me != null and me.veh == v.id and me.seat == 2; var gu: Chr = s.chrs[v.seats[2]] if v.kind == "truck" and v.seats[2] >= 0 else null
+		w.update(dt, p, lerp_angle(prev_v[v.id][1], v.yaw, a), fx, near, gu.aimdir() if gu else Vector3.ZERO, gu != null, v.door > s.time)
 	for c in s.chrs:
 		var p: Puppet = pup[c.id]; var q := p.st; var pos := cpos(c, a); var d := pos.distance_squared_to(cp)
-		var v: Veh = s.vehs[c.veh] if c.veh >= 0 else null; var hid: bool = (v != null and v.kind != "moped" and not (v.kind == "truck" and c.seat > 0)) or c.in_veh >= 0 or d > 22500 or (c.team < 4 and s.out[c.team] and not c.alive and false)
+		var v: Veh = s.vehs[c.veh] if c.veh >= 0 else null; var hid: bool = (v != null and v.kind != "moped" and v.kind != "truck") or (s.box_of(c) >= 0 and d > 1400) or (c == me and ego >= 0) or c.in_veh >= 0 or d > 22500 or (c.team < 4 and s.out[c.team] and not c.alive and false)
 		p.visible = not hid
 		if hid: q.pos = pos; continue
 		q.pos = pos; q.yaw = c.yaw; q.pitch = c.pitch; q.vel = c.vel; q.grounded = c.grounded or c.climb > 0; q.aim = c.aim; q.weapon = c.weapon; q.two = D.WEAPONS[c.weapon].two; q.roll = c.roll; q.climb = c.climb > 0; q.fire = c.cool > 0 and c.weapon != "launcher" and c.act.is_empty() and D.WEAPONS[c.weapon].auto; q.held = c.held_by >= 0; q.sit = ""; q.steer = 0
@@ -50,9 +54,11 @@ func update(dt: float, a: float) -> void:
 		if v:
 			q.vel = Vector3.ZERO; q.grounded = true; var vy: float = lerp_angle(prev_v[v.id][1], v.yaw, a); q.steer = v.st
 			if v.kind == "moped": q.sit = "drive" if c.seat == 0 else "ride"; q.yaw = vy
+			elif c.seat == 0: q.sit = "drive"; q.yaw = vy; q.truck = true
 			elif c.seat == 1: q.sit = "serve"; q.yaw = vy - PI / 2
 			elif c.seat == 2: q.sit = "gun" if v.count("cannon") else ""
 		elif c.held_by >= 0: q.pos = cpos(s.chrs[c.held_by], a); q.yaw = s.chrs[c.held_by].yaw
+		p.head.visible = not (c == me and ego >= 0)
 		if d < 3600 or Engine.get_frames_drawn() % 3 == c.id % 3: p.update(dt if d < 3600 else dt * 3)
 		if not c.boost.is_empty() and randf() < dt * 14: fx.p(pos + Vector3(randfn(0, 0.3), randf() * 1.6, randfn(0, 0.3)), Vector3(0, 0.8, 0), 0.5, 0.1, 0.02, Color("fff04a") if c.boost.has("speed") else Color("ff7fa8") if c.boost.has("jump") else Color("9a5a36"))
 	_items(dt); _proj(dt); _cust(dt); fx.update(dt); city.update(dt, cp)
@@ -96,6 +102,7 @@ func _cust(dt: float) -> void:
 		if not on.has(id): cu[id].p.visible = false; pool.append(cu[id].p); cu.erase(id)
 func _mz(c: Chr) -> Vector3:
 	var p: Puppet = pup[c.id]
+	if c == me and ego >= 0 and vm: return vm.muzzle(c.weapon)
 	if p.gun.get_child_count(): return p.gun.global_transform * Vector3(0, 0.02, {"pistol": -0.58, "shotgun": -0.92, "smg": -0.85, "rifle": -1.6, "launcher": -0.9}.get(c.weapon, -0.6))
 	return s.muzzle(c)
 func add_shake(p: Vector3, k: float, r := 30.0) -> void: shake = minf(1.0, shake + k * clampf(1 - p.distance_to(cam.global_position) / r, 0, 1))
@@ -103,7 +110,8 @@ func event(e: Array) -> void:
 	_sync()
 	match e[0]:
 		"shot":
-			var c: Chr = s.chrs[e[1]]; var p: Puppet = pup[c.id]; p.on_shot(e[2]); var m := _mz(c); var col: Color = {"pistol": Color("ff6aa8"), "shotgun": Color("e8a848"), "smg": Color("fff2d0"), "rifle": Color("9ae8ff"), "launcher": Color("ff8ab0")}[e[2]]
+			var c: Chr = s.chrs[e[1]]; var p: Puppet = pup[c.id]; p.on_shot(e[2]); if c == me and vm: vm.on_shot(e[2])
+			var m := _mz(c); var col: Color = {"pistol": Color("ff6aa8"), "shotgun": Color("e8a848"), "smg": Color("fff2d0"), "rifle": Color("9ae8ff"), "launcher": Color("ff8ab0")}[e[2]]
 			if c == me and hud: hud.kick(e[2])
 			fx.light(m, Color("ffd890"), 2.2, 0.08, 6)
 			for i in 3: fx.p(m, c.aimdir() * randf_range(2, 5) + fx.rv(0.8), 0.14, 0.2, 0.03, col.lerp(Color.WHITE, 0.5), 0, 6)
@@ -127,9 +135,13 @@ func event(e: Array) -> void:
 			var col := Color("fff2dc"); if proj.has(e[3]): col = proj[e[3]].c.lerp(Color.WHITE, 0.25)
 			_unproj(e[3]); fx.boom(e[1], e[2], col); add_shake(e[1], 0.14 * e[2]); snd.at("splat" if e[2] < 2.5 else "bomb", e[1], 0 if e[2] < 3 else 3, randf_range(0.9, 1.1), 60 if e[2] < 2.5 else 150)
 			if e[2] < 2.0 and e[1].y > 0.3: fx.splat(e[1], cam.global_position - e[1], col, 0.18)
-		"melee": pup[e[1]].on_melee(); snd.at("whoosh", s.chrs[e[1]].pos, -4, randf_range(0.9, 1.1), 25)
+		"melee":
+			if me and e[1] == me.id and vm: vm.swing = 0.0
+			pup[e[1]].on_melee(); snd.at("whoosh", s.chrs[e[1]].pos, -4, randf_range(0.9, 1.1), 25)
 		"throw": pup[e[1]].on_throw(); snd.at("whoosh", s.chrs[e[1]].pos, -2, 0.8, 25)
-		"reload": pup[e[1]].on_reload(D.WEAPONS[s.chrs[e[1]].weapon].reload); snd.at("reload", s.chrs[e[1]].pos, -6, 1, 20)
+		"reload":
+			if me and e[1] == me.id and vm: vm.rel = 0.0; vm.reld = D.WEAPONS[me.weapon].reload
+			pup[e[1]].on_reload(D.WEAPONS[s.chrs[e[1]].weapon].reload); snd.at("reload", s.chrs[e[1]].pos, -6, 1, 20)
 		"hit":
 			var c: Chr = s.chrs[e[1]]; var p: Puppet = pup[c.id]; p.on_hit(); create_tween().tween_method(p.flash, 0.3 if c == me else 1.0, 0.0, 0.16); var hp := cpos(c, 1) + Vector3(0, 1.1, 0)
 			fx.cream(hp, Color("ff5a7a"), 5, 0.7); snd.at("hit", hp, -3, randf_range(0.9, 1.15), 35)
@@ -157,12 +169,15 @@ func event(e: Array) -> void:
 			hud.feed(e)
 		"partoff": var v: Veh = s.vehs[e[1]]; fx.smoke(v.to_world(D.SLOTS[e[2]][e[3]][0]), 8); snd.at("clank", v.pos, 4, 0.6, 70); if me and v.team == me.team: hud.toast("%s abgefallen!" % D.nice(e[2]), Color("ff9a5a"))
 		"serve":
-			var c: Chr = s.chrs[e[1]]; var p: Puppet = pup[c.id]; p.st_prop = "i_cup" if e[4] else "i_cone"; p.on_give(); var k = cu.get(e[2]); var at: Vector3 = (k.pos if k else c.pos) + Vector3(0, 2.0, 0)
+			var c: Chr = s.chrs[e[1]]; var p: Puppet = pup[c.id]; p.st_prop = "i_cup" if e[4] else "i_cone"; p.on_give(); if c == me and vm: vm.give = 0.0; vm.prop = p.st_prop
+			var k = cu.get(e[2]); var at: Vector3 = (k.pos if k else c.pos) + Vector3(0, 2.0, 0)
 			if e[7]: fx.hearts(at); snd.at("coin", at, 0, 1, 30)
 			else: fx.smoke(at, 5, 0.6, Color("5a4a4a")); snd.at("wrong", at, 0, 1, 30)
 			if me and c.team == me.team: fx.text(at, "+%d $" % e[6], Color("8aff6a") if e[7] else Color("ff7a5a"), 1.3)
 		"order": var k = cu.get(e[1]); if k and me: snd.at("order", k.pos, -4, randf_range(0.9, 1.2), 25)
 		"enter": snd.at("door", s.vehs[e[2]].pos, -3, randf_range(0.9, 1.1), 30); vv[e[2]].bounce(0.5)
+		"door": if e[1] >= 0: snd.at("door", e[2] + Vector3(0, 1.5, 0), 0, randf_range(0.8, 0.95), 35); vv[e[1]].bounce(0.45)
+		"boarded": var v: Veh = s.vehs[e[1]]; snd.at("clank", v.pos, 2, 0.8, 50); vv[v.id].bounce(1.0); if me and v.team == me.team: snd.ui("warn", 0)
 		"music", "stopdone": pass
 		"horn": snd.at("horn", s.vehs[e[1]].pos, 0, [0.9, 0.7, 1.05, 1.2, 1.0][maxi(0, s.vehs[e[1]].team)], 90)
 		"mount": snd.at("wrench", s.vehs[e[1]].pos, 0, 1, 50)

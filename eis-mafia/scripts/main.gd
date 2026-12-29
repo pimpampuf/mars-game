@@ -8,8 +8,11 @@ var yaw := 0.0; var pitch := -0.1; var dist := 4.0; var fov := 70.0; var mode :=
 var watch := 0; var look_t := 0.0; var recoil := 0.0; var paused := false; var flav := 0; var campos := Vector3.ZERO; var camfoc := Vector3.ZERO; var snapcam := true
 var firing := false; var hot_t := 0.0; var autotest := {}; var climbfix := 0.0; var ended := false; var menu_a := 0.0
 var bomb_t := 0.0
+# ---- Ich-Sicht im Eiswagen
+var vm := Ego.new(); var ego := -1; var egoseat := -9; var vyl := 0.0; var outview := false; var backk := 0.0; var backt := 0.0; var walkt := 0.0
+func ego_veh() -> int: return s.box_of(me) if s and me and me.alive and mode == "game" and not (outview and me.veh >= 0) else -1
 func _ready() -> void:
-	process_mode = PROCESS_MODE_ALWAYS; quality = Quality.new(); quality.main = self; load_cfg(); add_child(quality); cam = Camera3D.new(); cam.far = 900; cam.near = 0.12; add_child(cam); cam.make_current(); var al := AudioListener3D.new(); cam.add_child(al); al.make_current()
+	process_mode = PROCESS_MODE_ALWAYS; quality = Quality.new(); quality.main = self; load_cfg(); add_child(quality); cam = Camera3D.new(); cam.far = 900; cam.near = 0.12; add_child(cam); cam.make_current(); cam.add_child(vm); vm.visible = false; var al := AudioListener3D.new(); cam.add_child(al); al.make_current()
 	net = Net.new(); net.name = "Net"; net.main = self; add_child(net)
 	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.main = self; cl.add_child(hud); menu = Menu.new(); menu.main = self; cl.add_child(menu)
 	snd = Snd.new(); add_child(snd); apply_cfg(); to_menu()
@@ -25,8 +28,8 @@ func save_cfg() -> void:
 func apply_cfg() -> void: AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, vol))); quality.apply(gfx, view)
 func _clear() -> void:
 	if view: view.queue_free(); view = null
-	s = null; me = null; ended = false; paused = false; snapcam = true
-func _world(sim: Sim) -> void: s = sim; view = View.new(); view.cam = cam; view.hud = hud; view.snd = snd; add_child(view); view.setup(s); snd.s = s; apply_cfg()
+	s = null; me = null; ego = -1; vm.visible = false; ended = false; paused = false; snapcam = true
+func _world(sim: Sim) -> void: s = sim; view = View.new(); view.cam = cam; view.hud = hud; view.snd = snd; view.vm = vm; add_child(view); view.setup(s); snd.s = s; apply_cfg()
 func to_menu(msg := "") -> void:
 	net.stop(); _clear(); var q := Sim.new(); q.start(randi(), [], 1); q.time = 185.0; _world(q); mode = "menu"; hud.visible = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.open("main", msg); snd.play_music("menu", -9); net.listen()
 func fail(why: String) -> void: to_menu(why)
@@ -36,7 +39,7 @@ func play(online := false) -> void:
 func start_client(sk: int, id: int, pos: Vector3, st: Dictionary, tm: float) -> void:
 	_clear(); var q := Sim.new(); q.host = false; q.my_peer = multiplayer.get_unique_id(); q.start(1, [], sk); q.send_fn = net.cmd; q.time = tm; net.s = q; net.apply(st); _world(q); me = s.chrs[id]; me.pos = pos; _begin()
 func _begin() -> void:
-	mode = "game"; view.me = me; hud.start(); hud.visible = true; menu.close(); yaw = 0.0; pitch = -0.12; snapcam = true; snd.play_music("", 0); capture(true)
+	mode = "game"; view.me = me; hud.start(); hud.visible = true; menu.close(); vm.setup(D.FAMS[me.team]); ego = -1; egoseat = -9; outview = false; yaw = me.yaw; pitch = -0.12; snapcam = true; snd.play_music("", 0); capture(true)
 func capture(on: bool) -> void: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on and not autotest.has("test") else Input.MOUSE_MODE_VISIBLE
 func lobby_list(l: Array) -> void: menu.lobby(l)
 func cmd(a: Array) -> void:
@@ -67,7 +70,7 @@ func _client_ev(evs: Array) -> void:
 			"respawn": s.vehs[e[1]].pos = s.vehs[e[1]].home; s.vehs[e[1]].yaw = s.vehs[e[1]].home_yaw; net.vtarget.erase(e[1])
 func key(k: Key) -> bool: return Input.is_physical_key_pressed(k)
 func aim_point() -> Vector3:
-	var o := cam.global_position; var d := -cam.global_basis.z; var skip := maxf(0.2, (me.pos + Vector3(0, 1.4, 0) - o).dot(d)); var h := s.trace(o + d * skip, d, 150.0, me); return h.p
+	var o := cam.global_position; var d := -cam.global_basis.z; var skip := 0.05 if ego >= 0 else maxf(0.2, (me.pos + Vector3(0, 1.4, 0) - o).dot(d)); var h := s.trace(o + d * skip, d, 150.0, me); return h.p
 func aim_dir() -> Vector3: return (aim_point() - s.muzzle(me)).normalized()
 func _input_tick(dt: float) -> void:
 	var f := 0.0; var r := 0.0; var ok := not ui_open() and me.alive
@@ -84,15 +87,22 @@ func _input_tick(dt: float) -> void:
 			me.yaw = s.vehs[me.veh].yaw; me.pitch = 0; me.aim = false
 		else:
 			me.yaw = lerp_angle(me.yaw, yaw, 0.5); me.pitch = pitch; me.aim = me.seat == 2
+			if ego >= 0 and me.seat == 1:
+				# loslaufen heißt: vom Fenster weg
+				walkt = walkt + dt if absf(f) + absf(r) > 0 else 0.0
+				if walkt > 0.15: walkt = -0.4; cmd(["act", "back", null])
 			if lmb and s.gunner(me) or (lmb and s.vehs[me.veh].kind == "moped"): _fire()
 		return
 	var fw := D.fwd(yaw); var rt := D.right(yaw); me.mv = (fw * f + rt * r).limit_length(1.0)
 	me.sprint = ok and key(KEY_SHIFT) and f > 0; if autotest.has("test") and has_meta("bot_in"): me.sprint = get_meta("bot_in").get("sprint", false)
 	me.aim = rmb and me.carry.is_empty()
+	if me.inside():
+		me.yaw = yaw; me.pitch = pitch; me.sprint = false; if me.mv.length() > 0.1: hud.did("inwalk")
 	if me.aim: me.sprint = false
 	if me.aim or lmb or hot_t > 0 or me.melee_t > 0: me.yaw = lerp_angle(me.yaw, yaw, 1 - exp(-26 * dt))
-	elif me.mv.length() > 0.1: me.yaw = lerp_angle(me.yaw, D.yaw_of(me.mv), 1 - exp(-13 * dt))
+	elif me.mv.length() > 0.1 and not me.inside(): me.yaw = lerp_angle(me.yaw, D.yaw_of(me.mv), 1 - exp(-13 * dt))
 	me.pitch = lerpf(me.pitch, pitch + 0.03, 0.5) if (me.aim or hot_t > 0) else 0.0
+	if me.inside(): me.pitch = pitch
 	if me.mv.length() > 0.1: hud.did("walk")
 	if lmb and me.carry.is_empty():
 		var w: Dictionary = D.WEAPONS[me.weapon]
@@ -154,6 +164,7 @@ func press(k: Key) -> void:
 		KEY_SPACE: if me.veh < 0: me.jump = true
 		KEY_C, KEY_CTRL: me.dodge()
 		KEY_R: cmd(["reload"])
+		KEY_V when me.veh >= 0: if s.box_of(me) >= 0: outview = not outview; hud.blink = 1.0; snapcam = true
 		KEY_V: me.yaw = yaw if hot_t > 0 else me.yaw; cmd(["melee"])
 		KEY_G: hot_t = 0.6; me.yaw = yaw; cmd(["bomb", (-cam.global_basis.z)])
 		KEY_X: cmd(["drop"])
@@ -172,10 +183,42 @@ func _notification(w: int) -> void:
 func _process(dt: float) -> void:
 	if s == null: return
 	var a := Engine.get_physics_interpolation_fraction() if not paused else 1.0
+	view.ego = ego
 	if not paused: view.update(minf(dt, 0.1), a); snd.update(view)
 	_camera(dt, a); hud.queue_redraw()
 	if mode == "game" and s.winner >= 0 and not ended: ended = true; hud.finish()
+func _ego_cam(dt: float, id: int) -> void:
+	var w: VehView = view.vv[id]; var fr := w.frame(); var vy := w.rotation.y; var seat := me.seat if me.veh >= 0 else -1
+	if ego != id or egoseat != seat:
+		var was := egoseat if ego == id else -9
+		if ego != id or seat != -1: yaw = vy - (PI / 2 if seat == 1 else 0.0); pitch = -0.3 if seat == 1 else -0.12
+		if ego != id or absi(seat - was) > 0: hud.blink = 1.0
+		ego = id; egoseat = seat; vyl = vy; snapcam = true; look_t = 0.0
+	yaw = wrapf(yaw + wrapf(vy - vyl, -PI, PI), -PI, PI); vyl = vy; var v: Veh = s.vehs[id]
+	recoil = maxf(0, recoil - dt * 0.25); if recoil > 0: pitch -= dt * 0.2
+	var eye := Vector3(-0.54, 2.45, -1.3); var want := 74.0; backt = lerpf(backt, 1.0 if key(KEY_C) and seat >= 0 and not ui_open() or has_meta("bot_back") else 0.0, 1 - exp(-14 * dt))
+	if seat == 0:
+		if look_t > 1.6 and v.speed() > 2 and backt < 0.1: yaw = lerp_angle(yaw, vy, 1 - exp(-3.0 * dt)); pitch = lerpf(pitch, -0.12, 1 - exp(-2 * dt))
+		want = 76 + clampf(v.speed() * 0.45, 0, 13) + (7 if v.boosting else 0)
+	elif seat == 1: eye = Vector3(0.36, 2.3, 0.6); want = 70
+	else: eye = me.lp + Vector3(0, 1.52 + 0.035 * absf(sin(vm.bob)), 0); want = 58 if me.aim else 76
+	var rel := wrapf(yaw - vy, -PI, PI); var look := rel + PI * backt * (1.0 if rel <= 0 else -1.0)
+	if seat == 0: eye = eye.lerp(Vector3(0.28, 2.3, -0.85), smoothstep(1.7, 2.7, absf(rel) if backt < 0.5 else PI))   # zum Umdrehen in den Durchgang lehnen
+	look_t += dt; campos = eye if snapcam or seat == -1 else campos.lerp(eye, 1 - exp(-16 * dt)); snapcam = false
+	cam.global_transform = Transform3D(fr.basis * Basis.from_euler(Vector3(pitch if backt < 0.5 else -0.12, look, 0)), fr * campos); cam.near = 0.05; dist = 0
+	fov = lerpf(fov, want, 1 - exp(-10 * dt)); cam.fov = fov; _shake(0.6)
+	var ice := ""; var fl := flavs(); if seat == 1 and fl.size(): vm.col = D.FCOL[fl[posmod(flav, fl.size())][0]]; if not v.sell.is_empty(): ice = "i_cone"
+	vm.wheel = w.steer.global_transform if seat == 0 else null; vm.update(dt, me, backt < 0.3, seat == 1, yaw, pitch, ice)
+func _shake(k: float) -> void:
+	var q := view.shake * view.shake * 0.5 * k; if q > 0.001: var t := Time.get_ticks_msec() / 1000.0; cam.rotate_object_local(Vector3.RIGHT, sin(t * 61) * q * 0.06); cam.rotate_object_local(Vector3.UP, sin(t * 53 + 1) * q * 0.06); cam.rotate_object_local(Vector3.BACK, sin(t * 47 + 2) * q * 0.07)
 func _camera(dt: float, a: float) -> void:
+	var ev := ego_veh()
+	if ev >= 0: hud.watching = null; view.set_meta("seat", me.seat); _ego_cam(dt, ev); return
+	if ego >= 0:
+		if me.alive and me.veh < 0 and me.roof < 0: yaw = s.vehs[ego].yaw + PI * 0.62; pitch = -0.12
+		elif me.veh >= 0: yaw = s.vehs[ego].yaw
+		ego = -1; egoseat = -9; hud.blink = 1.0; snapcam = true; vm.visible = false; campos = Vector3.ZERO
+	cam.near = 0.12
 	look_t += dt; var foc := Vector3.ZERO; var d := 4.0; var side := 0.0; var want := 70.0; var y := yaw; var p := pitch; var k := 30.0; var fixed := false; var pos := Vector3.ZERO
 	recoil = maxf(0, recoil - dt * 0.25); if recoil > 0: pitch -= dt * 0.25 * 0.8
 	if mode == "menu":
@@ -210,5 +253,5 @@ func _camera(dt: float, a: float) -> void:
 		var hit := s.city.ray(o, b.z, d + 0.3) - 0.3; var td := clampf(hit, 0.35, d); dist = lerpf(dist, td, 1 - exp(-(40.0 if td < dist else 7.0) * dt)); campos = o + b.z * dist; campos.y = maxf(campos.y, 0.25); cam.global_position = campos; cam.global_basis = b
 	snapcam = false
 	fov = lerpf(fov, want, 1 - exp(-10 * dt)); cam.fov = fov
-	var q := view.shake * view.shake * 0.5; if q > 0.001: var t := Time.get_ticks_msec() / 1000.0; cam.rotate_object_local(Vector3.RIGHT, sin(t * 61) * q * 0.06); cam.rotate_object_local(Vector3.UP, sin(t * 53 + 1) * q * 0.06); cam.rotate_object_local(Vector3.BACK, sin(t * 47 + 2) * q * 0.07)
+	_shake(1.0)
 	if me and mode == "game": view.pup[me.id].visible = view.pup[me.id].visible and dist > 0.7

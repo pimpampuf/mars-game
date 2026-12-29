@@ -17,7 +17,7 @@ const CARS := ["58a6c8", "e0705a", "f0c05a", "8ab86a", "c88ac0", "f3ead8", "5a78
 func setup(veh: Veh) -> void:
 	v = veh; add_child(body); var wp: Array = []; var wm := "v_wheel"
 	match v.kind:
-		"truck": main_ = D.mi("t_body", body); D.mi("t_horns", body); wm = "t_wheel"; wp = [Vector3(1.18, 0.53, -1.8), Vector3(-1.18, 0.53, -1.8), Vector3(1.18, 0.53, 1.74), Vector3(-1.18, 0.53, 1.74)]; gun = Node3D.new(); body.add_child(gun)
+		"truck": main_ = D.mi("t_body", body); D.mi("t_horns", body); wm = "t_wheel"; wp = [Vector3(1.18, 0.53, -2.1), Vector3(-1.18, 0.53, -2.1), Vector3(1.18, 0.53, 2.1), Vector3(-1.18, 0.53, 2.1)]; gun = Node3D.new(); body.add_child(gun); _inner()
 		"cool": main_ = D.mi("v_cool", body); wm = "t_wheel"; wp = [Vector3(1.05, 0.53, -1.95), Vector3(-1.05, 0.53, -1.95), Vector3(1.05, 0.53, 1.9), Vector3(-1.05, 0.53, 1.9)]
 		"moped": main_ = D.mi("v_moped", body); wp = [Vector3(0, 0.38, -0.62), Vector3(0, 0.38, 0.6)]; D.tint(main_, [Color(CARS[v.look % 7]), Color("3a3030")])
 		_:
@@ -32,9 +32,9 @@ func bounce(k: float) -> void: hopv += k; rollv += randf_range(-1, 1) * k * 0.5;
 func _look() -> void:
 	if v.kind == "truck":
 		if v.team != fam:
-			fam = v.team; var c: Color = D.COL[fam] if fam >= 0 else Color(CARS[v.look % 7]).lerp(Color("c8b8a0"), 0.25); D.tint(main_, [c, D.COLD[fam] if fam >= 0 else Color("4a3a34")])
+			fam = v.team; var c: Color = D.COL[fam] if fam >= 0 else Color(CARS[v.look % 7]).lerp(Color("c8b8a0"), 0.25); var c2: Color = D.COLD[fam] if fam >= 0 else Color("4a3a34"); D.tint(main_, [c, c2]); D.tint(inside, [c, c2]); for q in doors: D.tint(q, [c, c2])
 			if cone: cone.queue_free(); cone = null
-			if fam >= 0 and fam < 4: cone = D.mi("t_cone_" + D.FAMS[fam], body, Vector3(-0.05, 3.1, 1.75)); cone.scale = Vector3.ONE * 1.05
+			if fam >= 0 and fam < 4: cone = D.mi("t_cone_" + D.FAMS[fam], body, Vector3(-0.35, 3.1, 1.95)); cone.scale = Vector3.ONE * 1.05
 		var want := {}
 		for p in v.parts: want[[p.t, p.s]] = true
 		for k in parts.keys(): if not want.has(k): parts[k].queue_free(); parts.erase(k); if k[0] == "cannon": _guns()
@@ -42,19 +42,34 @@ func _look() -> void:
 			if not parts.has(k):
 				var sl: Array = D.SLOTS[k[0]][k[1]]; var m := D.mi("u_cannon_base" if k[0] == "cannon" else "u_" + k[0], body, sl[0], deg_to_rad(sl[1])); parts[k] = m; if k[0] == "motor": m.scale = Vector3.ONE * 0.75
 				m.scale *= 0.1; var s1 := 1.0 if k[0] != "motor" else 0.75; create_tween().tween_property(m, "scale", Vector3.ONE * s1, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); if k[0] == "cannon": D.mi("u_cannon_gun", m, Vector3(0, 0.62, 0)).name = "g"
-		var tk := str(v.tubs.map(func(x): return x.f)) + v.sig
+		var tk := str(v.tubs.map(func(x): return x.f)) + v.sig + str(v.arms.map(func(x): return x.k))
 		if tk != tubk:
 			tubk = tk; for q in tubs: q.queue_free()
 			tubs = []; var l: Array = v.tubs.map(func(x): return x.f); if v.sig != "": l.append(v.sig)
-			for i in l.size(): var m := D.mi("i_tub_" + l[i], body, Vector3(1.02, 1.55, 0.15 + i * 0.42)); m.scale = Vector3.ONE * 0.62; tubs.append(m)
+			for i in mini(7, l.size()): var m := D.mi("i_tub_" + l[i], store, Vector3(0.94, 1.43, -0.30 + i * 0.30)); m.scale = Vector3.ONE * 0.52; tubs.append(m)
+			for i in mini(6, v.tubs.size()): var m := D.mi("i_tub_" + v.tubs[i].f, store, Vector3(0.87, 1.42 - 0.5 * (i / 2) if i < 4 else 1.92, 2.0 + 0.33 * (i % 2))); m.scale = Vector3.ONE * 0.55; tubs.append(m)
+			for i in mini(4, v.arms.size()): var m := D.mi("w_" + v.arms[i].k, store, Vector3(-0.90, 1.32, 0.03 + i * 0.22)); m.basis = Basis(Vector3.RIGHT, PI / 2).scaled(Vector3.ONE * 0.58); tubs.append(m)
 func _guns() -> void: pass
-func update(dt: float, pos: Vector3, yaw: float, fx: Fx, near: bool, aim := Vector3.ZERO, gx := false) -> void:
+# ---- Innenraum: nur in der Nähe sichtbar
+var inside: MeshInstance3D; var store := Node3D.new(); var doors: Array = []; var steer: MeshInstance3D; var glow: OmniLight3D; var dk := 0.0; var close := false; var ego := false
+func _inner() -> void:
+	inside = D.mi("t_inside", body); body.add_child(store); doors = [D.mi("t_door_l", body, Vector3(-0.42, 0.78, 3.36)), D.mi("t_door_r", body, Vector3(0.66, 0.78, 3.36))]; steer = D.mi("t_steer", body, Vector3(-0.54, 1.93, -1.93))
+	glow = OmniLight3D.new(); glow.position = Vector3(0, 2.6, 0.5); glow.omni_range = 5.5; glow.light_color = Color("ffe2b0"); glow.light_energy = 1.3; body.add_child(glow)
+func _in(dt: float, open: bool) -> void:
+	inside.visible = close; store.visible = close; steer.visible = close; glow.visible = ego
+	dk = lerpf(dk, 1.0 if open else 0.0, 1 - exp(-(11.0 if open else 6.0) * dt)); doors[0].rotation.y = -1.9 * dk; doors[1].rotation.y = 1.9 * dk
+	steer.basis = Basis(Vector3.RIGHT, 1.1) * Basis(Vector3.UP, -v.st * 0.9)
+# Lage des wackelnden Wagens, ohne Stauchung
+func frame() -> Transform3D: var b := global_transform * body.transform; return Transform3D(b.basis.orthonormalized(), b.origin)
+func update(dt: float, pos: Vector3, yaw: float, fx: Fx, near: bool, aim := Vector3.ZERO, gx := false, open := false) -> void:
 	t += dt; position = pos; rotation.y = yaw; visible = true
 	if v.dead != isdead:
 		isdead = v.dead
 		main_.set_instance_shader_parameter("flash", -1.0 if isdead else 0.0)
 		for k in parts: parts[k].set_instance_shader_parameter("flash", -1.0 if isdead else 0.0)
 		if cone: cone.set_instance_shader_parameter("flash", -1.0 if isdead else 0.0)
+		if inside: for q in doors + [inside]: D.tint(q, [Color("2a2222"), Color("1a1616")]); q.set_instance_shader_parameter("flash", -1.0 if isdead else 0.0)
+		if inside and isdead: store.visible = false; glow.visible = false; tubk = "x"
 		if isdead: D.tint(main_, [Color("2a2222"), Color("1a1616")]); fam = -9
 		elif v.kind in ["car", "moped"]: D.tint(main_, [Color(CARS[v.look % 7]), Color("3a3030")])
 	if isdead:
@@ -66,7 +81,9 @@ func update(dt: float, pos: Vector3, yaw: float, fx: Fx, near: bool, aim := Vect
 	time_dead = 0.0
 	if cone: cone.visible = not low
 	for k in parts: if k[0] == "waffle": parts[k].visible = not low
-	_look(); if not near: return
+	_look()
+	if inside: _in(dt, open)
+	if not near: return
 	var acc := (v.vel - lastv) / maxf(dt, 0.001); lastv = lastv.lerp(v.vel, 1 - exp(-12 * dt)); var f := Vector2(-sin(yaw), -cos(yaw)); var r := Vector2(-f.y, f.x); var hz := 1.0 if v.kind in ["truck", "cool"] else 0.6
 	var sp := v.vel.dot(f); var ta := clampf(-acc.dot(f) * 0.0022, -0.07, 0.07) * hz; var tr := clampf(-v.st * sp * 0.008 - v.vel.dot(r) * 0.012, -0.16, 0.16) * hz * (-1.0 if v.kind != "moped" else 1.6)
 	pitv += ((-ta - pit) * 110 - pitv * 9) * dt; pit += pitv * dt; rollv += ((tr - roll) * 95 - rollv * 7) * dt; roll += rollv * dt; hopv += (-hop * 170 - hopv * 10) * dt; hop += hopv * dt; hop = clampf(hop, -0.2, 0.3)

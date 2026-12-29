@@ -527,11 +527,12 @@ func _nav() -> void:
 		for z in 252: if Vector2(-188.25 + x * 1.5, -188.25 + z * 1.5).length() > R - 1.0: astar.set_point_solid(Vector2i(x, z))
 	for i in bx.size():
 		if y0[i] >= 1.5: continue
+		var mg := 0.42 if lager.any(func(L): return Vector2(L.pos.x - bx[i], L.pos.z - bz[i]).length() < 10.5) else 0.62
 		var ex := absf(bc[i]) * hx[i] + absf(bs[i]) * hz[i] + 0.7; var ez := absf(bs[i]) * hx[i] + absf(bc[i]) * hz[i] + 0.7; var a := _cell(Vector3(bx[i] - ex, 0, bz[i] - ez)); var b := _cell(Vector3(bx[i] + ex, 0, bz[i] + ez))
 		for x in range(a.x, b.x + 1):
 			for z in range(a.y, b.y + 1):
 				var dx := -188.25 + x * 1.5 - bx[i]; var dz := -188.25 + z * 1.5 - bz[i]
-				if absf(dx * bc[i] - dz * bs[i]) < hx[i] + 0.62 and absf(dx * bs[i] + dz * bc[i]) < hz[i] + 0.62: astar.set_point_solid(Vector2i(x, z))
+				if absf(dx * bc[i] - dz * bs[i]) < hx[i] + mg and absf(dx * bs[i] + dz * bc[i]) < hz[i] + mg: astar.set_point_solid(Vector2i(x, z))
 	var ok: Array = []; var c := center(4)
 	for l in loot:
 		var q := astar.get_point_position(open_cell(l.pos)); var p := Vector3(q.x, 0, q.y); var w := walk_path(p, c)

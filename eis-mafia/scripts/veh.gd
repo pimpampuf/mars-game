@@ -2,7 +2,7 @@ class_name Veh
 extends RefCounted
 # Ein Fahrzeug: Zustand und Fahrphysik (gewollt übertrieben, mit Driften).
 const KIND := {
-	"truck": {"hw": 1.28, "hl": 3.0, "top": 3.12, "m": 1.0, "vmax": 19.0, "acc": 11.0, "turn": 1.75, "hp": 1000.0, "seats": 3},
+	"truck": {"hw": 1.28, "hl": 3.5, "top": 3.12, "m": 1.0, "vmax": 19.0, "acc": 11.0, "turn": 1.75, "hp": 1000.0, "seats": 3},
 	"cool": {"hw": 1.3, "hl": 3.2, "top": 3.46, "m": 1.2, "vmax": 11.0, "acc": 7.0, "turn": 1.6, "hp": 700.0, "seats": 1},
 	"car": {"hw": 0.92, "hl": 1.98, "top": 1.8, "m": 0.55, "vmax": 24.0, "acc": 13.0, "turn": 2.1, "hp": 220.0, "seats": 3},
 	"police": {"hw": 0.92, "hl": 1.98, "top": 1.8, "m": 0.7, "vmax": 26.0, "acc": 14.0, "turn": 2.2, "hp": 420.0, "seats": 3},
@@ -40,6 +40,7 @@ var ram_cd := 0.0
 var drift := 0.0
 var bump := 0.0
 var stolen := 0              # wie viele Teile ein Dieb schon geholt hat
+var door := 0.0              # Hecktür offen bis (Spielzeit)
 var home := Vector3.ZERO; var home_yaw := 0.0
 
 func setup(k: String) -> void:
@@ -49,10 +50,33 @@ func to_world(l: Vector3) -> Vector3: return pos + l.rotated(Vector3.UP, yaw)
 func to_local(p: Vector3) -> Vector3: return (p - pos).rotated(Vector3.UP, -yaw)
 func top_at(l: Vector3) -> float:
 	if absf(l.x) > hw + 0.12: return -1.0
-	if kind == "truck": return 3.12 if l.z > -1.75 and l.z < hl + 0.1 else (1.75 if l.z > -hl - 0.1 and l.z <= -1.75 else -1.0)
+	if kind == "truck": return 3.12 if l.z > -2.0 and l.z < hl + 0.1 else (1.75 if l.z > -hl - 0.1 and l.z <= -2.0 else -1.0)
 	if kind in ["car", "police"]: return 1.8 if l.z > -0.45 and l.z < 1.15 else (1.12 if absf(l.z) < hl else -1.0)
 	if kind == "cool": return 3.46 if l.z > -1.2 and l.z < hl else (2.7 if l.z > -hl and l.z <= -1.2 else -1.0)
 	return -1.0
+# ---- Innenraum des Eiswagens (Orte im Wagen, vorn = -z)
+const FLOOR := 0.78
+const REAR := Vector3(0.0, 0.78, 2.3)
+const ROOM := [-1.08, 1.08, -0.72, 3.12]
+const STUFF := [[0.68, 1.3, -0.9, 1.72], [0.56, 1.3, 1.7, 2.62], [-1.3, -0.74, -0.16, 0.86], [-1.3, -0.74, 0.86, 1.96], [-1.3, -0.66, 2.3, 3.3]]   # Theke, Kühlschrank, Waffenschrank, Regal, Bananenkiste
+const STATIONS := {"door": Vector3(0.12, 0, 3.2), "fridge": Vector3(0.8, 0, 2.16), "counter": Vector3(0.9, 0, 0.6), "arms": Vector3(-0.95, 0, 0.36), "shelf": Vector3(-0.95, 0, 1.42), "cab": Vector3(0.3, 0, -0.95)}
+static func room(l: Vector3, r := 0.2) -> Vector3:
+	l.x = clampf(l.x, ROOM[0] + r, ROOM[1] - r); l.z = clampf(l.z, ROOM[2] + r, ROOM[3] - r); l.y = FLOOR
+	for b in STUFF:
+		var ex0: float = l.x + r - b[0]; var ex1: float = b[1] + r - l.x; var ez0: float = l.z + r - b[2]; var ez1: float = b[3] + r - l.z
+		if ex0 <= 0 or ex1 <= 0 or ez0 <= 0 or ez1 <= 0: continue
+		var m := minf(minf(ex0, ex1), minf(ez0, ez1))
+		if m == ex0: l.x -= ex0
+		elif m == ex1: l.x += ex1
+		elif m == ez0: l.z -= ez0
+		else: l.z += ez1
+	return l
+# Öffnungen, durch die man schießen kann: Verkaufsfenster, offene Hecktür, Frontscheibe
+func hole(l: Vector3, open: bool) -> bool:
+	if l.x > hw - 0.2 and l.z > -0.45 and l.z < 1.65 and l.y > 1.55 and l.y < 2.72: return true
+	if l.z > hl - 0.3: return open and l.x > -0.42 and l.x < 0.66 and l.y > 0.7 and l.y < 2.72
+	return l.y > 1.9 and l.y < 2.9 and l.z < -1.6
+func in_box(l: Vector3) -> bool: return kind == "truck" and absf(l.x) < 1.2 and l.y > 0.5 and l.y < 3.0 and l.z > -2.4 and l.z < 3.3
 func count(t: String) -> int:
 	var n := 0
 	for p in parts: if p.t == t: n += 1
