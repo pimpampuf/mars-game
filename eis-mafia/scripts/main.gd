@@ -347,7 +347,12 @@ func _camera(dt: float, a: float) -> void:
 	elif mode == "menu": camfoc = foc if snapcam else camfoc.lerp(foc, 1 - exp(-3.0 * dt)); cam.global_transform = rig.menu(camfoc, y, -3.5, 15.0, dt, snapcam, own); dist = rig.dist
 	else:
 		var b := Basis.from_euler(Vector3(p, y, 0)); camfoc = foc
+		rig.dach = me.roof if mode == "game" and me and me.veh < 0 and not me.inside() else -1
 		campos = rig.orbit(camfoc, b, side, d, dt, snapcam, own, up); dist = rig.dist; cam.global_position = campos; cam.global_basis = b
+		# Steht die große Eistüte auf dem Dach zwischen Kamera und Figur, verschwindet sie nur für uns
+		if rig.dach >= 0 and view.vv[rig.dach].cone:
+			var kn: MeshInstance3D = view.vv[rig.dach].cone; var ax := Vector2(kn.global_position.x, kn.global_position.z); var a1 := Vector2(campos.x, campos.z); var a2 := a1.lerp(Vector2(foc.x, foc.z), 0.75)
+			if Geometry2D.get_closest_point_to_segment(ax, a1, a2).distance_to(ax) < 0.75: kn.visible = false
 	snapcam = false
 	fov = lerpf(fov, want, 1 - exp(-15 * dt)); _punch(dt)
 	# in Kurven legt sich die Kamera leicht mit hinein
@@ -355,4 +360,4 @@ func _camera(dt: float, a: float) -> void:
 	croll = lerpf(croll, cr, 1 - exp(-5 * dt)); cam.rotate_object_local(Vector3.BACK, croll)
 	if mode == "game" and me and me.veh >= 0 and me.seat == 0 and s.vehs[me.veh].speed() > 17: view.shake = maxf(view.shake, 0.16 if not s.vehs[me.veh].boosting else 0.3)
 	_shake(1.0)
-	rig.fade(cam.global_position, me.id if me else -1, false, own)
+	rig.fade(cam.global_position, me.id if me else -1, false, own if own >= 0 or fpnow() else rig.dach)

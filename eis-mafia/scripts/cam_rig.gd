@@ -7,9 +7,10 @@ const NEAR := 0.05
 var w := CamWelt.new(); var view: View
 var dist := 4.0; var side := 0.0; var lift := 0.0; var hold := 0.0; var mp := -0.28; var _foc := Vector3.ZERO; var _yaw := 0.0; var _rate := 0.0; var _vel := Vector3.ZERO
 var _faded := {}
+var dach := -1            # Wagen, auf dem man steht: Eistüte und Kanone halten die Kamera dort nicht auf
 func setup(v: View) -> void: view = v; _faded = {}; w.setup(v)
 func ignore(id: int) -> void:
-	var l: Array[RID] = []; l.assign(w.bodies(id)); w.q.exclude = l
+	var l: Array[RID] = []; l.assign(w.bodies(id) + w.deko(dach)); w.q.exclude = l
 # foc Blickpunkt, b Blickrichtung, sd Versatz zur Seite, d gewünschter Abstand, own Wagen, der nicht im Weg ist, up so weit darf der Blickpunkt über den eigenen Wagen steigen
 func orbit(foc: Vector3, b: Basis, sd: float, d: float, dt: float, snap: bool, own := -1, up := 0.0, ahead := 0.13) -> Vector3:
 	var yaw := b.get_euler().y; snap = snap or foc.distance_squared_to(_foc) > 25.0; w.sync(foc); ignore(own)

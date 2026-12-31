@@ -88,6 +88,9 @@ func sync(p: Vector3) -> void:
 		for e in cars[id][1]: if is_instance_valid(e[0]): _move(e[0], e[1])
 func _move(n: Node3D, b: RID) -> void:
 	PhysicsServer3D.body_set_state(b, PhysicsServer3D.BODY_STATE_TRANSFORM, n.global_transform if n.is_visible_in_tree() else Transform3D(Basis.IDENTITY, Vector3(0, -500, 0)))
+func deko(id: int) -> Array:
+	if not cars.has(id): return []
+	return cars[id][1].filter(func(e): return is_instance_valid(e[0]) and (name_of(e[0].mesh).begins_with("t_cone") or name_of(e[0].mesh).begins_with("u_"))).map(func(e): return e[1])
 func bodies(id: int) -> Array: return cars[id][2] if cars.has(id) else []
 
 func free_at(p: Vector3, r: float, mask := ALLES) -> bool:
