@@ -20,7 +20,7 @@ func _ready() -> void:
 	snd = Snd.new(); add_child(snd); apply_cfg(); to_menu()
 	var a := OS.get_cmdline_user_args()
 	for q in a: if q.begins_with("--"): var kv := q.substr(2).split("="); autotest[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "item": "itemtest", "find": "findtest", "verkauf": "verkauftest", "theke": "thekenbilder", "perf": "perftest", "karte": "kartentest", "kamera": "kameratest", "beweg": "bewegbild"}.get(autotest.test, "playtest")).new())
+	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "halt": "halttest", "item": "itemtest", "find": "findtest", "verkauf": "verkauftest", "theke": "thekenbilder", "perf": "perftest", "karte": "kartentest", "kamera": "kameratest", "beweg": "bewegbild"}.get(autotest.test, "playtest")).new())
 func _exit_tree() -> void: rig.w.finish()
 func load_cfg() -> void:
 	var c := ConfigFile.new(); if c.load("user://einstellungen.cfg") != OK: return
@@ -33,8 +33,10 @@ func _clear() -> void:
 	if view: rig.w.drop(); view.queue_free(); view = null
 	s = null; me = null; ego = -1; vm.visible = false; ended = false; paused = false; snapcam = true
 func _world(sim: Sim) -> void: s = sim; view = View.new(); view.cam = cam; view.hud = hud; view.snd = snd; view.vm = vm; add_child(view); view.setup(s); rig.setup(view); snd.s = s; apply_cfg()
+# Bots, die hinter dem Menü spielen
+func _backdrop() -> void: _clear(); var q := Sim.new(); q.start(randi(), [], 1); q.time = 185.0; _world(q)
 func to_menu(msg := "") -> void:
-	net.stop(); _clear(); var q := Sim.new(); q.start(randi(), [], 1); q.time = 185.0; _world(q); mode = "menu"; hud.visible = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.open("main", msg); snd.play_music("menu", -9); net.listen()
+	net.stop(); _backdrop(); mode = "menu"; hud.visible = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.open("main", msg); snd.play_music("menu", -9); net.listen()
 func fail(why: String) -> void: to_menu(why)
 func play(online := false) -> void:
 	_clear(); var q := Sim.new(); q.my_peer = 1; var pl: Array = [{"peer": 1, "name": my_name, "team": my_team}]; if online: pl.append_array(net.lobby_players())
@@ -67,7 +69,7 @@ func _physics_process(dt: float) -> void:
 	if net.online(): net.tick(dt, evs)
 	if s.host: s.events = []
 	else: net.evq = []; s.events = []
-	if mode == "menu" and s.winner >= 0: to_menu()
+	if mode == "menu" and s.winner >= 0: _backdrop()   # nicht to_menu(): Das würde eine wartende Lobby schließen
 func _client_ev(evs: Array) -> void:
 	for e in evs:
 		match e[0]:
@@ -157,7 +159,8 @@ func _glance(dt: float, fr: Transform3D) -> void:
 func press(k: Key) -> void:
 	if k == KEY_ESCAPE:
 		if hud.panel: hud.close_panel(); capture(true)
-		elif menu.visible: resume()
+		elif menu.visible:
+			if net.again <= 0: resume()
 		else: pause()
 		return
 	if menu.visible: return

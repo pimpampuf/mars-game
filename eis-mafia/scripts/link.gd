@@ -31,7 +31,7 @@ func games() -> Dictionary: mx.lock(); var d := heard.duplicate(true); mx.unlock
 # Beitretender: Leitung zu diesem Gastgeber wählen. Gibt den Port zurück, mit dem sich ENet auf diesem Mac verbindet, sonst 0
 func dial(ip: String) -> int:
 	mx.lock(); var h = heard.get(ip); var ok: bool = h != null and h.ok and Time.get_ticks_msec() - h.t < 9000
-	if ok: to_ip = ip; to_port = h.port; my_port = 0
+	if ok: _tx(out, ip, h.port, (TAG + "+neu").to_utf8_buffer()); to_ip = ip; to_port = h.port; my_port = 0
 	mx.unlock(); return loc.get_local_port() if ok else 0
 func _tx(u: PacketPeerUDP, ip: String, port: int, b: PackedByteArray) -> void:
 	if u.set_dest_address(ip, port) == OK: u.put_packet(b)
@@ -51,6 +51,8 @@ func _host() -> void:
 			var b := out.get_packet(); var ip := out.get_packet_ip(); var port := out.get_packet_port(); var k := "%s:%d" % [ip, port]
 			if _is_tag(b):
 				if b.get_string_from_utf8() == TAG + "+ja": _tx(out, ip, port, (TAG + "+gut").to_utf8_buffer())
+				# Neues Einwählen: eigene Leitung, sonst mischt sich die alte, noch nicht aufgegebene Verbindung ein
+				elif b.get_string_from_utf8() == TAG + "+neu" and links.has(k): links[k].u.close(); links.erase(k)
 				continue
 			if b.is_empty(): continue
 			if not links.has(k):
@@ -62,7 +64,7 @@ func _host() -> void:
 		for k in links.keys():
 			var l: Dictionary = links[k]
 			while l.u.get_available_packet_count() > 0: _tx(out, l.ip, l.port, l.u.get_packet())
-			if now - l.t > 40000: l.u.close(); links.erase(k)
+			if now - l.t > 90000: l.u.close(); links.erase(k)
 		OS.delay_usec(1000 if links.size() else 3000)
 func _guest() -> void:
 	while run:

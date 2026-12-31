@@ -34,6 +34,8 @@ func open(p: String, msg := "") -> void:
 			c.add_child(Ui.label("Warte auf Freunde", 38, Ui.INK, true)); _code(c)
 			lob = VBoxContainer.new(); c.add_child(lob); _b(c, "Runde starten", func(): main.play(true), Ui.PINK, 32); c.add_child(Ui.label("Freunde können auch später noch dazukommen.", 17, Color("7a5a5a"))); _b(c, "Zurück", func(): main.to_menu())
 		"wait": waitl = Ui.label("Verbinde …", 38, Ui.INK, true); c.add_child(waitl); lob = VBoxContainer.new(); c.add_child(lob); _b(c, "Zurück", func(): main.to_menu())
+		"again":
+			c.add_child(Ui.label("Verbindung kurz weg", 38, Ui.INK, true)); var l := Ui.label("Ich verbinde dich neu, deine Figur wartet auf dich. Das kann ein paar Sekunden dauern.", 21); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 500; c.add_child(l); lob = VBoxContainer.new(); c.add_child(lob); _b(c, "Aufgeben", func(): main.to_menu())
 		"join":
 			c.add_child(Ui.label("Beitreten", 38, Ui.INK, true)); c.add_child(Ui.label("Spiele in deinem WLAN", 21)); gl = VBoxContainer.new(); c.add_child(gl); c.add_child(Ui.label("Oder Code vom Gastgeber eingeben", 21))
 			var n := LineEdit.new(); n.placeholder_text = "ABCD-EFGH"; _edit(n); n.add_theme_font_size_override("font_size", 32); n.alignment = HORIZONTAL_ALIGNMENT_CENTER; c.add_child(n); var err := Ui.label("", 18, Color("c02a3a"))
@@ -72,6 +74,7 @@ func _code(c: Control) -> void:
 	c.add_child(Ui.label("Dein Code für Freunde im gleichen WLAN", 20)); codeb = Ui.label("", 62, Ui.PINK, true); codeb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; c.add_child(codeb)
 	codel = Ui.label("", 18); codel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; codel.custom_minimum_size.x = 540; c.add_child(codel)
 func lobby(l: Array) -> void:
+	if page == "again": open("wait")
 	if waitl: waitl.text = "Du bist dabei!"
 	if lob == null: return
 	for q in lob.get_children(): q.queue_free()

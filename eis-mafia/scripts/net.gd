@@ -4,7 +4,8 @@ extends Node
 # Schnelle Bilder (Orte) gehen 30-mal je Sekunde ohne Garantie raus, alles andere als Änderungen mit Garantie.
 const PORT := 24870
 const FIND := 24871
-const VERSION := "3.6"
+var straight := PORT          # nur Tests stellen das um, damit der gerade Weg scheitert
+const VERSION := "3.6.1"
 var main = null
 var s: Sim = null
 var peers := {}              # Gastgeber: peer -> {name, team, chr}
@@ -20,17 +21,39 @@ var upnp_thread: Thread = null; var upnp: UPNP = null
 var evq: Array = []
 var link: Link = null; var goal := ""; var direct := false   # umgekehrter Weg, siehe link.gd
 const NO_LINK := "Keine Verbindung. Ist das Spiel beim Gastgeber noch offen, und stimmt der Code? Habt ihr beide die neueste Version? Auf beiden Macs muss Eis-Mafia ins lokale Netzwerk dürfen: Systemeinstellungen, Datenschutz & Sicherheit, Lokales Netzwerk. Klappt es trotzdem nicht, öffne du das Spiel und lass deinen Freund beitreten."
+# Stockt ein Mac (Laden, WLAN kurz weg), gilt die Verbindung erst nach HALT Millisekunden als tot. ENet nimmt sonst 5 Sekunden.
+# Reißt sie doch ab, wählt sich der Mitspieler bis zu AGAIN Sekunden lang selbst neu ein und bekommt seine Figur zurück
+const HALT := 30000
+const AGAIN := 45.0
+const LOST := "Die Verbindung zum Gastgeber ist abgerissen. Tritt dem Spiel einfach noch einmal bei."
+var again := 0.0; var pause_t := 0.0; var heard_t := 0; var warned := false
+var key := str(randi()) + str(randi())   # daran erkennt der Gastgeber, wer zurückkommt
+var was := {}                            # Gastgeber: key -> Figur, die auf ihren Spieler wartet
 func online() -> bool: return multiplayer.multiplayer_peer is ENetMultiplayerPeer
 func _ready() -> void:
-	multiplayer.peer_disconnected.connect(_gone); multiplayer.connected_to_server.connect(func(): trying = -1.0; _hello.rpc_id(1, main.my_name, main.my_team, VERSION))
-	multiplayer.connection_failed.connect(func(): if trying <= 0: stop(); main.fail(NO_LINK)); multiplayer.server_disconnected.connect(func(): stop(); main.fail("Der Gastgeber hat das Spiel beendet."))
+	randomize(); key = "%d%d" % [randi(), randi()]
+	multiplayer.peer_connected.connect(_patient); multiplayer.peer_disconnected.connect(_gone); multiplayer.server_disconnected.connect(_lost)
+	multiplayer.connected_to_server.connect(func(): trying = -1.0; again = 0.0; _hello.rpc_id(1, main.my_name, main.my_team, VERSION + "|" + key))
+	multiplayer.connection_failed.connect(func(): if trying <= 0 and again <= 0: stop(); main.fail(NO_LINK))
+func _patient(id: int) -> void:
+	var p: ENetPacketPeer = multiplayer.multiplayer_peer.get_peer(id) if online() else null
+	if p: p.set_timeout(32, HALT, HALT)
+# Verbindung weg, ohne dass der Gastgeber aufgehört hat: Spiel stehen lassen und neu einwählen
+func _lost() -> void:
+	stop(true); again = AGAIN; pause_t = 0.0; main.capture(false); main.menu.open("again")
+func _redial(dt: float) -> void:
+	again -= dt; pause_t -= dt
+	if again <= 0: stop(); main.fail(LOST); return
+	if trying <= 0 and pause_t <= 0:
+		pause_t = 1.0; var g := again; stop(true); again = g
+		if join(goal): trying = 8.0
 func host() -> bool:
 	_unlink(); var p := ENetMultiplayerPeer.new()
 	if p.create_server(PORT, 11) != OK: return false
 	link = Link.new(); link.set_hello(_here(), false)
 	if not link.start(true, PORT): link = null
 	p.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
-	multiplayer.multiplayer_peer = p; peers = {}; sent = {}; _open_udp(); beacon = 0; code = encode(local_ip()); code_netz = ""; code_state = "heim"; upnp_t = 0.0
+	multiplayer.multiplayer_peer = p; peers = {}; sent = {}; was = {}; _open_udp(); beacon = 0; code = encode(local_ip()); code_netz = ""; code_state = "heim"; upnp_t = 0.0
 	if upnp_thread == null: upnp_thread = Thread.new(); upnp_thread.start(_upnp)
 	return true
 # Suche im WLAN: Der Gastgeber ruft jede Sekunde, Suchende fragen selbst nach. Manche Router schlucken Rundrufe,
@@ -88,7 +111,7 @@ static func decode(t: String) -> String:
 # Erst der gerade Weg. Lässt der Mac des Gastgebers nichts herein, geht es nach kurzer Zeit über seine eigene Leitung weiter
 func join(ip: String) -> bool:
 	if link == null: _door()
-	goal = ip; direct = true; if not _connect(ip, PORT): return false
+	goal = ip; direct = true; if not _connect(ip, straight): return false
 	trying = 12.0; return true
 func _connect(ip: String, port: int) -> bool:
 	if online(): multiplayer.multiplayer_peer.close()
@@ -100,17 +123,27 @@ func _door() -> void:
 func _unlink() -> void:
 	if link: link.stop(); link = null
 func stop(keep := false) -> void:
-	trying = -1.0; if not keep: _unlink()
+	trying = -1.0; again = 0.0; _bye(); if not keep: _unlink()
 	if upnp: upnp.delete_port_mapping(PORT, "UDP"); upnp = null
 	if online(): multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new(); s = null; peers = {}; target = {}; vtarget = {}; if udp: udp.close(); udp = null
+# Wer als Gastgeber aufhört, sagt es den anderen. Kurz warten, bis die Nachricht auch über den umgekehrten Weg draußen ist
+func _bye() -> void:
+	if online() and multiplayer.is_server() and peers.size(): _zu.rpc(); multiplayer.multiplayer_peer.host.flush(); OS.delay_msec(80)
 func listen() -> void:
 	found = {}; ask = 0; scan = 0; searching = 0; _open_udp(); _unlink(); _door()
 func _process(dt: float) -> void:
+	if again > 0: _redial(dt)
+	if s and online() and not multiplayer.is_server():
+		var stumm := Time.get_ticks_msec() - heard_t > 3000
+		if stumm and not warned: main.hud.toast("Die Verbindung stockt. Gleich geht es weiter …", Color("ffd23c"))
+		warned = stumm
 	if trying > 0:
 		trying -= dt
-		if trying <= 0: stop(); main.fail(NO_LINK); return
-		if direct and trying < 10.5 and link:
+		if trying <= 0:
+			if again <= 0: stop(); main.fail(NO_LINK)
+			return
+		if direct and trying < (6.5 if again > 0 else 10.5) and link:
 			var port := link.dial(goal)
 			if port: direct = false; _connect("127.0.0.1", port)
 	if code_state == "heim":
@@ -139,17 +172,23 @@ func _process(dt: float) -> void:
 			for ip in h: if Time.get_ticks_msec() - h[ip].t < 7000: found[ip] = {"name": h[ip].name, "n": h[ip].n, "t": maxi(h[ip].t + 3000, found[ip].t if found.has(ip) else 0)}
 		for k in found.keys(): if Time.get_ticks_msec() - found[k].t > 4000: found.erase(k)
 func _exit_tree() -> void:
-	_unlink()
+	_bye(); _unlink()
 	if upnp: upnp.delete_port_mapping(PORT, "UDP")
 	if upnp_thread and not upnp_thread.is_alive(): upnp_thread.wait_to_finish()
 
 # ---- Anmelden
 @rpc("any_peer", "reliable") func _hello(nm: String, team: int, ver: String) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	if ver != VERSION: _no.rpc_id(id, "Ihr habt verschiedene Versionen. Ladet beide die neueste."); return
-	nm = nm.strip_edges().left(16); team = clampi(team, 0, D.N - 1); peers[id] = {"name": nm if nm != "" else "Gast", "team": team, "chr": -1}
-	if s: _seat(id); main.hud.toast("%s ist dabei!" % peers[id].name, Color("8aff6a"))
+	var k := ver.get_slice("|", 1) if "|" in ver else ""
+	if ver.get_slice("|", 0) != VERSION: _no.rpc_id(id, "Ihr habt verschiedene Versionen. Ladet beide die neueste."); return
+	# Kommt jemand zurück, bevor seine alte Verbindung als tot gilt: alte weg, Platz frei
+	for o in peers.keys():
+		if k != "" and peers[o].key == k: _gone(o, true); var p: ENetPacketPeer = multiplayer.multiplayer_peer.get_peer(o); if p: p.reset()
+	nm = nm.strip_edges().left(16); team = clampi(team, 0, D.N - 1); peers[id] = {"name": nm if nm != "" else "Gast", "team": team, "chr": -1, "key": k}
+	if s: _seat(id); main.hud.toast(("%s ist wieder da!" if was.erase(k) else "%s ist dabei!") % peers[id].name, Color("8aff6a"))
 	else: lobby()
+# Heißt so, damit es alphabetisch hinten steht: Sonst verschieben sich die Nummern, und ältere Fassungen verstehen „verschiedene Versionen“ nicht mehr
+@rpc("authority", "reliable") func _zu() -> void: stop(); main.fail("Der Gastgeber hat das Spiel beendet.")
 @rpc("authority", "reliable") func _no(why: String) -> void: stop(); main.fail(why)
 func lobby() -> void:
 	var l: Array = [[main.my_name, main.my_team]]; for k in peers: l.append([peers[k].name, peers[k].team])
@@ -158,6 +197,7 @@ func lobby() -> void:
 func _seat(id: int) -> void:
 	var q: Dictionary = peers[id]; var best: Chr = null
 	for c in s.chrs: if c.peer == id: best = c
+	if best == null and was.has(q.key) and s.chrs[was[q.key]].peer == 0 and s.chrs[was[q.key]].team == q.team and not s.out[q.team]: best = s.chrs[was[q.key]]
 	if best == null and not s.fill and not s.out[q.team]:
 		# Team ohne Bots: Wer später kommt, bekommt einen eigenen neuen Platz
 		var l: Array = s.chrs.filter(func(c): return c.team == q.team)
@@ -171,16 +211,17 @@ func _seat(id: int) -> void:
 	if best.veh >= 0: s.vehs[best.veh].driver_peer = id if best.seat == 0 else s.vehs[best.veh].driver_peer
 	_start.rpc_id(id, s.skill, best.id, best.pos, state(), s.time)
 func lobby_players() -> Array: return peers.keys().map(func(k): return {"peer": k, "name": peers[k].name, "team": peers[k].team})
-func begin(sim: Sim) -> void: s = sim; sent = state(); for id in peers: _seat(id)
+func begin(sim: Sim) -> void: s = sim; was = {}; sent = state(); for id in peers: _seat(id)
 @rpc("authority", "reliable") func _start(skill: int, me: int, pos: Vector3, st: Dictionary, tm: float) -> void:
-	target = {}; vtarget = {}; main.start_client(skill, me, pos, st, tm)
-func _gone(id: int) -> void:
+	target = {}; vtarget = {}; heard_t = Time.get_ticks_msec() + 5000; main.start_client(skill, me, pos, st, tm)
+func _gone(id: int, still := false) -> void:
 	if not multiplayer.is_server() or not peers.has(id): return
 	var q: Dictionary = peers[id]; peers.erase(id)
 	if s and q.chr >= 0:
+		if q.key != "": was[q.key] = q.chr
 		var c: Chr = s.chrs[q.chr]; c.peer = 0; c.name = D.NAMES[c.team][c.slot]; c.mv = Vector3.ZERO; c.fire = false; c.aim = false; c.act = {}; c.thr = 0; c.steer = 0; c.hb = false; c.nitro = false
 		if c.veh >= 0 and c.seat == 0: s.vehs[c.veh].driver_peer = 0
-		main.hud.toast("%s ist weg. Ein Bot übernimmt." % q.name, Color("ffd23c"))
+		if not still: main.hud.toast("%s ist weg. Ein Bot übernimmt." % q.name, Color("ffd23c"))
 	elif s == null: lobby()
 
 # ---- Zustand
@@ -260,7 +301,7 @@ func tick(dt: float, evs: Array) -> void:
 	var c: Chr = s.chrs[q.chr]
 	if a[0] == "fire" and c.cool < 0.07: c.cool = 0
 	s.command(c, a)
-func cmd(a: Array) -> void: _cmd.rpc_id(1, a)
+func cmd(a: Array) -> void: if online(): _cmd.rpc_id(1, a)
 func _v3(b: StreamPeerBuffer, p: Vector3) -> void: for i in 3: b.put_16(clampi(int(roundf(p[i] * 100)), -32000, 32000))
 func _g3(b: StreamPeerBuffer) -> Vector3: var x := b.get_16(); var y := b.get_16(); var z := b.get_16(); return Vector3(x, y, z) / 100.0
 func _pc(b: StreamPeerBuffer, c: Chr) -> void:
@@ -277,6 +318,7 @@ func _fast() -> PackedByteArray:
 	return b.data_array
 @rpc("authority", "unreliable_ordered") func _snap(d: PackedByteArray) -> void:
 	if s == null: return
+	heard_t = Time.get_ticks_msec()
 	var b := StreamPeerBuffer.new(); b.data_array = d; s.time = lerpf(s.time, b.get_float(), 1.0 if absf(s.time) < 0.1 else 0.5)
 	for i in b.get_u8(): var o := _gc(b); if o.id < s.chrs.size() and s.chrs[o.id] != main.me: target[o.id] = o
 	for i in b.get_u8(): var o := _gv(b); if o.id < s.vehs.size() and s.vehs[o.id].driver_peer != s.my_peer: vtarget[o.id] = o
