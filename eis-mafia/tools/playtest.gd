@@ -22,7 +22,7 @@ func run() -> void:
 	var Y := func(y: float) -> float: return y + Q.yaw + PI / 2
 	if k == "look":
 		m.play(); await w(1.0); await shot("start"); inp({"f": 1.0, "sprint": true}); m.yaw = 0.8; await w(0.7); await shot("rennen"); inp({"aim": true, "fire": true}); await w(0.6); await shot("schuss"); inp({})
-		var v = m.s.truck_of(m.my_team); m.me.pos = v.pos + Vector3(0, 0, 2.2); await w(0.4); await shot("amwagen"); m.press(KEY_E); await w(0.3)
+		var v = m.s.truck_of(m.my_team); m.me.pos = v.pos + Vector3(0, 0, 2.2); await w(0.4); await shot("amwagen"); m.cmd(["act", "enter", v.id]); await w(0.3)
 		if m.me.veh < 0: print("FEHLER nicht eingestiegen ", m.s.options(m.me))
 		inp({"f": 1.0}); await w(1.6); await shot("fahren"); inp({"f": 1.0, "r": 1.0}); await w(1.0); await shot("kurve"); inp({}); m.hud.bigmap = true; await w(0.4); await shot("karte"); m.hud.bigmap = false
 		v.pos = O.call(0, 0); v.yaw = Q.yaw; v.vel = Vector2.ZERO; m.s.swap_seat(m.me, 0); await w(0.5); m.press(KEY_F); m.s.swap_seat(m.me, 1); await w(9.0); await shot("verkauf"); m.serve(0); await w(0.25); await shot("verkauf2")
@@ -83,16 +83,16 @@ func run() -> void:
 		for p in ["cannon", "ram", "plate", "plate", "plate", "plate", "motor", "motor", "turbo", "waffle", "freezer", "cannon"]: S._mount(v, p)
 		var ts: Array = []; for t in 4: ts.append(S.truck_of(t))
 		var i := 0
-		for q in ts: q.pos = O.call(-8 + i * 7.5, 0); q.yaw = Y.call(PI / 2 + 0.5); q.seats = [-1, -1, -1]; i += 1
+		for q in ts: q.pos = O.call(-8 + i * 7.5, 0); q.yaw = Y.call(PI / 2 + 0.5); q.seats = [-1, -1, -1, -1, -1]; i += 1
 		for c in S.chrs: c.veh = -1; c.pos = Vector3(100, 0, 100 + c.id)
 		me.pos = O.call(3, -7.2); m.yaw = Y.call(PI); m.pitch = -0.12; await w(0.7); await shot("alle"); me.pos = O.call(-11, 4); m.yaw = Y.call(0.6); await w(0.4); await shot("teile"); S.enter(me, v, 2); await w(0.3); m.yaw = -1.4; m.pitch = -0.1; inp({"fire": true}); await w(0.5); await shot("kanone"); inp({}); S.leave(me); await w(0.4); await shot("dach"); me.jump = true; inp({"f": 1.0}); await w(0.35); await shot("sprung"); inp({})
 	if k.begins_with("innen"):
 		for p in ["cannon", "plate", "motor"]: S._mount(v, p)
-		v.arms = [{"k": "smg", "n": 60}, {"k": "rifle", "n": 9}, {"k": "shotgun", "n": 8}]; v.pos = O.call(0, 0); v.yaw = Q.yaw; v.vel = Vector2.ZERO; v.seats = [-1, -1, -1]
+		v.arms = [{"k": "smg", "n": 60}, {"k": "rifle", "n": 9}, {"k": "shotgun", "n": 8}]; v.pos = O.call(0, 0); v.yaw = Q.yaw; v.vel = Vector2.ZERO; v.seats = [-1, -1, -1, -1, -1]
 		for c in S.chrs: c.veh = -1; c.roof = -1; c.pos = Vector3(100, 0, 100 + c.id); if c != me: c.peer = 99
 		await w(0.3)
 	if k == "innen":
-		me.pos = v.to_world(Vector3(2.4, 0, 5.4)); me.pos.y = 0; m.yaw = v.yaw + 0.5; await w(0.5); await shot("hinten"); me.pos = v.to_world(Vector3(0.1, 0, 4.3)); await w(0.15); print("OPT ", S.options(me).map(func(o): return o.label)); m.press(KEY_E); await w(0.35); print("IN ", me.inside(), me.lp, " ", S.options(me).map(func(o): return o.label)); await shot("drin")
+		me.pos = v.to_world(Vector3(2.4, 0, 5.4)); me.pos.y = 0; m.yaw = v.yaw + 0.5; await w(0.5); await shot("hinten"); me.pos = v.to_world(Vector3(0.1, 0, 4.9)); me.pos.y = 0; m.yaw = v.yaw; m.set_meta("bot_in", {"f": 1.0}); await w(0.5); m.set_meta("bot_in", {}); print("OPT ", S.options(me).map(func(o): return o.label)); m.press(KEY_E); await w(0.35); print("IN ", me.inside(), me.lp, " ", S.options(me).map(func(o): return o.label)); await shot("drin")
 		inp({"f": 1.0}); await w(0.8); inp({}); print("LP ", me.lp, S.options(me).map(func(o): return o.label)); await shot("vorne"); m.yaw = v.yaw + PI / 2; m.pitch = -0.35; await w(0.2); await shot("schrank"); print("OPT ", S.options(me).map(func(o): return o.label)); m.yaw = v.yaw + PI; m.pitch = -0.1; await w(0.2); await shot("zurueck"); m.yaw = v.yaw - PI / 2 - 0.9; m.pitch = -0.3; await w(0.2); await shot("kuehlschrank")
 	if k == "innen2":
 		S.enter(me, v, 0); await w(0.5); await shot("steuer"); inp({"f": 1.0, "r": 0.6}); await w(1.6); await shot("fahrt"); m.set_meta("bot_back", 1); inp({"f": 1.0}); await w(0.4); await shot("blickhinten"); m.remove_meta("bot_back"); inp({}); await w(0.3); m.outview = true; await w(0.3); await shot("aussen"); m.outview = false; await w(0.2); m.yaw = v.yaw + 1.3; m.look_t = -5; await w(0.1); await shot("seite")
@@ -102,7 +102,7 @@ func run() -> void:
 		var f: Array = S.chrs.filter(func(c): return c.team == 1); v.team = 1; v.sig = "ink"; for q in f: q.peer = 99
 		v.seats[0] = f[0].id; f[0].veh = v.id; f[0].seat = 0; v.seats[1] = f[1].id; f[1].veh = v.id; f[1].seat = 1; me.pos = v.to_world(Vector3(0.1, 0, 4.4)); m.yaw = v.yaw; await w(0.4); print("OPT ", S.options(me).map(func(o): return o.label)); m.press(KEY_E); await w(0.8); await shot("aufreissen"); await w(1.0); await shot("ueberfall"); print("IN ", me.inside(), S.options(me).map(func(o): return o.label)); inp({"fire": true}); m.yaw = v.yaw - 0.2; await w(0.25); await shot("schuss"); inp({}); m.press(KEY_V); await w(0.12); await shot("loeffel"); S.go_in(f[2], v, Vector3(0, 0, 0)); await w(0.2); m.yaw = v.yaw; await w(0.2); print("TRACE ", S.trace(m.cam.global_position, -m.cam.global_basis.z, 20, me)); await shot("gegner"); S.die(f[2], me, "smg"); await w(0.6); await shot("leiche"); S.command(me, ["act", "robsig", v.id]); print("ACT ", me.act)
 	if k == "wagen2":
-		v.pos = O.call(0, 0); v.yaw = Q.yaw; v.vel = Vector2.ZERO; v.seats = [-1, -1, -1]; for c in S.chrs: c.veh = -1; c.pos = Vector3(100, 0, 100 + c.id)
+		v.pos = O.call(0, 0); v.yaw = Q.yaw; v.vel = Vector2.ZERO; v.seats = [-1, -1, -1, -1, -1]; for c in S.chrs: c.veh = -1; c.pos = Vector3(100, 0, 100 + c.id)
 		me.pos = O.call(-9, 1.5); me.roof = -1; m.yaw = Y.call(-1.75); v.team = 1; v.hp = 10; await w(0.3); S.hurt_veh(v, 50, me); await w(0.06); await shot("boom1"); await w(0.15); await shot("boom2"); await w(2.0); await shot("wrack")
 	if k == "laden":
 		S.money[0] = 700; var mk = S.city.shops.filter(func(q): return q.kind == "markt")[0]; me.pos = mk.pos; m.yaw = mk.yaw + PI; await w(0.4); await shot("markt"); m.yaw = mk.yaw; m.press(KEY_E); await w(0.3); await shot("marktmenue"); m.hud.close_panel(); var de = S.city.shops.filter(func(q): return q.kind == "dealer")[0]; me.pos = de.pos + D.fwd(de.yaw) * 0.5; m.yaw = de.yaw + PI; await w(0.4); await shot("haendler"); m.press(KEY_E); await w(0.3); await shot("haendlermenue"); m.hud.close_panel()
@@ -110,7 +110,7 @@ func run() -> void:
 		S.money[0] = 700
 		var wk: Dictionary = {}; var wi := 0
 		for i in S.city.shops.size(): if S.city.shops[i].kind == "werkstatt": wk = S.city.shops[i]; wi = i; break
-		v.pos = wk.pos; v.yaw = wk.yaw; v.vel = Vector2.ZERO; v.seats = [-1, -1, -1]
+		v.pos = wk.pos; v.yaw = wk.yaw; v.vel = Vector2.ZERO; v.seats = [-1, -1, -1, -1, -1]
 		for c in S.chrs: if c.team == 0: c.veh = -1; c.pos = City.loc(wk.pos, wk.yaw, 6, -4.0 - c.id)
 		await w(0.2); S.enter(me, v, 0); m.yaw = wk.yaw + 0.5; m.look_t = -5; await w(0.4); await shot("werkstatt"); m.press(KEY_F); await w(0.3); await shot("werkstattmenue"); m.hud.close_panel(); S.leave(me); var l: Dictionary = S.city.lager[0]; S._gate(0, true); me.pos = l.door + D.fwd(l.yaw); m.yaw = l.yaw + PI; await w(0.6); await shot("tor"); me.pos = l.in; await w(0.4); await shot("lager")
 	if k == "rest":

@@ -77,7 +77,7 @@ func update(dt: float, me: Chr, on: bool, serving: bool, yaw: float, pitch: floa
 			gun.transform = Transform3D(gb.scaled(Vector3.ONE * Z), g + off); H[0] = g + gb * Vector3(0, -0.1, 0.03) * Z; rot[0] = gb
 			if two: H[1] = g + gb * Vector3(-0.02, -0.04, -0.36) * Z; rot[1] = gb * Basis(Vector3.BACK, -0.6)
 			if nl.size():
-				var q: Vector3 = Vector3(-0.3, -0.66, -0.42).lerp(g + gb * (nl[2] as Vector3) * Z, nl[3]); var gr: Vector3 = H[1]; H[1] = (q + Vector3(-0.035, -0.06, 0.05)).lerp(gr, nl[4]); rot[1] = (gb * Basis(Vector3.BACK, -0.6)).orthonormalized() if nl[4] > 0.5 else Basis.from_euler(Vector3(0.3, -0.3, -0.3))
+				var q: Vector3 = Vector3(-0.3, -0.66, -0.42).lerp(g + gb * (nl[2] as Vector3) * Z, nl[3]); var gr: Vector3 = H[1]; H[1] = (q + Nachladen.W[w].get("hand", Vector3(-0.035, -0.06, 0.05))).lerp(gr, nl[4]); rot[1] = (gb * Basis(Vector3.BACK, -0.6)).orthonormalized() if nl[4] > 0.5 else Basis.from_euler(Vector3(0.3, -0.3, -0.3))
 				if nl[5] >= 0: p = "nl:%s:%d" % [w, nl[5]]; pp = q; pb = (gb * Basis.from_euler(Nachladen.W[w].rot)).orthonormalized(); hs_ = Z
 	gun.visible = w != "" and scope < 0.5
 	if w != "" and cur[0] != w:

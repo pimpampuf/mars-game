@@ -214,6 +214,7 @@ func press(k: int) -> void:
 		"view":
 			if me.inside(): cmd(["melee"])
 			else: fp = not fp; hud.did("sicht"); hud.blink = 0.7; snapcam = true; save_cfg()
+		"bomb" when selling(): pass
 		"bomb": hot_t = 0.6; me.yaw = yaw; cmd(["bomb", (-cam.global_basis.z)])
 		"drop": cmd(["drop"])
 		"trap": cmd(["trap"])

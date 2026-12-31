@@ -2,7 +2,7 @@ extends Node
 # Sachen kaufen, finden, aufheben, benutzen, so wie ein Spieler es tut: --test=item, dazu --role=host|client für zwei Spiele übers Netz.
 # Allein und als Mitspieler läuft derselbe Ablauf. Der Gastgeber stellt nur Geld, Angebot und Fundorte bereit.
 var m; var err := 0; var role := ""; var out := ""
-func _ready() -> void: m = get_parent(); role = m.autotest.get("role", "allein"); out = m.autotest.get("out", ""); m.my_name = role; m.my_team = 0; run()
+func _ready() -> void: m = get_parent(); role = m.autotest.get("role", "allein"); out = m.autotest.get("out", ""); m.my_name = role; m.my_team = 0; Tasten.reset(); run()
 func w(x: float) -> void: await get_tree().create_timer(x).timeout
 func ok(b: bool, t: String) -> void: print(role, " ", "ok     " if b else "FEHLER ", t); err += 0 if b else 1
 func until(f: Callable, sec: float) -> bool:
@@ -50,12 +50,12 @@ func kaufen(kind: String, l: Array) -> void:
 		ok(m.hud.panel != null, "%s offen, Angebot %s" % [kind, o])
 		if m.hud.panel == null: continue
 		m.press(KEY_1 + s.stock(i).find(k)); await w(0.6); await shot(kind + "_" + k); m.press(KEY_E); await w(0.3)
-		ok(m.me.items.size() == mini(4, n0 + 1) and m.me.items.has(k), "%s gekauft, Taschen %s, Geld %s -> %s, Meldung %s" % [k, m.me.items, g0, s.money[0], m.hud.toasts.map(func(t): return t[0])]); await shot(kind + "_" + k + "_hand")
+		ok(m.me.items.size() == mini(4, n0 + 1) and m.me.items.has(k), "%s gekauft, Taschen %s, Geld %s -> %s, Meldung %s" % [k, m.me.items, g0, s.money[0], m.hud.lm]); await shot(kind + "_" + k + "_hand")
 func finden() -> void:
 	var s: Sim = m.s
 	for i in 4:
 		leer(); steh(s.city.loot[i].pos); await w(0.4); var n0: int = m.me.items.size(); var was: String = s.loot[i]; var o: Array = s.options(m.me).map(func(q): return q.k); m.press(KEY_E); await w(2.2)
-		ok(m.me.items.size() == mini(4, n0 + 1), "Fundort %d (%s), Angebot %s, Taschen %s, Meldung %s" % [i, was, o, m.me.items, m.hud.toasts.map(func(t): return t[0])])
+		ok(m.me.items.size() == mini(4, n0 + 1), "Fundort %d (%s), Angebot %s, Taschen %s, Meldung %s" % [i, was, o, m.me.items, m.hud.lm])
 func tempo(d: Dictionary) -> float:   # Meter je Sekunde beim Laufen mit gedrückter Umschalttaste
 	m.set_meta("bot_in", d); await w(0.4); var p: Vector3 = m.me.pos; var t: float = Time.get_ticks_msec(); await w(0.6); var v: float = m.me.pos.distance_to(p) / (Time.get_ticks_msec() - t) * 1000.0; m.set_meta("bot_in", {}); return v
 func benutzen() -> void:
@@ -63,17 +63,17 @@ func benutzen() -> void:
 	for j in s.city.shops.size(): if s.city.shops[j].kind == "markt": i = j; break
 	leer(); steh(s.city.shops[i].pos); await w(0.3)
 	for x in 6: m.cmd(["buy", i, "pills"]); await w(0.25)
-	ok(m.me.pockets() == [["pills", 5], ["pills", 1]], "6 Schmerzmittel: %s, Meldung %s" % [m.me.pockets(), m.hud.toasts.map(func(t): return t[0])]); await shot("stapel")
+	ok(m.me.pockets() == [["pills", 5], ["pills", 1]], "6 Schmerzmittel: %s, Meldung %s" % [m.me.pockets(), m.hud.lm]); await shot("stapel")
 	var n: int = m.me.items.size(); m.yaw = 0.0
 	if s.host: m.me.hp = 40.0
 	else: steh(HIER); ok(await until(func(): return m.me.hp < 60, 5), "verletzt, Leben %.0f" % m.me.hp)
 	await w(0.3)
-	m.press(KEY_1); await w(0.2); ok(m.me.act.get("k", "") == "pills", "Schmerzmittel in der Hand"); var v := await tempo(lauf); ok(v > 6.0, "rennt mit Schmerzmittel in der Hand: %.1f m/s" % v)
+	m.press(KEY_1); await until(func(): return m.me.held == "pills", 2); m.press(KEY_E); await until(func(): return not m.me.act.is_empty(), 1); ok(m.me.act.get("k", "") == "pills", "Schmerzmittel in der Hand"); var v := await tempo(lauf); ok(v > 6.0, "rennt mit Schmerzmittel in der Hand: %.1f m/s" % v)
 	await w(1.5); ok(m.me.hp >= 64 and m.me.items.size() == n - 1, "Schmerzmittel wirkt: Leben %.0f, Taschen %s" % [m.me.hp, m.me.items])
 	var strasse: Vector3 = s.city.spots[0].p; m.yaw = s.city.spots[0].yaw; steh(strasse); await w(0.4)
 	var v0 := await tempo(lauf); steh(s.city.shops[i].pos); await w(0.3); m.cmd(["buy", i, "tub:vanille"]); await w(0.5); ok(m.me.carry.get("k", "") == "tub", "Kübel in der Hand")
 	steh(strasse); m.yaw = s.city.spots[0].yaw; await w(0.4); var v1 := await tempo({"f": 1.0}); steh(strasse); await w(0.2); var v2 := await tempo(lauf); ok(v2 > v1 + 2.0, "rennt mit Kübel: %.1f statt %.1f m/s, ohne Kübel %.1f" % [v2, v1, v0]); await shot("kuebel")
-	m.press(KEY_X); await w(0.4); ok(m.me.carry.is_empty(), "Kübel abgelegt")
+	m.press(KEY_G); await w(0.4); ok(m.me.carry.is_empty(), "Kübel abgelegt")
 # Was E im Eiswagen anbietet: Diese Angebote fehlten bis 3.1.2
 func wagen() -> void:
 	var s: Sim = m.s; var v: Veh = s.truck_of(0); var foe: Veh = s.truck_of(3); var alt := foe.team

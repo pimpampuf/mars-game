@@ -1,7 +1,7 @@
 extends Node
 # Zwei Spiele über das Netz: --test=net --role=host | client. Prüft, ob beide dasselbe sehen.
 var m; var role := ""; var err := 0; var t0 := 0
-func _ready() -> void: m = get_parent(); role = m.autotest.role; m.my_name = role; m.my_team = 0; run()
+func _ready() -> void: m = get_parent(); role = m.autotest.role; m.my_name = role; m.my_team = 0; Tasten.reset(); run()
 func w(x: float) -> void: await get_tree().create_timer(x).timeout
 func ok(b: bool, t: String) -> void: print(role, " ", "ok     " if b else "FEHLER ", t); err += 0 if b else 1
 func until(f: Callable, sec: float) -> bool:
@@ -31,14 +31,14 @@ func run() -> void:
 		if m.autotest.has("kampf"): await kampf(); print(role, " FERTIG Fehler: ", err); m.to_menu(); await w(0.3); get_tree().quit(); return
 		m.set_meta("bot_in", {"f": 1.0, "sprint": true}); await w(1.2); m.set_meta("bot_in", {"fire": true, "aim": true}); await w(0.8); ok(m.me.mag < 10, "Munition vom Gastgeber: %d" % m.me.mag); m.set_meta("bot_in", {}); await w(0.4)
 		var v: Veh = m.s.truck_of(0)
-		for i in 30:
+		for i in 6:
 			if m.me.inside(): break
-			m.me.pos = v.to_world(Vector3(0.1, 0, v.hl + 0.7)); m.me.pos.y = 0; m.me.roof = -1; m.me.vel = Vector3.ZERO; await w(0.12); m.cmd(["act", "board", v.id])
+			m.me.pos = v.to_world(Vector3(0.12, 0, v.door_end() + 0.9)); m.me.pos.y = 0; m.me.roof = -1; m.me.vel = Vector3.ZERO; m.yaw = v.yaw; m.set_meta("bot_in", {"f": 1.0}); await until(func(): return m.me.inside() and m.me.lp.z < 2.4, 1.5); m.set_meta("bot_in", {}); await w(0.2)
 		ok(m.me.inside() and m.ego == v.id, "hinten im Wagen, Ich-Sicht"); await w(0.3); var z0: float = m.me.lp.z; m.yaw = v.yaw; m.set_meta("bot_in", {"f": 1.0}); await w(0.6); m.set_meta("bot_in", {}); ok(m.me.lp.z < z0 - 0.8, "läuft im Wagen %.1f -> %.1f" % [z0, m.me.lp.z]); await w(0.3)
 		m.cmd(["seat", 1]); ok(await until(func(): return m.me.seat == 1, 2), "am Fenster"); m.cmd(["act", "back", null]); ok(await until(func(): return m.me.inside(), 2), "vom Fenster weg"); await w(0.2); m.cmd(["seat", 0]); await w(0.3)
 		for i in 40:
 			if m.me.veh >= 0: break
-			m.me.pos = v.to_world(Vector3(-2.0, 0, 0)); m.me.roof = -1; m.me.vel = Vector3.ZERO; await w(0.12); for o in m.s.options(m.me): if o.k == "enter": m.cmd(["act", "enter", o.a])
+			m.me.pos = v.to_world(Vector3(-2.0, 0, -1.15)); m.me.roof = -1; m.me.vel = Vector3.ZERO; await w(0.12); for o in m.s.options(m.me): if o.k == "enter": m.cmd(["act", "enter", o.a])
 		ok(m.me.veh == v.id, "eingestiegen"); await until(func(): return m.me.seat == 0, 3); ok(m.me.seat == 0, "am Steuer"); m.set_meta("bot_in", {"f": 1.0, "r": 0.3}); var top := 0.0; var died := false
 		for i in 30: await w(0.1); top = maxf(top, v.vel.length()); died = died or not m.me.alive
 		ok(top > 3, "Tempo höchstens %.1f" % top); m.set_meta("bot_in", {}); 
@@ -51,7 +51,7 @@ func kampf() -> void:
 		m.set_meta("bot_in", {"fire": true}); await w(0.1); m.set_meta("bot_in", {}); await w(0.6)
 	ok(c.mag == 7, "3 Schüsse nacheinander, Magazin %d" % c.mag)
 	m.press(KEY_R); ok(await until(func(): return c.mag == 10, 4), "Nachladen, Magazin %d" % c.mag); await w(0.3)
-	m.pitch = 0.3; m.press(KEY_G); ok(await until(func(): return c.bombs == 0, 2), "Bombe geworfen, übrig %d" % c.bombs); await w(1.0)
+	m.pitch = 0.3; m.press(KEY_5); ok(await until(func(): return c.bombs == 0, 2), "Bombe geworfen, übrig %d" % c.bombs); await w(1.0)
 	for i in 2: m.press(KEY_Q); await w(1.0)
 	ok(c.alive, "lebt noch")
 	for i in 2:
