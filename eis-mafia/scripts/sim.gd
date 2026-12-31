@@ -313,7 +313,7 @@ func _chr_rules(c: Chr, dt: float) -> void:
 	if not c.alive: c.drin = -1; return
 	if c.peer != 0:
 		var i := box_of(c) if c.veh < 0 else -1; if i >= 0 and (vehs[i].team < 0 or vehs[i].team == c.team): i = -1
-		if i >= 0 and i != c.drin: var v: Veh = vehs[i]; v.hurt = time; stats.board += 1; if v.team < D.N: ev(["msgt", v.team, "%s ist hinten in eurem Wagen!" % c.name])
+		if i >= 0 and i != c.drin: var v: Veh = vehs[i]; v.hurt = time; stats.board += 1; if v.team < D.N: ev(["warnt", v.team, "%s ist hinten in eurem Wagen!" % c.name])
 		c.drin = i
 	if c.held != "" and (not c.items.has(c.held) or not c.carry.is_empty() or c.veh >= 0): c.held = ""
 	if c.dv & 4: c.mag = D.WEAPONS[c.weapon].mag; c.bombs = maxi(c.bombs, 2)
@@ -331,6 +331,7 @@ func _chr_rules(c: Chr, dt: float) -> void:
 	elif c.mag <= 0 and (c.weapon == "pistol" or c.res[c.weapon] > 0): reload(c)
 	if not c.act.is_empty():
 		c.act.t += dt
+		if c.act.k in ["board", "kick", "steal"] and c.roof < 0 and c.act.d > 1.0 and floorf(c.act.t / 0.8) != floorf((c.act.t - dt) / 0.8) and vehs[c.act.a].team >= 0 and vehs[c.act.a].team != c.team: ev(["knack", c.act.a, c.id, false])
 		if not _act_ok(c): ev(["act-", c.id]); c.act = {}
 		elif c.act.t >= c.act.d: var a := c.act; c.act = {}; _act_done(c, a)
 func reload(c: Chr) -> void:
@@ -650,7 +651,6 @@ func front(c: Chr, v: Veh) -> void:
 # Durch die Luke aufs Dach und wieder hinein
 func hatch(c: Chr) -> void:
 	var v: Veh = vehs[c.roof]
-	if v.team == c.team and v.count("cannon") and v.seats[2] < 0: enter(c, v, 2); return
 	var p := v.to_world(LUKE)
 	if city.ceil_y(p, v.top + 0.2) < v.top + 1.8: ev(["msg", c.id, "Über dem Wagen ist kein Platz."]); return
 	c.act = {}; ev(["pos", c.id, p, v.id, Vector3(LUKE.x, v.top - 1.0, LUKE.z), v.vel3()]); ev(["luke", c.id, v.id]); up_hatch(c, v)
@@ -1227,15 +1227,17 @@ func options(c: Chr) -> Array:
 				if v.speed() < 2: o.append({"k": "coolbuy", "a": v.id, "label": "Kübel kaufen (%d $)" % D.COOL_PRICE, "d": 0.4})
 			elif enemy:
 				if rear:
-					if v.speed() < 5: o.append({"k": "board", "a": v.id, "label": "Hecktür aufreißen" if v.door <= time else "Rein da!", "d": 1.4 if v.door <= time else 0.15, "hide": c.peer != 0 and v.door > time})
-				elif cab and drv >= 0 and chrs[drv].team != c.team: o.append({"k": "kick", "a": v.id, "label": "Fahrer rauswerfen", "d": 1.6})
-				elif cab and drv < 0: o.append({"k": "steal", "a": v.id, "label": "Wagen klauen", "d": 3.0})
+					if v.speed() < 5: o.append({"k": "board", "a": v.id, "label": "Hecktür aufbrechen" if v.door <= time else "Rein da!", "d": (2.0 if c.items.has("pick") else 4.0) if v.door <= time else 0.15, "hide": c.peer != 0 and v.door > time})
+				elif cab and drv >= 0 and chrs[drv].team != c.team: o.append({"k": "kick", "a": v.id, "label": "Tür aufbrechen, Fahrer rauswerfen", "d": 2.5})
+				elif cab and drv < 0: o.append({"k": "steal", "a": v.id, "label": "Tür aufbrechen, Wagen klauen", "d": 4.0})
 			else:
 				# Menschen steigen vorne an den Türen ein, hinten laufen sie einfach durch die Tür. Bots dürfen von überall
 				var vorn: bool = v.kind != "truck" or c.peer == 0 or (c.roof < 0 and absf(ll.x) > v.hw - 0.25 and ll.z > -2.7 and ll.z < 0.0)
 				if c.roof >= 0 and v.kind == "truck" and c.peer != 0:
 					if v.team == c.team and v.count("cannon") and v.seats[2] < 0: o.append({"k": "gun", "a": v.id, "label": "An die Kanone", "d": 0.0})
 					o.append({"k": "down", "a": v.id, "label": "Runter in den Wagen", "d": 0.0})
+					# auf der Luke geht es mit derselben Taste hinunter, mit der man hochkam
+					if Vector2(c.lp.x - LUKE.x, c.lp.z - LUKE.z).length() < 0.5 and c.mv.length() < 0.1 and c.climb <= 0: o.append({"k": "down", "a": v.id, "label": "Runter in den Wagen", "d": 0.0, "key": "jump", "hide": true})
 				if vorn and v.seats.has(-1) and not (drv >= 0 and chrs[drv].team != c.team): o.append({"k": "enter", "a": v.id, "label": "Einsteigen" if v.team == c.team or v.kind != "truck" else "Ersatzwagen nehmen", "d": 0.0 if v.team == c.team else 0.8})
 	return o
 # Im Eiswagen: was man anschaut und erreicht
@@ -1279,7 +1281,7 @@ func _inside_opts(c: Chr, v: Veh, o: Array, held: String) -> void:
 				else:
 					if drv < 0 or chrs[drv].peer == 0: o.append({"k": "seat", "a": 0, "label": "Ans Steuer", "d": 0.0})
 					if v.team == c.team and (v.seats[Veh.BEI] < 0 or chrs[v.seats[Veh.BEI]].peer == 0): o.append({"k": "seat", "a": Veh.BEI, "label": "Auf den Beifahrersitz", "d": 0.0})
-	if held == "" and c.peer != 0 and c.lp.z < 3.2: o.append({"k": "hatch", "label": "An die Kanone" if v.team == c.team and v.count("cannon") and v.seats[2] < 0 else "Aufs Dach", "d": 0.0, "key": "jump"})
+	if held == "" and c.peer != 0 and c.lp.z < 3.2: o.append({"k": "hatch", "label": "Aufs Dach", "d": 0.0, "key": "jump"})
 func _lager_opts(c: Chr, o: Array, held: String) -> void:
 	for t in D.N:
 		var L: Dictionary = lager[t]; var P: Dictionary = city.lager[t]
@@ -1308,6 +1310,8 @@ func act(c: Chr, k: String, a = null) -> void:
 			else:
 				c.act = {"k": k, "a": q.get("a"), "t": 0.0, "d": q.d, "p": c.pos if c.roof < 0 else c.lp}; ev(["act", c.id, k, q.d])
 				if k == "break": var L: Dictionary = lager[c.act.a]; L.alarm = time + 3; ev(["alarm", c.act.a, c.team, not c.items.has("pick")])
+				# Türen gegnerischer Wagen sind abgeschlossen: Wer aufbricht, den hören alle im Wagen
+				if k in ["board", "kick", "steal"] and c.roof < 0 and q.d > 1.0 and vehs[q.a].team >= 0 and vehs[q.a].team != c.team: ev(["knack", q.a, c.id, true])
 			return
 func cancel(c: Chr) -> void:
 	if not c.act.is_empty() and not D.ITEMS.has(c.act.k): c.act = {}; ev(["act-", c.id])
@@ -1341,13 +1345,13 @@ func _act_done(c: Chr, a: Dictionary) -> void:
 		"board":
 			var v: Veh = vehs[a.a]
 			if c.peer != 0:   # Tür steht jetzt offen, hinein läuft man selbst
-				v.door = time + 8.0; v.swing = 1.0; v.hurt = time; ev(["door", v.id, c.pos]); if v.team >= 0 and v.team < D.N: ev(["msgt", v.team, "Jemand reißt eure Hecktür auf!"]); ev(["boarded", v.id, c.id])
+				v.door = time + 8.0; v.swing = 1.0; v.hurt = time; ev(["door", v.id, c.pos]); if v.team >= 0 and v.team < D.N: ev(["boarded", v.id, c.id])
 				return
 			v.door = time + (6.0 if v.team >= 0 and v.team != c.team else 1.6); go_in(c, v); ev(["door", v.id, c.pos])
-			if v.team >= 0 and v.team < D.N and v.team != c.team: v.hurt = time; ev(["msgt", v.team, "%s ist hinten in eurem Wagen!" % c.name]); ev(["boarded", v.id, c.id]); stats.board += 1
+			if v.team >= 0 and v.team < D.N and v.team != c.team: v.hurt = time; ev(["warnt", v.team, "%s ist hinten in eurem Wagen!" % c.name]); ev(["boarded", v.id, c.id]); stats.board += 1
 		"robsig":
 			var v: Veh = vehs[a.a]; if v.sig == "": return
-			c.carry = {"k": "tub", "a": v.sig, "n": D.TUB_N}; v.sig = ""; v.sig_t = time + D.SIG_BACK; stats.steal += 1; ev(["msgt", v.team, "%s haben eure Signature geklaut!" % D.TEAM[c.team]]); ev(["grab", c.id])
+			c.carry = {"k": "tub", "a": v.sig, "n": D.TUB_N}; v.sig = ""; v.sig_t = time + D.SIG_BACK; stats.steal += 1; ev(["warnt", v.team, "%s haben eure Signature geklaut!" % D.TEAM[c.team]]); ev(["grab", c.id])
 		"robarm":
 			var v: Veh = vehs[a.a]; if v.arms.is_empty(): return
 			var w: Dictionary = v.arms.pop_front(); if c.weapon != "pistol": v.arms.append({"k": c.weapon, "n": c.mag + c.res[c.weapon]}); c.weapon = "pistol"
@@ -1374,7 +1378,7 @@ func _act_done(c: Chr, a: Dictionary) -> void:
 			var q: Chr = chrs[a.a]
 			if q.in_veh >= 0: vehs[q.in_veh].corpses.erase(q.id); q.in_veh = -1
 			q.held_by = c.id; q.roof = -1; c.carry = {"k": "corpse", "a": q.id, "n": 1}; ev(["grab", c.id])
-			if q.team != c.team: ev(["msgt", q.team, "%s klauen die Leiche von %s!" % [D.TEAM[c.team], q.name]])
+			if q.team != c.team: ev(["warnt", q.team, "%s klauen die Leiche von %s!" % [D.TEAM[c.team], q.name]])
 		"take":
 			for g in ground:
 				if g.id != a.a: continue
@@ -1418,7 +1422,7 @@ func _act_done(c: Chr, a: Dictionary) -> void:
 		"fetch", "raid":
 			var L: Dictionary = lager[a.a]; if L.tubs.is_empty(): return
 			var t: Dictionary = L.tubs.pop_front(); c.carry = {"k": "tub", "a": t.f, "n": t.n}; ev(["grab", c.id])
-			if a.k == "raid": L.taken += 1; stats.raid += 1; ev(["msgt", a.a, "Aus eurem Lager fehlt ein Kübel!"])
+			if a.k == "raid": L.taken += 1; stats.raid += 1; ev(["warnt", a.a, "Aus eurem Lager fehlt ein Kübel!"])
 		"safesig": var v := truck_of(a.a); if v: safe_sig[a.a] = false; c.carry = {"k": "tub", "a": D.FAMS[a.a], "n": D.TUB_N}; ev(["grab", c.id])
 		"break":
 			if c.items.has("pick"): c.use_up("pick")
@@ -1459,13 +1463,13 @@ func _pocket(c: Chr, k: String) -> String:
 	return "%s eingesteckt%s, %s" % [D.nice(k), " (%d von %d)" % [l[i][1], D.STACK[k]] if D.STACK.has(k) else "", "mit %d in die Hand" % (i + 1) if D.ITEMS[k].t > 0 else "wirkt von selbst"]
 func drop_held(c: Chr) -> void:
 	if not c.alive or c.veh >= 0 or (c.inside() and c.carry.is_empty() and c.held == ""): return
-	if not c.carry.is_empty(): _drop_carry(c); ev(["drop", c.id])
+	if not c.carry.is_empty(): var kk: String = ("tub:" + c.carry.a) if c.carry.k != "corpse" else "ammo"; _drop_carry(c); ev(["drop", c.id, kk])
 	elif c.held != "":
 		# eins fallen lassen, der Rest bleibt in der Hand
 		if not c.act.is_empty(): c.act = {}; ev(["act-", c.id])
-		c.use_up(c.held); drop(c.held, c.pos + D.fwd(c.yaw) * 1.1 if not c.inside() else vehs[c.roof].to_world(Vector3(0.12, 0, vehs[c.roof].door_end() + 0.6)), 1, 0.12); ev(["drop", c.id])
+		c.use_up(c.held); drop(c.held, c.pos + D.fwd(c.yaw) * 1.1 if not c.inside() else vehs[c.roof].to_world(Vector3(0.12, 0, vehs[c.roof].door_end() + 0.6)), 1, 0.12); ev(["drop", c.id, c.held])
 		if not c.items.has(c.held): c.held = ""
-	elif c.weapon != "pistol": drop(c.weapon, c.pos + D.fwd(c.yaw), c.mag + c.res[c.weapon], 0.2); c.weapon = "pistol"; c.mag = 10; ev(["drop", c.id])
+	elif c.weapon != "pistol": var kw := c.weapon; drop(c.weapon, c.pos + D.fwd(c.yaw), c.mag + c.res[c.weapon], 0.2); c.weapon = "pistol"; c.mag = 10; ev(["drop", c.id, kw])
 func _pidx(c: Chr, k: String) -> int:
 	var l := c.pockets()
 	for i in range(l.size() - 1, -1, -1): if l[i][0] == k: return i

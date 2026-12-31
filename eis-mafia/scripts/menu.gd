@@ -2,7 +2,24 @@ class_name Menu
 extends Control
 # Hauptmenü, Beitreten, Pause, Einstellungen, Hilfe.
 var main = null; var box: Control; var lob: VBoxContainer; var gl: VBoxContainer; var page := ""; var gt := 0.0; var codel: Label; var codeb: Label; var waitl: Label; var from := "main"
-const HELP := [["Laufen", "W A S D,  Umschalt rennt (auch mit Kübel)"], ["Rolle / Ducken", "Beim Rennen C (oder Strg) rollt,  sonst duckt C und macht wieder groß"], ["Ich-Sicht oder Schulterkamera", "V"], ["Springen, über Zäune klettern, aufs Wagendach", "Leertaste"], ["Schießen / Zielen", "Linke / rechte Maustaste (Alt-Taste zielt auch)"], ["Nachladen, Eislöffel, Brausebombe", "R,  Q,  G"], ["Benutzen, was du anschaust", "E,  zweite Möglichkeit F"], ["Sachen benutzen", "1 bis 4"], ["Im Eiswagen aufstehen, ans Fenster, ans Steuer", "Q"], ["Im Eiswagen", "C halten: nach hinten schauen,  V: Sicht von außen,  W A S D geht vom Fenster weg"], ["Driften, Turbo, Hupe", "Leertaste halten und lenken, loslassen gibt Schub,  Umschalt,  H"], ["Eis verkaufen", "Sorte mit 1 bis 6 oder Mausrad,  E oder Linksklick Waffel,  F oder Rechtsklick Becher,  mit Umschalt Streusel,  B isst selbst"], ["Bots befehlen", "T"], ["Karte", "M oder Tab"], ["Lagerfalle, Ablegen", "J,  X"]]
+static func T_(a: String) -> String: return Tasten.title(a)
+# Steuerung in Kurzform, immer mit den eingestellten Tasten
+static func helps() -> Array: return [
+	["Laufen, Rennen", "%s %s %s %s,  %s rennt" % [T_("vor"), T_("links"), T_("back"), T_("rechts"), T_("sprint")]],
+	["Springen, Klettern", "%s, auch auf Container, Garagen, Hütten und Wagen" % T_("jump")],
+	["Ducken, Rolle", "%s,  %s oder Ducken beim Rennen" % [T_("duck"), T_("roll")]],
+	["Schießen, Zielen", "%s,  %s oder %s" % [T_("fire"), T_("aim"), T_("aim2")]],
+	["Nachladen, Eislöffel, Bombe", "%s,  %s,  %s" % [T_("reload"), T_("melee"), T_("bomb")]],
+	["Sachen aus der Tasche", "%s bis %s nimmt in die Hand,  %s benutzt,  %s lässt fallen" % [T_("item1"), T_("item4"), T_("use"), T_("drop")]],
+	["Schnell heilen", T_("heal")],
+	["Vorne ein- und aussteigen", "%s an der Tür, ist das Steuer besetzt, wirst du Beifahrer" % T_("use")],
+	["Hinten einsteigen", "einfach durch die Hecktür laufen"],
+	["Vom Sitz nach hinten", "%s" % T_("jump")],
+	["Aufs Wagendach und zurück", "%s im Wagen,  oben %s für die Kanone" % [T_("jump"), T_("use")]],
+	["Eis verkaufen", "Mit %s ans Fenster, dann hinschauen und klicken" % T_("melee")],
+	["Fahren", "%s driftet,  %s Turbo,  %s Hupe" % [T_("jump"), T_("sprint"), T_("horn")]],
+	["Sicht, Karte", "%s,  %s" % [T_("view"), T_("map")]],
+	["Bots befehlen, Lagerfalle", "%s,  %s" % [T_("orders"), T_("trap")]]]
 func _ready() -> void: set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_STOP
 func open(p: String, msg := "") -> void:
 	visible = true; page = p; lob = null; gl = null; codel = null; codeb = null; waitl = null
@@ -11,7 +28,7 @@ func open(p: String, msg := "") -> void:
 	if p in ["pause", "main"]: from = p
 	if p == "main": _title()
 	var c := VBoxContainer.new(); c.add_theme_constant_override("separation", 13); var pn := Ui.panel(); pn.add_child(c)
-	var wide := p in ["help", "settings"]
+	var wide := p in ["help", "settings", "keys"]; wait_key = ""
 	if p == "main": pn.position = Vector2(90, 256); pn.custom_minimum_size.x = 760; box.add_child(pn)
 	else: var cc := CenterContainer.new(); cc.set_anchors_and_offsets_preset(PRESET_FULL_RECT); box.add_child(cc); pn.custom_minimum_size.x = 860 if wide else 560; cc.add_child(pn); var dim := ColorRect.new(); dim.color = Color(0.15, 0.05, 0.1, 0.45); dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT); box.add_child(dim); box.move_child(dim, 0); dim.mouse_filter = MOUSE_FILTER_IGNORE
 	match p:
@@ -49,7 +66,7 @@ func open(p: String, msg := "") -> void:
 			_b(c, "Steuerung", func(): open("help")); _b(c, "Einstellungen", func(): open("settings")); _b(c, "Runde verlassen", func(): main.to_menu())
 		"help":
 			c.add_child(Ui.label("Steuerung", 38, Ui.INK, true)); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 26); g.add_theme_constant_override("v_separation", 7); c.add_child(g)
-			for z in HELP: g.add_child(Ui.label(z[0], 19)); var l := Ui.label(z[1], 19, Color("a0305a")); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 450; g.add_child(l)
+			for z in helps(): g.add_child(Ui.label(z[0], 19)); var l := Ui.label(z[1], 19, Color("a0305a")); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 450; g.add_child(l)
 			var l := Ui.label("Ziel: Verkauft Eis, bis ein Viertel euch gehört. Wer alle 9 Viertel hat oder als Letzter übrig ist, gewinnt. Gefallene Freunde könnt ihr wiederbeleben. Liegt ihr alle gleichzeitig, kommt ihr genau einmal zurück, das kostet euer Extraleben und ein Viertel. Beim zweiten Mal seid ihr raus.", 19); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 780; c.add_child(l); _b(c, "Zurück", func(): open(from))
 		"settings":
 			c.add_child(Ui.label("Einstellungen", 38, Ui.INK, true)); _sl(c, "Maus-Tempo", 0.2, 3.0, main.sens, func(x): main.sens = x); _sl(c, "Lautstärke", 0.0, 1.0, main.vol, func(x): main.vol = x; main.apply_cfg())
@@ -57,7 +74,41 @@ func open(p: String, msg := "") -> void:
 			for i in 3: var b := Ui.button(Quality.NAMES[i], Ui.GOLD if i == main.gfx else Color("e6d6c0"), 20); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): main.gfx = i; main.apply_cfg(); main.save_cfg(); open("settings")); h.add_child(b)
 			c.add_child(Ui.label(["Am flüssigsten, dafür etwas unschärfer.", "Empfohlen. Das Spiel stellt die Schärfe selbst so ein, dass es flüssig bleibt.", "Am schärfsten, mit feineren Schatten. Kann auf großen Bildschirmen ruckeln."][main.gfx], 17, Color("7a5a5a")))
 			_b(c, "Bildrate oben rechts ausblenden" if main.quality.show_fps else "Bildrate oben rechts anzeigen", func(): main.quality.show_fps = not main.quality.show_fps; main.save_cfg(); open.call_deferred("settings"), Color("e6d6c0"), 20)
+			_two(c, "Zielen", ["Taste halten", "An und aus"], main.aimtog, func(x): main.aimtog = x)
+			_two(c, "Tipps im Spiel", ["Aus", "An"], main.tipps, func(x): main.tipps = x)
+			if main.s != null and not main.s.host and main.mode == "game": c.add_child(Ui.label("Entwicklermodus: Den schaltet der Gastgeber ein.", 17, Color("7a5a5a")))
+			else: _two(c, "Entwicklermodus", ["Aus", "An, Menü mit %s" % Tasten.title("dev")], main.devon, func(x): _dev(x))
+			_b(c, "Tasten ändern", func(): open("keys"), Ui.MINT)
 			var fs := DisplayServer.window_get_mode() >= DisplayServer.WINDOW_MODE_FULLSCREEN; _b(c, "Fenster statt Vollbild" if fs else "Vollbild", func(): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if fs else DisplayServer.WINDOW_MODE_FULLSCREEN); open.call_deferred("settings")); _b(c, "Zurück", func(): main.save_cfg(); open(from))
+		"keys":
+			c.add_child(Ui.label("Tasten ändern", 38, Ui.INK, true)); c.add_child(Ui.label("Klick auf eine Taste und drück die neue. Maustasten gehen auch. Ist sie schon vergeben, tauschen die beiden.", 17, Color("7a5a5a")))
+			var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(800, 520); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; c.add_child(sc); var g := GridContainer.new(); g.columns = 4; g.size_flags_horizontal = SIZE_EXPAND_FILL; g.add_theme_constant_override("h_separation", 12); g.add_theme_constant_override("v_separation", 8); sc.add_child(g); scroll = sc
+			for q in Tasten.LIST:
+				var l := Ui.label(q[1], 17); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 200; l.size_flags_vertical = SIZE_SHRINK_CENTER; g.add_child(l)
+				var b := Ui.button(Tasten.title(q[0]), Color("ffe3a8") if Tasten.code(q[0]) == q[2] else Ui.MINT, 17); b.custom_minimum_size.x = 172; b.focus_mode = FOCUS_NONE; b.pressed.connect(_wait.bind(q[0], b)); g.add_child(b)
+			_b(c, "Alles zurücksetzen", func(): Tasten.reset(); main.save_cfg(); open("keys"), Color("e6d6c0"), 19); _b(c, "Zurück", func(): open("settings"))
+var wait_key := ""; var wait_b: Button = null; var scroll: ScrollContainer = null
+func _input(e: InputEvent) -> void:
+	if not visible or page != "keys" or wait_key == "": return
+	var c := 0
+	if e is InputEventKey and e.pressed and not e.echo: c = e.physical_keycode
+	elif e is InputEventMouseButton and e.pressed and not e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: c = -e.button_index
+	if c == 0: return
+	get_viewport().set_input_as_handled(); var y := scroll.scroll_vertical; if c != KEY_ESCAPE and c != KEY_TAB: Tasten.set_key(wait_key, c); main.save_cfg()
+	open("keys"); await get_tree().process_frame; if scroll and is_instance_valid(scroll): scroll.scroll_vertical = y
+func _wait(a: String, b: Button) -> void:
+	if wait_b and is_instance_valid(wait_b): wait_b.text = Tasten.title(wait_key)
+	wait_key = a; wait_b = b; b.text = "Taste drücken …"
+func _dev(x: bool) -> void:
+	main.devon = x
+	if main.s == null or not main.s.host or main.mode != "game": return
+	main.s.dev = x
+	if not x:
+		main.s.still = false
+		for q in main.s.chrs: q.dv = 0
+func _two(c: Control, t: String, n: Array, v: bool, f: Callable) -> void:
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 8); c.add_child(h); var l := Ui.label(t, 21); l.custom_minimum_size.x = 200; h.add_child(l)
+	for i in 2: var b := Ui.button(n[i], Ui.GOLD if v == (i == 1) else Color("e6d6c0"), 18); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): f.call(i == 1); main.save_cfg(); open.call_deferred("settings")); h.add_child(b)
 func _title() -> void:
 	var t := Ui.label("EIS-MAFIA", 130, Ui.CREAM, true); t.add_theme_constant_override("outline_size", 40); t.add_theme_color_override("font_outline_color", Ui.INK); t.position = Vector2(84, 24); t.rotation = -0.035; t.pivot_offset = Vector2(0, 80); box.add_child(t)
 	var u := Ui.label("8 Familien.  9 Viertel.  1 Eiswagen für jeden.", 30, Ui.GOLD, true); u.add_theme_constant_override("outline_size", 14); u.add_theme_color_override("font_outline_color", Ui.INK); u.position = Vector2(100, 192); u.rotation = -0.035; box.add_child(u)

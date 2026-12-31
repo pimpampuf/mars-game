@@ -57,11 +57,16 @@ func update(dt: float, a: float) -> void:
 		if v.kind == "truck" and v.door > s.time and w.dk < 0.05 and w.close and not v.dead: snd.at("door", v.to_world(Vector3(0.1, 1.6, v.hl)), 0, randf_range(0.8, 0.95), 35); w.bounce(0.3)
 	for c in s.chrs:
 		var p: Puppet = pup[c.id]; var q := p.st; var pos := cpos(c, a); var d := pos.distance_squared_to(cp)
+		if p.relo != p.rel or p.rel < 1: _nachladen(c, p, d)
 		var v: Veh = s.vehs[c.veh] if c.veh >= 0 else null; var hid: bool = (v != null and v.kind != "moped" and v.kind != "truck") or (s.box_of(c) >= 0 and d > 1400) or (c == me and (ego >= 0 or fp)) or (ego >= 0 and me and c.team == me.team and c.alive and s.box_of(c) == ego and Vector2(pos.x - cp.x, pos.z - cp.z).length() < 0.62) or c.in_veh >= 0 or d > 22500 or (c.team < D.N and s.out[c.team] and not c.alive and false)
 		p.visible = not hid
-		if hid: q.pos = pos; continue
+		if hid: q.pos = pos; p.rel = minf(1.0, p.rel + dt / p.reld); continue
 		if c.guest == "-": p.visible = false; continue
-		q.pos = pos; q.yaw = c.yaw; q.pitch = c.pitch; q.vel = c.vel; q.grounded = c.grounded or c.climb > 0; q.aim = c.aim; q.weapon = c.weapon if not c.guest.begins_with("spion") else ""; q.two = D.WEAPONS[c.weapon].two; q.roll = c.roll; q.climb = c.climb > 0; q.duck = c.duck; q.ch = c.climb_to.y - c.climb_a.y if c == me and c.roof < 0 else 1.2 if c.roof < 0 else 3.0; q.fire = c.cool > 0 and c.weapon != "launcher" and c.act.is_empty() and D.WEAPONS[c.weapon].auto; q.held = c.held_by >= 0; q.sit = ""; q.steer = 0
+		q.pos = pos; q.yaw = c.yaw; q.pitch = c.pitch; q.vel = c.vel; q.grounded = c.grounded or c.climb > 0; q.aim = c.aim; q.weapon = c.weapon if not c.guest.begins_with("spion") else ""; q.two = D.WEAPONS[c.weapon].two; q.roll = c.roll; q.climb = c.climb > 0; q.duck = c.duck; q.item = c.held if c.alive and c.veh < 0 else ""; q.fire = c.cool > 0 and c.weapon != "launcher" and c.act.is_empty() and D.WEAPONS[c.weapon].auto; q.held = c.held_by >= 0; q.sit = ""; q.steer = 0
+		if c.climb <= 0: p.clh = 0.0
+		elif p.clh == 0.0: p.clh = 1.2 if c.roof >= 0 else _ledge(c)   # wie hoch es geht, auch bei Mitspielern
+		q.ch = p.clh
+		if p.rel < 1 and not c.act.is_empty(): p.rel = 1.0
 		q.act = c.act.get("k", ""); q.actp = c.act.t / maxf(0.01, c.act.d) if q.act != "" else 0.0
 		if q.act == "revive" and c.items.has("defi"): q.act = "defi"
 		q.carry = "" if c.carry.is_empty() else "corpse" if c.carry.k == "corpse" else c.carry.a; q.dead = not c.alive
@@ -94,6 +99,25 @@ func _landings(a: float) -> void:
 			elif me and (me.veh == c.roof or me.roof == c.roof): shake = minf(1, shake + 0.3 * k)
 		else:
 			snd.at("thud", p, -6 + k * 4, 0.8, 25); fx.smoke(p + Vector3(0, 0.1, 0), 3 + int(k * 4), 0.6, Color("e6d6bd"), 0.4); if c == me and k > 0.8: shake = minf(1, shake + 0.2 * k)
+func _nachladen(c: Chr, p: Puppet, d: float) -> void:
+	var mine: bool = c == me and (ego >= 0 or fp) and vm != null; var r: float = vm.rel if mine else p.rel; var o := p.relo; p.relo = r
+	if r <= o or d > 900 or not c.alive: return
+	var q: Dictionary = Nachladen.W[c.weapon]; var at: Vector3 = vm.gun.global_transform * Vector3(0, 0.05, -0.15) if mine else p.gun.global_transform * Vector3(0, 0.05, -0.15); var k := 0.3 if mine else 1.0
+	for w in Nachladen.events(c.weapon, o, r):
+		match w:
+			"raus":
+				snd.at("whoosh", c.pos, -12, 1.5, 15)
+				for i in 5: fx.p(at, (D.right(c.yaw) * randf_range(0.6, 1.6) + Vector3(0, randf_range(0.5, 1.6), 0)) * k, 0.5, 0.05 * k, 0.02 * k, [Color("e8c088"), Color("fff0dc")][i % 2], 7 * k)
+			"rein":
+				snd.at(q.snd, c.pos, -4, randf_range(0.95, 1.1), 20)
+				for i in 7: fx.p(at + Vector3(0, 0.08 * k, 0), (fx.rv(0.7) + Vector3(0, 0.8, 0)) * k, 0.4, 0.045 * k, 0.01, Color.from_hsv(randf(), 0.55, 1.0) if c.weapon == "pistol" else {"rifle": Color("b8f0ff"), "smg": Color("ffb0d0")}.get(c.weapon, Color("fff0dc")), 6 * k)
+			"zu": snd.at(q.end, c.pos, -6, 1.25, 22)
+func _ledge(c: Chr) -> float:
+	if c == me: return c.climb_to.y - c.climb_a.y
+	for i in 5:
+		var q := c.pos + D.fwd(c.yaw) * (0.5 + i * 0.16); var h: float = s.city.floor_y(Vector3(q.x, c.pos.y + 2.85, q.z), 0.0) - c.pos.y
+		if h > 0.5: return h
+	return 1.2
 func _model(k: String) -> String:
 	if k.begins_with("tub:"): return "i_tub_" + k.substr(4)
 	if k.begins_with("part:"): var p := k.substr(5); return "u_cannon_gun" if p == "cannon" else "u_" + p
@@ -103,9 +127,10 @@ func _items(dt: float) -> void:
 	for g in s.ground:
 		on[g.id] = true
 		if not items.has(g.id):
-			var n := Node3D.new(); n.position = g.pos; add_child(n); var m := D.mi(_model(g.k), n); var big: bool = g.k.begins_with("tub:") or g.k.begins_with("part:"); m.scale = Vector3.ONE * (1.0 if g.k.begins_with("tub:") else 0.6 if g.k == "part:waffle" else 0.8 if big else 1.0 if D.WEAPONS.has(g.k) or g.k == "bomb" else 2.0); m.visibility_range_end = 60; items[g.id] = [n, m, big]
+			var n := Node3D.new(); n.position = g.pos; add_child(n); var m := D.mi(_model(g.k), n); var big: bool = g.k.begins_with("tub:") or g.k.begins_with("part:"); m.scale = Vector3.ONE * (1.0 if g.k.begins_with("tub:") else 0.6 if g.k == "part:waffle" else 0.8 if big else 1.0 if D.WEAPONS.has(g.k) or g.k == "bomb" else 2.0); m.visibility_range_end = 60; items[g.id] = [n, m, big, 0.0 if s.time > 3.0 else 1.0]
 		var q: Array = items[g.id]
 		if not q[2]: q[1].position.y = 0.45 + 0.08 * sin(t * 2.5 + g.id); q[1].rotation.y = t * 1.4 + g.id
+		if q[3] < 1.0: q[3] = minf(1.0, q[3] + dt * 2.6); q[0].position.y = g.pos.y + 0.75 * (1.0 - q[3] * q[3]) + 0.18 * absf(sin(q[3] * PI * 2.0)) * q[3]   # fällt und hüpft
 	for k in items.keys(): if not on.has(k): items[k][0].queue_free(); items.erase(k)
 func _proj(dt: float) -> void:
 	for k in proj.keys():
@@ -202,10 +227,16 @@ func event(e: Array) -> void:
 		"melee":
 			if me and e[1] == me.id and vm: vm.swing = 0.0
 			pup[e[1]].on_melee(); snd.at("whoosh", s.chrs[e[1]].pos, -4, randf_range(0.9, 1.1), 25)
+		"drop":
+			pup[e[1]].on_throw(_model(e[2])); snd.at("whoosh", s.chrs[e[1]].pos, -8, 1.3, 20); if me and e[1] == me.id and vm: vm.on_drop()
+		"knack": var vk: Veh = s.vehs[e[1]]; snd.at("clank" if randf() < 0.5 else "wrench", vk.to_world(Vector3(0, 1.4, vk.hl if vk.to_local(s.chrs[e[2]].pos).z > 0 else -1.0)), 2, randf_range(0.7, 0.9), 40); if vv.has(vk.id): vv[vk.id].bounce(0.18)
+		"held":
+			if e[2] != "": snd.at("streusel" if e[2] == "pills" else "pick", s.chrs[e[1]].pos, -7, 1.2, 15)
+			pup[e[1]].rel = 1.0; if me and e[1] == me.id and vm: vm.rel = 1.0; vm.itk = 0.0
 		"throw": pup[e[1]].on_throw(); snd.at("whoosh", s.chrs[e[1]].pos, -2, 0.8, 25)
 		"reload":
-			if me and e[1] == me.id and vm: vm.rel = 0.0; vm.reld = D.WEAPONS[me.weapon].reload
-			pup[e[1]].on_reload(D.WEAPONS[s.chrs[e[1]].weapon].reload); snd.at("reload", s.chrs[e[1]].pos, -6, 1, 20)
+			if me and e[1] == me.id and vm: vm.on_reload(D.WEAPONS[me.weapon].reload)
+			pup[e[1]].on_reload(D.WEAPONS[s.chrs[e[1]].weapon].reload)
 		"hit":
 			var c: Chr = s.chrs[e[1]]; var p: Puppet = pup[c.id]; var by: Chr = s.chrs[e[2]] if e[2] >= 0 else null; var dir := (c.pos - by.pos) if by else Vector3.UP; dir.y = 0; dir = dir.normalized(); p.on_hit(dir * clampf(e[3] * 0.09, 0.8, 3.0)); create_tween().tween_method(p.flash, 0.3 if c == me else 1.0, 0.0, 0.16); var hp := cpos(c, 1) + Vector3(0, 1.1, 0)
 			for i in clampi(int(e[3] * 0.35), 4, 12): fx.p(hp + fx.rv(0.1), dir * randf_range(1.5, 5.5) + fx.rv(1.3) + Vector3(0, 1.6, 0), randf_range(0.3, 0.6), randf_range(0.09, 0.2), 0.02, Color("ff5a7a").lerp(Color.WHITE, randf() * 0.4), 13)
@@ -218,10 +249,8 @@ func event(e: Array) -> void:
 			var c: Chr = s.chrs[e[1]]; var kb: Chr = s.chrs[e[2]] if e[2] >= 0 else null; var kd := (c.pos - kb.pos).normalized() if kb else Vector3.ZERO; pup[c.id].on_die(c.vel + kd * 9); fx.cream(c.pos + Vector3(0, 1, 0), D.col(c.team), 22, 1.3); fx.splat(c.pos, Vector3.UP, D.col(c.team), 0.5); snd.at("die", c.pos, 2, randf_range(0.9, 1.1), 60); if me and e[2] == me.id: snd.ui("kill", 3); snd.ui("wumms", 0); hud.killmark(c.name); shake = minf(1, shake + 0.35); hud.main.punch(4.0); fx.text(c.pos + Vector3(0, 2.2, 0), ["ZACK!", "BÄM!", "SCHMELZ!", "PLATSCH!"][randi() % 4], D.col(c.team).lightened(0.35), 1.9)
 			for i in 14: fx.p(c.pos + Vector3(0, 1, 0), kd * randf_range(2, 8) + fx.rv(2.2) + Vector3(0, 3.5, 0), randf_range(0.5, 1.0), 0.13, 0.03, [D.col(c.team), Color("fff2d8"), D.FCOL.get(D.FAMS[c.team] if c.team < D.N else "vanille", Color.WHITE)][i % 3], 14)
 			if c.team < D.N and me and c.team == me.team and c != me: snd.ui("matedown", -2)
-			hud.feed(e)
 		"revive":
 			var c: Chr = s.chrs[e[1]]; pup[c.id].on_revive(); fx.hearts(c.pos + Vector3(0, 0.8, 0)); fx.light(c.pos + Vector3(0, 1, 0), Color("ffe08a"), 4, 0.6); snd.at("revive", c.pos, 2, 1, 45)
-			if me and c.team == me.team: hud.feed(e)
 		"heal": fx.hearts(s.chrs[e[1]].pos + Vector3(0, 0.6, 0)); snd.at("heal", s.chrs[e[1]].pos, -2, 1, 25)
 		"eat": fx.cream(s.chrs[e[1]].pos + Vector3(0, 1.2, 0), D.FCOL[e[2]], 8, 0.6); snd.at("eat", s.chrs[e[1]].pos, -2, 1, 20)
 		"vhit": vv[e[1]].hit(); fx.cream(e[2], Color("ffe0a0") if e[3] else Color("e8e0e0"), 4, 0.7); snd.at("clank" if e[3] else "thud", e[2], -4, randf_range(0.85, 1.2), 45)
@@ -234,8 +263,7 @@ func event(e: Array) -> void:
 		"boom":
 			var v: Veh = s.vehs[e[1]]; fx.boom(v.pos + Vector3(0, 1.2, 0), 7.0, D.COL[v.team] if v.team >= 0 and v.team < D.N else Color("fff0d0")); fx.boom(v.pos + Vector3(0, 3.4, 0), 6.0, D.COL[v.team] if v.team >= 0 and v.team < D.N else Color("fff0d0")); add_shake(v.pos, 1.0, 60); snd.at("explode", v.pos, 6, 1, 260)
 			for i in 26: fx.p(v.pos + Vector3(0, 1.5, 0), fx.rv(6) + Vector3(0, 8, 0), 1.4, 0.35, 0.05, [Color("fff0d0"), Color("ff9ac0"), Color("7a4326")][i % 3], 14)
-			hud.feed(e)
-		"partoff": var v: Veh = s.vehs[e[1]]; fx.smoke(v.to_world(D.SLOTS[e[2]][e[3]][0]), 8); snd.at("clank", v.pos, 4, 0.6, 70); if me and v.team == me.team: hud.toast("%s abgefallen!" % D.nice(e[2]), Color("ff9a5a"))
+		"partoff": var v: Veh = s.vehs[e[1]]; fx.smoke(v.to_world(D.SLOTS[e[2]][e[3]][0]), 8); snd.at("clank", v.pos, 4, 0.6, 70); if me and v.team == me.team: hud.leise("%s abgefallen!" % D.nice(e[2]), Color("ff9a5a"))
 		"schub":
 			var v: Veh = s.vehs[e[1]]; snd.at("schub", v.pos, 2, randf_range(0.95, 1.1), 60); vv[v.id].pitv += 0.9
 			for i in 12: fx.p(v.to_world(Vector3(randf_range(-0.8, 0.8), 0.4, v.hl)), v.vel3() * 0.2 + fx.rv(1.6), 0.35, 0.3, 0.03, Color("ffb03a") if i % 2 else Color("fff0a0"), -1, 2)
@@ -280,7 +308,7 @@ func event(e: Array) -> void:
 		"change":
 			var k = cu.get(e[1])
 			for q in s.cust: if q.id == e[1]: q.t = 0.0
-			if k and me: snd.at("order", k.pos, -2, 0.75, 25); if s.box_of(me) >= 0 and me.pos.distance_to(k.pos) < 5: hud.toast("Doch lieber was anderes!", Ui.GOLD)
+			if k and me: snd.at("order", k.pos, -2, 0.75, 25); if s.box_of(me) >= 0 and me.pos.distance_to(k.pos) < 5: hud.leise("Doch lieber was anderes!", Ui.GOLD)
 		"order": var k = cu.get(e[1]); if k and me: snd.at("order", k.pos, -4, randf_range(0.9, 1.2), 25)
 		"enter": snd.at("door", s.vehs[e[2]].pos, -3, randf_range(0.9, 1.1), 30); vv[e[2]].bounce(0.5)
 		"door": if e[1] >= 0: vv[e[1]].bounce(0.45)

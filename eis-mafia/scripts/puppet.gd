@@ -4,7 +4,7 @@ extends Node3D
 # Arme und Beine finden ihre Beugung selbst (zwei Knochen), Federn sorgen für Nachschwingen.
 class S:                 # was die Figur gerade tut
 	var pos := Vector3.ZERO; var yaw := 0.0; var pitch := 0.0; var vel := Vector3.ZERO; var grounded := true; var aim := false; var weapon := ""; var two := false
-	var act := ""; var actp := 0.0; var carry := ""; var sit := ""; var steer := 0.0; var roll := 0.0; var climb := false; var dead := false; var fire := false; var held := false; var hurry := false; var scared := false; var truck := false; var duck := false; var ch := 1.2
+	var act := ""; var actp := 0.0; var carry := ""; var sit := ""; var steer := 0.0; var roll := 0.0; var climb := false; var dead := false; var fire := false; var held := false; var hurry := false; var scared := false; var truck := false; var duck := false; var ch := 1.2; var item := ""
 const HIP := 0.62
 const UA := 0.3; const FA := 0.31; const TH := 0.27; const SH := 0.26
 var kind := "chili"
@@ -47,7 +47,8 @@ func on_shot(k: String) -> void: recv += {"pistol": 8.0, "shotgun": 17.0, "smg":
 func on_melee() -> void: swing = 0.0
 func on_reload(d: float) -> void: rel = 0.0; reld = d
 func on_give() -> void: give = 0.0
-func on_throw() -> void: thro = 0.0
+func on_throw(m := "w_bomb") -> void: thro = 0.0; thm = m
+var thm := "w_bomb"
 func on_hit(push := Vector3.ZERO) -> void: pain = 1.0; leanv += Vector3(push.dot(D.fwd(st.yaw)), 0, 0) * -3.0 + Vector3(0, 0, push.dot(D.right(st.yaw))) * -3.0; sqv -= 1.6
 func on_revive() -> void: up = 0.0; fall = 0.0; hatfly = false; hat.top_level = false; hat.transform = Transform3D.IDENTITY
 func on_die(v: Vector3) -> void:
@@ -67,12 +68,13 @@ func _show(w: String, p: String) -> void:
 		if w != "": D.mi("w_" + w, gun)
 	if cur[1] != p:
 		cur[1] = p; for q in prop.get_children(): q.queue_free()
-		if p != "": D.mi(p, prop)
+		if p.begins_with("nl:"): var q := p.split(":"); Nachladen.build(q[1], int(q[2]), prop)
+		elif p != "": D.mi(p, prop)
 
 # Nah wird alles berechnet und alles wirft Schatten. Weiter weg fallen erst Schatten der kleinen Teile, dann die Hände weg.
 var far_ := -1; var rt_ := 0.0
 # ---- Grundhaltung aus der Vorlage, mit mehr Schwung (Stil C)
-var gp_: Gang.P; var gkey := ""; var gold: Gang.P; var gk := 1.0; var skid := 0.0; var spo := 0.0; var clt := 0.0; var cly := 0.0; var hs := 0.0; var hsv := 0.0; var duckk := 0.0
+var gp_: Gang.P; var gkey := ""; var gold: Gang.P; var gk := 1.0; var skid := 0.0; var spo := 0.0; var clt := 0.0; var clh := 0.0; var relo := 1.0; var cly := 0.0; var hs := 0.0; var hsv := 0.0; var duckk := 0.0
 func _gait(loc: Vector3, sp: float, run: float, dt: float) -> Gang.P:
 	var q := ph / TAU; var key := "air" if not st.grounded else ("duck" if st.duck else "aim" if st.aim or aimk > 0.5 else "go") + ("1" if sp > 0.6 else "0"); var p: Gang.P
 	match key:
@@ -160,13 +162,17 @@ func update(dt: float) -> void:
 		if two: H[1] = gunp + gunb * Vector3(-0.02, -0.04, -0.36); hrot[1] = gunb * Basis(Vector3.BACK, -0.6); pole[1] = Vector3(-0.8, -0.8, 0.0)
 		elif aimk > 0.4: H[1] = H[1].lerp(gunp + gunb * Vector3(-0.06, -0.13, 0.03), e(0.4, 1, aimk) if s.aim else 0.0)
 		if rel < 1:
-			var q := sin(rel * PI); gunb = gunb * Basis.from_euler(Vector3(0.5 * q, 0.25 * q, 0.7 * q)); gunp += Vector3(0, -0.06 * q, 0.05 * q); H[0] = gunp + gunb * Vector3(0, -0.1, 0.03); hrot[0] = gunb
-			var k := e(0.1, 0.35, rel) - e(0.65, 0.85, rel); H[1] = H[1].lerp(Vector3(-0.32, -0.05, -0.1), k); var tap := maxf(0, sin((rel - 0.7) * 40)) * e(0.7, 0.75, rel) * (1 - e(0.92, 1, rel)); H[1] = H[1].lerp(gunp + gunb * Vector3(0, -0.2, -0.08 - 0.05 * tap), e(0.55, 0.72, rel) * (1 - e(0.93, 1, rel)) if not two else 0.4 * k)
+			var nl := Nachladen.pose(s.weapon, rel); var gr: Vector3 = H[1]; gunb = gunb * Basis.from_euler((nl[1] as Vector3) * 0.85); gunp += (nl[0] as Vector3) * 0.6; H[0] = gunp + gunb * Vector3(0, -0.1, 0.03); hrot[0] = gunb
+			var q: Vector3 = Vector3(-0.32, -0.05, -0.12).lerp(gunp + gunb * (nl[2] as Vector3), nl[3]); H[1] = (q + Vector3(-0.03, -0.05, 0.04)).lerp(gr, nl[4]); hx.x -= 0.3 * (1.0 - nl[4])
+			if nl[5] >= 0: pr = "nl:%s:%d" % [s.weapon, nl[5]]; ps = q; prb = gunb * Basis.from_euler(Nachladen.W[s.weapon].rot)
 	# ---- Nahkampf: weit ausholen, durchziehen
 	if swing < 1 and s.sit == "":
 		showgun = false; var k := e(0, 0.28, swing); var h := e(0.28, 0.55, swing); var o := e(0.7, 1, swing); var a := lerpf(-1.9 * k, 1.5, h); a = lerpf(a, 0, o)
 		brot.y += -a * 0.55; brot.x -= 0.2 * h * (1 - o); H[0] = Vector3(0.05, 0.62 + 0.25 * k - 0.45 * h, 0) + Vector3(-sin(a), 0.1, -cos(a)) * 0.6; hrot[0] = Basis.from_euler(Vector3(0.9 * k - 1.2 * h, a, 0)); pr = "w_scoop"; ps = H[0]; prb = hrot[0]; H[1] = Vector3(-0.55, 0.4, 0.1); sq = minf(sq, 0.05)
-	if thro < 1: showgun = false; var k := e(0, 0.35, thro); var h := e(0.35, 0.6, thro); H[0] = Vector3(0.4, 0.75 + 0.35 * k - 0.4 * h, 0.35 * k - 0.95 * h); brot.y += 0.5 * k - 1.0 * h; brot.x -= 0.25 * h; if thro < 0.4: pr = "w_bomb"; ps = H[0] + Vector3(0, 0.05, 0)
+	# ---- Sache in der Hand
+	if s.item != "" and swing >= 1 and s.sit == "" and s.act == "" and s.carry == "":
+		showgun = false; H[0] = Vector3(0.3, 0.42 + bob * 0.4, -0.4); hrot[0] = Basis.from_euler(Vector3(0.2, 0, 0)); pr = "i_" + s.item; ps = H[0] + (Vector3(0, 0.08, -0.05) if s.item in ["pills", "pick"] else Vector3(0, -0.16, -0.06)); prb = Basis(Vector3.UP, 0.3); pole[0] = Vector3(0.9, -0.7, 0.4)
+	if thro < 1: showgun = false; var k := e(0, 0.35, thro); var h := e(0.35, 0.6, thro); H[0] = Vector3(0.4, 0.75 + 0.35 * k - 0.4 * h, 0.35 * k - 0.95 * h); brot.y += 0.5 * k - 1.0 * h; brot.x -= 0.25 * h; if thro < 0.4: pr = thm; ps = H[0] + Vector3(0, 0.05, 0)
 	# ---- Tragen
 	if s.carry != "":
 		showgun = false; brot.x += 0.12
@@ -200,7 +206,7 @@ func update(dt: float) -> void:
 	if s.climb:
 		showgun = false
 		if clt <= 0.0: cly = s.pos.y
-		clt += dt; var k := clampf(clt / 0.45, 0, 1); var ey := maxf(0.0, s.ch - (s.pos.y - cly)); brot = Vector3(lerpf(0.15, -0.75, e(0.2, 0.8, k)), 0, 0.12 * sin(k * 22)); hx = Vector3(0.35, 0, 0); bp.y = HIP - 0.08 * sin(k * PI); var Bi := Basis.from_euler(brot).inverse()
+		clt += dt; var k := clampf(clt / (0.3 + 0.14 * s.ch if s.ch < 1.6 else 0.4 + 0.19 * s.ch), 0, 1); var ey := maxf(0.0, s.ch - (s.pos.y - cly)); brot = Vector3(lerpf(0.15, -0.75, e(0.2, 0.8, k)), 0, 0.12 * sin(k * 22)); hx = Vector3(0.35, 0, 0); bp.y = HIP - 0.08 * sin(k * PI); var Bi := Basis.from_euler(brot).inverse()
 		for i in 2:
 			var sx := 1.0 if i == 0 else -1.0; H[i] = Bi * (Vector3(sx * 0.3, ey + 0.05, -0.42) - Vector3(0, bp.y, 0)); pole[i] = Vector3(sx, 0.2, 0.6); open[i] = true; var w := k * 20 + i * PI; feet[i] = Vector3(sx * 0.18, 0.3 + 0.2 * sin(w), -0.12 + 0.12 * cos(w)); frot[i] = 0.5
 		if k > 0.6: feet[0] = (feet[0] as Vector3).lerp(Vector3(0.3, 0.32, -0.32), e(0.6, 0.95, k))

@@ -23,7 +23,7 @@ func update(dt: float, m, v: Veh, frame: Transform3D, press: bool) -> void:
 		"base": if click and f == "" and base != tgt.a: base = tgt.a; k = 0.0; armed = false; m.snd.ui("pick", -4, 1.3 if tgt.a else 1.1)
 		"tub":
 			if base < 0 or f != "":
-				if click: armed = false; m.hud.toast("Nimm erst eine Waffel oder einen Becher." if base < 0 else "Gib das Eis erst raus, oder wirf es mit X weg.", Color("ffd23c"))
+				if click: armed = false; m.hud.leise("Nimm erst eine Waffel oder einen Becher." if base < 0 else "Gib das Eis erst raus, oder wirf es weg (%s)." % Tasten.title("drop"), Color("ffd23c"))
 			elif armed or doing == "scoop" or k > 0:
 				if kf != tgt.a: kf = tgt.a; k = 0.0
 				if k == 0.0: m.snd.ui("kugel", -3, randf_range(0.95, 1.08))
@@ -31,7 +31,7 @@ func update(dt: float, m, v: Veh, frame: Transform3D, press: bool) -> void:
 				if k >= 1.0: k = 0.0; f = kf; m.snd.ui("plopp", -2); m.punch(0.8); made += 1
 		"spr":
 			if not ready():
-				if click: armed = false; m.hud.toast("Streusel kommen auf das fertige Eis.", Color("ffd23c"))
+				if click: armed = false; m.hud.leise("Streusel kommen auf das fertige Eis.", Color("ffd23c"))
 			elif not spr and (armed or sk > 0):
 				if sk == 0.0: m.snd.ui("streusel", -3)
 				doing = "shake"; sk += dt / SHAKE; armed = false
@@ -41,7 +41,7 @@ func update(dt: float, m, v: Veh, frame: Transform3D, press: bool) -> void:
 			armed = false
 			if m.s.cust.any(func(q): return q.id == tgt.a and q.odd == "suff2"): m.cmd(["wake", tgt.a]); wait = 0.3
 			elif ready(): m.cmd(["serve", f, base, spr, tgt.a]); wait = 1.0
-			else: m.hud.toast("Erst das Eis machen: Waffel oder Becher, dann am Kübel gedrückt halten.", Color("ffd23c"))
+			else: m.hud.leise("Erst das Eis machen: Waffel oder Becher, dann am Kübel gedrückt halten.", Color("ffd23c"))
 func served() -> void: reset(); wait = 0.25
 # Das Nächste an der Bildmitte, für jedes Ding etwas anders großzügig
 func _look(m, v: Veh, fr: Transform3D) -> void:

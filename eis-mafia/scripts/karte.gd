@@ -1,41 +1,45 @@
 class_name Karte
 extends Control
-# Minimap (rund, dreht sich mit) und große Karte (M). Das Grundbild aus Insel, Vierteln, Straßen und Häusern wird einmal
+# Minimap (rund, dreht sich mit, zeigt nur Straßen, Farben der Viertel, den eigenen Wagen und Mitspieler) und große Karte (M) mit allem. Das Grundbild aus Insel, Vierteln, Straßen und Häusern wird einmal
 # in ein eigenes Bild gezeichnet und nur neu gemacht, wenn ein Viertel den Besitzer wechselt oder blinkt.
 const SPAN := 440.0          # so viele Meter zeigt das Grundbild
 const PX := 2048
-const RAD := 124.0           # Radius der Minimap in Bildpunkten (bei 1600 x 900)
-const MID := Vector2(152, 150)
+const RAD := 88.0            # Radius der Minimap in Bildpunkten (bei 1600 x 900)
+const MID := Vector2(110, 110)
 const SEA := Color("4fb4d6"); const SAND := Color("f6dfa6"); const FREE := Color("dccdb4"); const STREET := Color("fff8e8")
 const KIND := {"markt": ["Supermarkt", Color("2f9be0")], "dealer": ["Schwarzmarkt", Color("d040b0")], "werkstatt": ["Werkstatt", Color("f08a1c")]}
-var hud = null; var s: Sim; var city = null; var ersatz = null; var vp: SubViewport; var root: Node2D; var land: Array = []; var disc: ColorRect; var sheet: ColorRect; var over: Control
+var hud = null; var s: Sim; var city = null; var ersatz = null; var vp: SubViewport; var root: Node2D; var vp2: SubViewport; var root2: Node2D; var land2: Array = []; var land: Array = []; var disc: ColorRect; var sheet: ColorRect; var over: Control
 var cols: Array = []; var c0 := Vector3.ZERO; var yaw := 0.0; var span := 75.0; var t := 0.0; var bigk := 0.0; var popv := {}; var taken: Array = []; var lab := {}
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
 	vp = SubViewport.new(); vp.size = Vector2i(PX, PX); vp.disable_3d = true; vp.msaa_2d = Viewport.MSAA_4X; vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; add_child(vp)
+	vp2 = SubViewport.new(); vp2.size = Vector2i(PX / 2, PX / 2); vp2.size_2d_override = Vector2i(PX, PX); vp2.size_2d_override_stretch = true; vp2.disable_3d = true; vp2.msaa_2d = Viewport.MSAA_4X; vp2.render_target_update_mode = SubViewport.UPDATE_DISABLED; add_child(vp2)
 	disc = _view("disc"); sheet = _view("sheet"); over = Control.new(); over.set_anchors_and_offsets_preset(PRESET_FULL_RECT); over.mouse_filter = MOUSE_FILTER_IGNORE; add_child(over); over.draw.connect(_icons)
 func _view(_n: String) -> ColorRect:
-	var r := ColorRect.new(); r.mouse_filter = MOUSE_FILTER_IGNORE; var m := ShaderMaterial.new(); m.shader = load("res://shaders/karte.gdshader"); m.set_shader_parameter("map", vp.get_texture()); r.material = m; r.visible = false; add_child(r); return r
+	var r := ColorRect.new(); r.mouse_filter = MOUSE_FILTER_IGNORE; var m := ShaderMaterial.new(); m.shader = load("res://shaders/karte.gdshader"); m.set_shader_parameter("map", (vp2 if _n == "disc" else vp).get_texture()); r.material = m; r.visible = false; add_child(r); return r
 # ---- Grundbild
 static func uv(p: Vector3) -> Vector2: return Vector2(p.x, p.z) / SPAN + Vector2(0.5, 0.5)
 static func q2(x: float, z: float) -> Vector2: return (Vector2(x, z) / SPAN + Vector2(0.5, 0.5)) * PX
 func _build() -> void:
-	if root: root.queue_free()
-	root = Node2D.new(); vp.add_child(root); land = []; cols = []; lab = {}; var bg := ColorRect.new(); bg.color = SEA; bg.size = Vector2(PX, PX); root.add_child(bg)
-	for i in 3: root.add_child(_poly(_coast([26.0, 15.0, 6.0][i]), SEA.lightened(0.14 + 0.14 * i)))
-	root.add_child(_poly(_coast(0.0), SAND))
+	if root: root.queue_free(); root2.queue_free()
+	cols = []; lab = {}; for d in 9: cols.append(Color(0, 0, 0, 0))
+	land = []; root = _ground(land, true); vp.add_child(root); land2 = []; root2 = _ground(land2, false); vp2.add_child(root2)
+func _ground(to: Array, houses: bool) -> Node2D:
+	var r := Node2D.new(); var bg := ColorRect.new(); bg.color = SEA; bg.size = Vector2(PX, PX); r.add_child(bg)
+	for i in 3: r.add_child(_poly(_coast([26.0, 15.0, 6.0][i]), SEA.lightened(0.14 + 0.14 * i)))
+	r.add_child(_poly(_coast(0.0), SAND))
 	for d in 9:
 		var p := PackedVector2Array()
 		if city.has_method("poly"): for q in city.poly(d): p.append(q2(q.x, q.y))
 		else: var c: Vector3 = City.center(d); for q in [[-1, -1], [1, -1], [1, 1], [-1, 1]]: p.append(q2(c.x + q[0] * 60, c.z + q[1] * 60))
-		var g := _poly(p, FREE); root.add_child(g); land.append(g); cols.append(Color(0, 0, 0, 0))
-	var n := Node2D.new(); n.draw.connect(_streets.bind(n)); root.add_child(n)
+		var g := _poly(p, FREE); r.add_child(g); to.append(g)
+	var n := Node2D.new(); n.draw.connect(_streets.bind(n, houses)); r.add_child(n); return r
 func _coast(out_: float) -> PackedVector2Array:
 	var o := PackedVector2Array()
 	for i in 180: var a := i * TAU / 180.0; var r: float = (city.shore(a) if city.has_method("shore") else 196.0) + out_; o.append(q2(sin(a) * r, -cos(a) * r))
 	return o
 func _poly(p: PackedVector2Array, c: Color) -> Polygon2D: var g := Polygon2D.new(); g.polygon = p; g.color = c; return g
-func _streets(n: Node2D) -> void:
+func _streets(n: Node2D, houses := true) -> void:
 	var k := PX / SPAN; var roads: Array = city.get("roads") if city.get("roads") != null else []; var ls: Array = []
 	for r in roads:
 		var l := PackedVector2Array(); for p in r.pts: l.append(q2(p.x, p.z))
@@ -43,7 +47,7 @@ func _streets(n: Node2D) -> void:
 	for w in [[8.3, Color(0.17, 0.08, 0.13, 0.38)], [6.6, STREET]]:
 		for l in ls: n.draw_polyline(l, w[1], w[0] * 2 * k); for e in [l[0], l[-1]]: n.draw_circle(e, w[0] * k, w[1]) if w[1].a == 1.0 else null
 	var hs = city.get("houses")
-	if hs == null: return
+	if hs == null or not houses: return
 	for h in hs:
 		var c: Vector3 = h[0]; var a := PackedVector2Array(); var b := PackedVector2Array()
 		for q in [[-1, -1], [1, -1], [1, 1], [-1, 1]]: var x: Vector3 = c + Vector3(q[0] * h[2].x, 0, q[1] * h[2].y).rotated(Vector3.UP, h[1]); a.append(q2(x.x, x.z)); b.append(q2(x.x, x.z) + Vector2(1.5, 5))
@@ -61,8 +65,8 @@ func update(dt: float, big: bool, on: bool) -> void:
 	var ch := false
 	for d in 9:
 		var c := own(d); if attacked(d) and fmod(t, 0.7) < 0.35: c = Color("ff4fa8")
-		if c != cols[d]: cols[d] = c; land[d].color = c; ch = true
-	if ch: vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		if c != cols[d]: cols[d] = c; land[d].color = c; land2[d].color = c; ch = true
+	if ch: vp.render_target_update_mode = SubViewport.UPDATE_ONCE; vp2.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var me: Chr = hud.me; var w: Chr = me if me.alive or hud.watching == null else hud.watching; var v: Veh = s.vehs[w.veh] if w.veh >= 0 else null; yaw = hud.main.yaw
 	var pl: Vector3 = hud.main.view.cpos(w, Engine.get_physics_interpolation_fraction()); span = lerpf(span, 72.0 + (clampf(v.speed() * 2.2, 0, 44) + 12 if v else 0.0), 1 - exp(-2.2 * dt)); c0 = pl + D.fwd(yaw) * span * 0.22
 	disc.visible = not big; sheet.visible = big
@@ -79,20 +83,16 @@ func _icons() -> void:
 	if sheet.visible: _bigicons()
 	else: _miniicons()
 func _miniicons() -> void:
-	var o := over; o.draw_arc(MID, RAD + 3, 0, TAU, 96, Ui.INK, 13, true); o.draw_arc(MID, RAD + 2, 0, TAU, 96, D.COL[hud.me.team], 5, true)
-	var fs := func(p: Vector3) -> Vector2: return mm(p)
-	_things(fs, 1.12, RAD - 14, 0.0)
-	# Norden
-	var n := MID + Vector2(0, -1).rotated(yaw) * (RAD + 3); o.draw_circle(n, 12, Ui.INK, true, -1, true); o.draw_circle(n, 9.5, Ui.CREAM, true, -1, true); hud.txt_on(o, n + Vector2(0, 6), "N", 16, Color("d0303a"), 1, true, 0)
-	hud.txt_on(o, MID + Vector2(RAD * 0.80, RAD * 0.98), "M", 17, Ui.CREAM, 1, true, 7)
-	# Viertel darunter: Name, Besitzer, Beliebtheit
-	var me: Chr = hud.me; var T := me.team; var d := City.dist_at(me.pos if me.alive or hud.watching == null else hud.watching.pos); var ow: int = s.owner[d]; var y := MID.y + RAD + 20; var x := MID.x
-	var col: Color = D.COL[ow] if ow >= 0 else Color("b8a890"); var hot := attacked(d) and fmod(t, 0.7) < 0.35
-	hud.rr_on(o, Rect2(x - 112, y, 224, 38), Ui.CREAM if hot else col, 14, 4); hud.txt_on(o, Vector2(x, y + 28), D.DIST[d], 25, Ui.INK if hot else Ui.CREAM, 1, true, 0 if hot else 8)
-	y += 57; hud.txt_on(o, Vector2(x, y), "frei, 100 = euer Viertel" if ow < 0 else "euer Viertel" if ow == T else "gehört: " + D.TEAM[ow], 16, Ui.CREAM, 1, false, 6); y += 8
-	for q in _top(d, 4):
-		var v: float = popv.get(d * D.N + q, s.pop[d][q]); v = lerpf(v, s.pop[d][q], 0.08); popv[d * D.N + q] = v
-		if v > 0.5: hud.bar_on(o, Rect2(x - 100, y, 200, 16), v / 100, D.COL[q]); y += 20
+	var o := over; var T: int = hud.me.team; var me: Chr = hud.me; var lim := RAD - 12; o.draw_arc(MID, RAD + 2, 0, TAU, 96, Color(Ui.INK, 0.85), 6, true)
+	taken.clear(); var tr := s.truck_of(T); if tr and me.veh != tr.id and s.box_of(me) != tr.id: _pin(mm(tr.pos), lim, func(p): _truck(p, tr.yaw - yaw, 11, D.COL[T], true), D.COL[T], tr.pos)
+	for c in s.chrs:
+		if c.team != T or c == me or (tr and c.alive and (c.veh == tr.id or s.box_of(c) == tr.id)): continue
+		_pin(mm(c.pos), lim, (func(p): _me(p, c.yaw - yaw, 8, Ui.MINT)) if c.alive else (func(p): _cross(p, 9)), Ui.MINT if c.alive else Color("ff4a3a"), c.pos)
+	var w: Chr = me if me.alive or hud.watching == null else hud.watching; _me(mm(c0 - D.fwd(yaw) * span * 0.22), 0.0 if w == me and me.alive else w.yaw - yaw, 11, Color.WHITE)
+	# Name des Viertels in der Farbe des Besitzers, dazu die eigene Beliebtheit als dünner Strich
+	var d := City.dist_at(w.pos); var ow: int = s.owner[d]; var col: Color = D.COL[ow].lerp(Color.WHITE, 0.25) if ow >= 0 else Ui.CREAM; var hot := attacked(d) and fmod(t, 0.7) < 0.35
+	hud.txt_on(o, Vector2(MID.x, MID.y + RAD + 27), D.DIST[d], 18, Color.WHITE if hot else col, 1, true, 7)
+	var v: float = lerpf(popv.get(d, s.pop[d][T]), s.pop[d][T], 0.08); popv = {d: v}; if v > 0.5 and v < 99.5: hud.bar_on(o, Rect2(MID.x - 50, MID.y + RAD + 35, 100, 9), v / 100, D.COL[T])
 func _things(at: Callable, k: float, lim: float, up: float) -> void:
 	taken.clear()
 	var T: int = hud.me.team; var o := over; var big := lim <= 0
@@ -134,8 +134,8 @@ func _pin(p: Vector2, lim: float, f: Callable, c: Color, w: Vector3) -> void:
 	if lim > 0 and p.distance_to(MID) > lim:
 		var d := (p - MID).normalized(); var a0 := d.angle(); var an := a0; var k := 0
 		while k < 9 and taken.any(func(x): return absf(angle_difference(x, an)) < 0.27): k += 1; an = a0 + 0.14 * ((k + 1) / 2) * (1 if k % 2 else -1)
-		taken.append(an); d = Vector2.from_angle(an); var e := MID + d * (RAD + 4); var r := d.orthogonal(); over.draw_colored_polygon(PackedVector2Array([e + d * 17, e + r * 14 - d * 3, e - r * 14 - d * 3]), Ui.INK); over.draw_colored_polygon(PackedVector2Array([e + d * 11, e + r * 8 - d, e - r * 8 - d]), c); f.call(MID + d * (lim - 2))
-		var m := int(Vector2(w.x - hud.me.pos.x, w.z - hud.me.pos.z).length()); hud.txt_on(over, MID + d * (lim - 27) + Vector2(0, 5), "%d" % m, 14, Ui.CREAM, 1, true, 6)
+		taken.append(an); d = Vector2.from_angle(an); var e := MID + d * (RAD + 4); var r := d.orthogonal(); over.draw_colored_polygon(PackedVector2Array([e + d * 13, e + r * 10 - d * 3, e - r * 10 - d * 3]), Ui.INK); over.draw_colored_polygon(PackedVector2Array([e + d * 8, e + r * 6 - d, e - r * 6 - d]), c); f.call(MID + d * (lim - 2))
+		pass
 	else: f.call(p)
 func _tri(p: Vector2, a: float, pts: Array, k: float, c: Color) -> void:
 	var o := PackedVector2Array(); for q in pts: o.append(p + (q as Vector2).rotated(-a) * k)
@@ -183,6 +183,9 @@ func _bigicons() -> void:
 		for q in _top(d, 3): if s.pop[d][q] > 0.5: hud.bar_on(o, Rect2(c.x - 48, y, 96, 13), s.pop[d][q] / 100, D.COL[q].lightened(0.12), Color(0.17, 0.08, 0.13, 0.9)); y += 15
 		var f: String = D.DLIKE[d]; o.draw_circle(Vector2(c.x + hud.F.get_string_size(D.DIST[d], HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x / 2 + 15, c.y - 8), 8.5, Ui.INK, true, -1, true); o.draw_circle(Vector2(c.x + hud.F.get_string_size(D.DIST[d], HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x / 2 + 15, c.y - 8), 6, D.FCOL[f], true, -1, true)
 		if attacked(d): hud.txt_on(o, Vector2(c.x, y + 13), "wird angegriffen!", 16, Color("ffe0d0"), 1, false, 7)
+	hud.txt_on(o, Vector2(r.position.x + 6, r.position.y + 30), "%d:%02d" % [int(s.time) / 60, int(s.time) % 60], 26, Ui.CREAM, 0, true, 9)
+	if s.time < D.SAFE: hud.txt_on(o, Vector2(r.position.x + 6, r.position.y + 54), "Startviertel geschützt: %d s" % int(D.SAFE - s.time), 16, Ui.MINT)
+	elif s.time > D.POLICE_VOTE and not s.police: hud.txt_on(o, Vector2(r.position.x + 6, r.position.y + 54), "Ihr seid für die Polizei" if s.votes.has(T) else "%s: für die Polizei stimmen" % Tasten.title("vote"), 16, Color("9ac0ff"))
 	# Legende rechts
 	var x := r.end.x + 26; var w := 268.0; var y2 := maxf(12.0, r.get_center().y - 378); hud.rr_on(o, Rect2(x, y2, w, 756), Ui.CREAM, 22, 5); x += 20; y2 += 38; hud.txt_on(o, Vector2(x, y2), "Familien", 25, Ui.INK, 0, true, 0); y2 += 12
 	for q in D.N: hud.rr_on(o, Rect2(x, y2, w - 40, 26), D.COL[q] if not s.out[q] else Color("a89a94"), 9, 3 if q == T else 0); hud.txt_on(o, Vector2(x + 10, y2 + 21), D.TEAM[q], 17, Ui.CREAM, 0, false, 5); hud.txt_on(o, Vector2(x + w - 52, y2 + 21), "raus" if s.out[q] else str(s.districts(q)), 19, Ui.CREAM, 2, true, 5); y2 += 29

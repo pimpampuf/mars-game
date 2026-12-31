@@ -10,7 +10,7 @@ var firing := false; var hot_t := 0.0; var autotest := {}; var climbfix := 0.0; 
 var bomb_t := 0.0; var rig := CamRig.new(); var menu_tr := -1
 # ---- Ich-Sicht im Eiswagen
 var theke := Theke.new(); var glance := Vector3.INF; var vm := Ego.new(); var ego := -1; var egoseat := -9; var vyl := 0.0; var outview := false; var backk := 0.0; var backt := 0.0; var walkt := 0.0
-var devon := false          # Entwicklermodus gewählt (gilt, wenn ich Gastgeber bin)
+var tipps := false; var aimtog := false; var aimon := false; var aimwas := false; var devon := false          # Entwicklermodus gewählt (gilt, wenn ich Gastgeber bin)
 var fp := false; var eyey := 1.55; var fpdip := 0.0     # Ich-Sicht zu Fuß, mit V umschaltbar
 func fpnow() -> bool: return fp and ego < 0 and mode == "game" and me != null and me.alive and me.veh < 0 and s.box_of(me) < 0 and me.held_by < 0
 func ego_veh() -> int: return s.box_of(me) if s and me and me.alive and mode == "game" and not (outview and me.veh >= 0 and not me.at_window()) else -1
@@ -25,9 +25,9 @@ func _ready() -> void:
 func _exit_tree() -> void: rig.w.finish()
 func load_cfg() -> void:
 	var c := ConfigFile.new(); if c.load("user://einstellungen.cfg") != OK: return
-	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); fill = c.get_value("a", "auffuellen", true); sens = c.get_value("a", "sens", 1.0); fp = c.get_value("a", "ichsicht", false); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "grafik", 1); quality.show_fps = c.get_value("a", "fps", true); quality.r.h = c.get_value("a", "hoehe", 1080.0); devon = c.get_value("a", "dev", false); Tasten.load_cfg(c)
+	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); fill = c.get_value("a", "auffuellen", true); sens = c.get_value("a", "sens", 1.0); fp = c.get_value("a", "ichsicht", false); tipps = c.get_value("a", "tipps", false); aimtog = c.get_value("a", "zielumschalten", false); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "grafik", 1); quality.show_fps = c.get_value("a", "fps", true); quality.r.h = c.get_value("a", "hoehe", 1080.0); devon = c.get_value("a", "dev", false); Tasten.load_cfg(c)
 func save_cfg() -> void:
-	var c := ConfigFile.new(); for k in [["name", my_name], ["team", my_team], ["skill", skill], ["auffuellen", fill], ["sens", sens], ["ichsicht", fp], ["dev", devon], ["vol", vol], ["grafik", gfx], ["fps", quality.show_fps], ["hoehe", quality.r.h if gfx == 1 else 1080.0]]: c.set_value("a", k[0], k[1])
+	var c := ConfigFile.new(); for k in [["name", my_name], ["team", my_team], ["skill", skill], ["auffuellen", fill], ["sens", sens], ["ichsicht", fp], ["dev", devon], ["tipps", tipps], ["zielumschalten", aimtog], ["vol", vol], ["grafik", gfx], ["fps", quality.show_fps], ["hoehe", quality.r.h if gfx == 1 else 1080.0]]: c.set_value("a", k[0], k[1])
 	Tasten.save_cfg(c)
 	c.save("user://einstellungen.cfg")
 func apply_cfg() -> void: AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, vol))); quality.apply(gfx, view)
@@ -48,7 +48,7 @@ func play(online := false) -> void:
 func open_online() -> void:
 	if s == null or not s.host or net.online(): return
 	if net.host(): net.begin(s); paused = false; menu.open("pause")
-	else: hud.toast("Das Spiel konnte nicht geöffnet werden.", Color("ffd23c")); resume()
+	else: hud.leise("Das Spiel konnte nicht geöffnet werden.", Color("ffd23c")); resume()
 func start_client(sk: int, id: int, pos: Vector3, st: Dictionary, tm: float) -> void:
 	_clear(); var q := Sim.new(); q.host = false; q.my_peer = multiplayer.get_unique_id(); q.start(1, [], sk); q.chrs.resize(st.keys().filter(func(k): return k.length() > 1 and k[0] == "c" and k.substr(1).is_valid_int()).size()); q.send_fn = net.cmd; q.time = tm; net.s = q; net.apply(st); _world(q); me = s.chrs[id]; me.pos = pos; _begin()
 func _begin() -> void:
@@ -92,7 +92,12 @@ func _input_tick(dt: float) -> void:
 	var f := 0.0; var r := 0.0; var ok := not ui_open() and me.alive
 	if ok: f = float(act("vor") or key(KEY_UP)) - float(act("back") or key(KEY_DOWN)); r = float(act("rechts") or key(KEY_RIGHT)) - float(act("links") or key(KEY_LEFT))
 	if autotest.has("test") and has_meta("bot_in"): var bi: Dictionary = get_meta("bot_in"); f = bi.get("f", 0.0); r = bi.get("r", 0.0)
-	var lmb := ok and act("fire") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED; var rmb := ok and (act("aim") or key(KEY_ALT))
+	var lmb := ok and act("fire") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED; var rmb := ok and (act("aim") or act("aim2"))
+	# Zielen umschalten statt halten: einmal drücken an, noch einmal aus
+	if aimtog:
+		if rmb and not aimwas: aimon = not aimon
+		aimwas = rmb; if not ok or me.veh >= 0 or me.held != "" or me.sprint and f > 0 and not aimon: aimon = false
+		rmb = ok and aimon
 	if autotest.has("test") and has_meta("bot_in"): lmb = get_meta("bot_in").get("fire", false); rmb = get_meta("bot_in").get("aim", false)
 	me.fire = false; hot_t = maxf(0, hot_t - dt); me.thr = 0; me.steer = 0; me.hb = false; me.nitro = false
 	if not me.alive: me.mv = Vector3.ZERO; return
@@ -132,7 +137,7 @@ func _fire() -> bool:
 	if not s.gunner(me): me.yaw = yaw
 	if me.cool > 0: return false
 	if not s.gunner(me) and not s.can_fire(me):
-		if me.mag <= 0 and me.weapon != "pistol" and me.res[me.weapon] <= 0: hud.toast("Keine Munition. Händler haben welche.", Color("ff9a5a")); return true
+		if me.mag <= 0 and me.weapon != "pistol" and me.res[me.weapon] <= 0: hud.leise("Keine Munition. Händler haben welche.", Color("ff9a5a")); return true
 		return false
 	cmd(["fire", aim_dir()])
 	if not s.host: me.cool = D.CANNON.rate if s.gunner(me) else D.WEAPONS[me.weapon].rate
@@ -144,7 +149,7 @@ func kick(k: String) -> void:
 	var a: float = {"pistol": 0.015, "shotgun": 0.062, "smg": 0.0065, "rifle": 0.055, "launcher": 0.045, "cannon": 0.014}[k]; punch({"pistol": 1.2, "shotgun": 5.0, "smg": 0.7, "rifle": 4.5, "launcher": 3.8, "cannon": 2.0}[k]); pitch += a; recoil += a * 0.7; yaw += randf_range(-1, 1) * a * 0.3; view.shake = minf(1, view.shake + a * 5)
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var k: float = 0.0024 * sens * (0.55 if me and me.aim and me.veh < 0 else 1.0) * (0.45 if me and me.aim and me.weapon == "rifle" else 1.0); yaw = wrapf(yaw - e.relative.x * k, -PI, PI); pitch = clampf(pitch - e.relative.y * k, -1.2, 0.95); look_t = 0.0; glance = Vector3.INF
+		var k: float = 0.0024 * sens * (minf(1.0, tan(deg_to_rad(cam.fov / 2)) / tan(deg_to_rad(80.0 if fpnow() else 70.0) / 2)) if me and me.aim and me.veh < 0 else 1.0); yaw = wrapf(yaw - e.relative.x * k, -PI, PI); pitch = clampf(pitch - e.relative.y * k, -1.2, 0.95); look_t = 0.0; glance = Vector3.INF
 	if mode != "game": return
 	if e is InputEventMouseButton and e.pressed:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not ui_open(): capture(true); return
@@ -217,13 +222,13 @@ func press(k: int) -> void:
 			# Im Eiswagen: ans Fenster, vom Fenster ans Steuer
 			if me.inside() and s.vehs[me.roof].team == me.team:
 				if me.carry.is_empty(): cmd(["seat", 1])
-				else: hud.toast("Erst ablegen (%s), dann ans Fenster." % Tasten.title("drop"), Color("ffd23c"))
+				else: hud.leise("Erst ablegen (%s), dann ans Fenster." % Tasten.title("drop"), Color("ffd23c"))
 			elif me.veh >= 0 and s.vehs[me.veh].kind == "truck" and not me.at_window(): cmd(["seat", 1])
 			elif me.veh < 0: me.yaw = yaw if hot_t > 0 or fpnow() else me.yaw; cmd(["melee"])
 			elif me.veh >= 0: cmd(["seat", -1 if s.vehs[me.veh].kind != "truck" else 0 if s.vehs[me.veh].seats[0] < 0 or s.chrs[s.vehs[me.veh].seats[0]].peer == 0 else 2])
 		"eat" when selling():
-			if not theke.ready(): hud.toast("Mach dir erst ein Eis, dann kannst du es essen.", Color("ffd23c"))
-			elif theke.f == s.vehs[me.veh].sig: hud.toast("Euer Signature-Eis ist nur für Kunden.", Color("ffd23c"))
+			if not theke.ready(): hud.leise("Mach dir erst ein Eis, dann kannst du es essen.", Color("ffd23c"))
+			elif theke.f == s.vehs[me.veh].sig: hud.leise("Euer Signature-Eis ist nur für Kunden.", Color("ffd23c"))
 			else: cmd(["eat", theke.f]); theke.reset()
 		"orders": hud.orders()
 		"music": if me.veh >= 0 and s.vehs[me.veh].kind == "truck": cmd(["music"])
@@ -259,7 +264,7 @@ func _ego_cam(dt: float, id: int) -> void:
 		if look_t > 1.6 and v.speed() > 2 and backt < 0.1: yaw = lerp_angle(yaw, vy, 1 - exp(-3.0 * dt)); pitch = lerpf(pitch, -0.12, 1 - exp(-2 * dt))
 		want = 76 + clampf(v.speed() * 0.45, 0, 13) + (7 if v.boosting else 0)
 	elif seat in [1, 3]: eye = Vector3(0.36, 2.3, s.seat_pos(v, seat).z); want = 74
-	elif seat == -1: eye = me.lp + Vector3(0, 1.52 + 0.035 * absf(sin(vm.bob)), 0); want = 58 if me.aim else 76
+	elif seat == -1: eye = me.lp + Vector3(0, 1.52 + 0.035 * absf(sin(vm.bob)), 0); want = 76.0 if not me.aim else 26.0 if vm.scope > 0.3 else 60.0
 	var rel := wrapf(yaw - vy, -PI, PI); var look := rel + PI * backt * (1.0 if rel <= 0 else -1.0)
 	if seat in [0, Veh.BEI]: eye = eye.lerp(Vector3(0.28, 2.3, -0.85), smoothstep(1.7, 2.7, absf(rel) if backt < 0.5 else PI))   # zum Umdrehen in den Durchgang lehnen
 	look_t += dt; campos = eye if snapcam or seat == -1 else campos.lerp(eye, 1 - exp(-16 * dt)); snapcam = false
@@ -287,19 +292,19 @@ func _fp_cam(dt: float, a: float) -> void:
 		if v.kind != "truck" or v.pos.distance_squared_to(c) > 25.0: continue
 		var l: Vector3 = v.to_local(c); if l.x > 1.28 and l.x < 1.82 and l.z > -0.75 and l.z < 1.95 and l.y > 1.3 and l.y < 1.95: l.x = 1.82; c = v.to_world(l)
 	var want := 80.0
-	if me.aim: want = 58.0 if me.weapon != "rifle" else 26.0
+	if me.aim and me.held == "": want = 60.0 if me.weapon != "rifle" else lerpf(62.0, 24.0, vm.scope); mvk *= 0.35
 	elif sp > 7: want = 88.0
 	cam.global_position = c; cam.global_basis = Basis.from_euler(Vector3(pitch - fpr * 0.25, yaw, 0)); fov = lerpf(fov, want, 1 - exp(-15 * dt)); snapcam = true
 	croll = lerpf(croll, clampf(-loc.x * 0.0035, -0.03, 0.03) + fpr * 0.12, 1 - exp(-9 * dt)); _punch(dt); cam.rotate_object_local(Vector3.BACK, croll); _shake(0.8)
 	rig.fade(cam.global_position, me.id, true, -1); vm.wheel = null; vm.walk = sp; vm.scale = Vector3.ONE * 0.3;   # klein und nah, damit die Waffe nicht in Wänden steckt
-	vm.update(dt, me, me.roll <= 0 and me.climb <= 0, false, yaw, pitch, theke); view.set_meta("seat", -1)
+	vm.update(dt, me, me.roll <= 0, false, yaw, pitch, theke); view.set_meta("seat", -1)
 func _camera(dt: float, a: float) -> void:
 	var ev := ego_veh()
 	if ev >= 0: vm.scale = Vector3.ONE
 	if ev >= 0: hud.watching = null; view.set_meta("seat", me.seat); _ego_cam(dt, ev); return
 	if ego >= 0:
 		var el: Vector3 = s.vehs[ego].to_local(me.pos)
-		if me.alive and me.veh < 0 and me.roof < 0 and el.z < s.vehs[ego].hl: yaw = s.vehs[ego].yaw + PI * (0.5 if el.x < 0 else -0.5); pitch = -0.12   # neben der Tür: vom Wagen weg schauen
+		if me.alive and me.veh < 0 and me.roof < 0 and el.z < s.vehs[ego].hl: yaw = s.vehs[ego].yaw + (-0.3 if el.x < 0 else 0.12); pitch = -0.12   # neben der Tür: am Wagen entlang nach vorn schauen, dann hat die Kamera Platz
 		elif me.veh >= 0: yaw = s.vehs[ego].yaw
 		ego = -1; egoseat = -9; hud.blink = 1.0; snapcam = true; vm.visible = false; campos = Vector3.ZERO
 	if not fpnow(): vm.visible = false
