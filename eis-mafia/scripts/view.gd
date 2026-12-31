@@ -54,6 +54,7 @@ func update(dt: float, a: float) -> void:
 	for v in s.vehs:
 		var w: VehView = vv[v.id]; var p := vpos(v, a); var near := p.distance_squared_to(cp) < 14400; w.close = p.distance_squared_to(cp) < 1400; w.ego = ego == v.id; w.low = me != null and me.veh == v.id and me.seat == 2; var gu: Chr = s.chrs[v.seats[2]] if v.kind == "truck" and v.seats[2] >= 0 else null
 		w.update(dt, p, lerp_angle(prev_v[v.id][1], v.yaw, a), fx, near, gu.aimdir() if gu else Vector3.ZERO, gu != null, v.door > s.time)
+		if v.kind == "truck" and v.door > s.time and w.dk < 0.05 and w.close and not v.dead: snd.at("door", v.to_world(Vector3(0.1, 1.6, v.hl)), 0, randf_range(0.8, 0.95), 35); w.bounce(0.3)
 	for c in s.chrs:
 		var p: Puppet = pup[c.id]; var q := p.st; var pos := cpos(c, a); var d := pos.distance_squared_to(cp)
 		var v: Veh = s.vehs[c.veh] if c.veh >= 0 else null; var hid: bool = (v != null and v.kind != "moped" and v.kind != "truck") or (s.box_of(c) >= 0 and d > 1400) or (c == me and (ego >= 0 or fp)) or (ego >= 0 and me and c.team == me.team and c.alive and s.box_of(c) == ego and Vector2(pos.x - cp.x, pos.z - cp.z).length() < 0.62) or c.in_veh >= 0 or d > 22500 or (c.team < D.N and s.out[c.team] and not c.alive and false)
@@ -69,6 +70,7 @@ func update(dt: float, a: float) -> void:
 			q.vel = Vector3.ZERO; q.grounded = true; var vy: float = lerp_angle(prev_v[v.id][1], v.yaw, a); q.steer = v.st
 			if v.kind == "moped": q.sit = "drive" if c.seat == 0 else "ride"; q.yaw = vy
 			elif c.seat == 0: q.sit = "drive"; q.yaw = vy; q.truck = true
+			elif c.seat == Veh.BEI and v.kind == "truck": q.sit = "bei"; q.yaw = vy
 			elif c.seat != 2: q.sit = "serve"; q.yaw = vy - PI / 2
 			elif c.seat == 2: q.sit = "gun" if v.count("cannon") else ""
 		elif c.held_by >= 0: q.pos = cpos(s.chrs[c.held_by], a); q.yaw = s.chrs[c.held_by].yaw
@@ -281,7 +283,8 @@ func event(e: Array) -> void:
 			if k and me: snd.at("order", k.pos, -2, 0.75, 25); if s.box_of(me) >= 0 and me.pos.distance_to(k.pos) < 5: hud.toast("Doch lieber was anderes!", Ui.GOLD)
 		"order": var k = cu.get(e[1]); if k and me: snd.at("order", k.pos, -4, randf_range(0.9, 1.2), 25)
 		"enter": snd.at("door", s.vehs[e[2]].pos, -3, randf_range(0.9, 1.1), 30); vv[e[2]].bounce(0.5)
-		"door": if e[1] >= 0: snd.at("door", e[2] + Vector3(0, 1.5, 0), 0, randf_range(0.8, 0.95), 35); vv[e[1]].bounce(0.45)
+		"door": if e[1] >= 0: vv[e[1]].bounce(0.45)
+		"luke": snd.at("door", s.vehs[e[2]].pos + Vector3(0, 3, 0), -2, 1.25, 30)
 		"boarded": var v: Veh = s.vehs[e[1]]; snd.at("clank", v.pos, 2, 0.8, 50); vv[v.id].bounce(1.0); if me and v.team == me.team: snd.ui("warn", 0)
 		"music", "stopdone": pass
 		"horn": snd.at("horn", s.vehs[e[1]].pos, 0, [0.9, 0.7, 1.05, 1.2, 1.0][maxi(0, s.vehs[e[1]].team)], 90)

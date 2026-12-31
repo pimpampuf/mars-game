@@ -3,7 +3,7 @@ extends RefCounted
 # Ein Fahrzeug: Zustand und Fahrphysik (gewollt übertrieben, mit Driften).
 var drt := 0.0; var push := 0.0      # Driftschub
 const KIND := {
-	"truck": {"hw": 1.28, "hl": 3.5, "top": 3.12, "m": 1.0, "vmax": 20.5, "acc": 14.0, "turn": 1.85, "hp": 1000.0, "seats": 4},
+	"truck": {"hw": 1.28, "hl": 3.5, "top": 3.12, "m": 1.0, "vmax": 20.5, "acc": 14.0, "turn": 1.85, "hp": 1000.0, "seats": 5},
 	"cool": {"hw": 1.3, "hl": 3.2, "top": 3.46, "m": 1.2, "vmax": 11.0, "acc": 7.0, "turn": 1.6, "hp": 700.0, "seats": 1},
 	"car": {"hw": 0.92, "hl": 1.98, "top": 1.8, "m": 0.55, "vmax": 25.0, "acc": 16.0, "turn": 2.1, "hp": 220.0, "seats": 3},
 	"police": {"hw": 0.92, "hl": 1.98, "top": 1.8, "m": 0.7, "vmax": 26.0, "acc": 14.0, "turn": 2.2, "hp": 420.0, "seats": 3},
@@ -42,6 +42,7 @@ var ram_cd := 0.0
 var drift := 0.0
 var bump := 0.0
 var stolen := 0              # wie viele Teile ein Dieb schon geholt hat
+var swing := 1.0             # Hecktür schwingt nach außen (1) oder innen (-1)
 var door := 0.0              # Hecktür offen bis (Spielzeit)
 var home := Vector3.ZERO; var home_yaw := 0.0
 var wake := 1.0              # stehende Wagen rechnen nur, wenn sich in der Nähe etwas bewegt
@@ -75,7 +76,19 @@ const REAR := Vector3(0.0, 0.78, 2.3)
 const ROOM := [-1.08, 1.08, -0.72, 3.12]
 const STUFF := [[0.68, 1.3, -0.9, 1.72], [0.56, 1.3, 1.7, 2.62], [-1.3, -0.74, -0.16, 0.86], [-1.3, -0.74, 0.86, 1.96], [-1.3, -0.6, 2.3, 3.3]]   # Theke, Kühlschrank, Waffenschrank, Regal, Bananenkiste
 const STATIONS := {"door": Vector3(0.12, 0, 3.2), "fridge": Vector3(0.8, 0, 2.16), "counter": Vector3(0.9, 0, 0.6), "arms": Vector3(-0.95, 0, 0.36), "shelf": Vector3(-0.95, 0, 1.42), "cab": Vector3(0.3, 0, -0.95)}
-static func room(l: Vector3, r := 0.24) -> Vector3:
+const BEI := 4               # Beifahrersitz im Eiswagen (0 Fahrer, 1 und 3 Fenster, 2 Kanone auf dem Dach)
+const TUER := [-0.42, 0.66]  # Öffnung der Hecktür in der Breite
+# Hecktüren von eigenen und herrenlosen Wagen sind nie abgeschlossen
+func opens_for(t: int) -> bool: return kind == "truck" and not dead and (team == t or team < 0)
+func door_end() -> float: return hl + tail + 0.45
+# Platz nach dem Freiwerden: Bots nehmen Steuer, Fenster, Kanone, dann erst den Beifahrersitz
+func free_seat() -> int:
+	for i in ([0, 1, 2, BEI, 3] if kind == "truck" else range(seats.size())): if i < seats.size() and seats[i] < 0: return i
+	return -1
+# ext > 0: Die Hecktür lässt sich aufdrücken, dahinter geht es über die Stufe bis auf die Straße (z = ext)
+static func room(l: Vector3, r := 0.24, ext := 0.0) -> Vector3:
+	if ext > 0.0 and l.z > ROOM[3] - r and l.x > TUER[0] and l.x < TUER[1]:
+		l.x = clampf(l.x, TUER[0] + r, TUER[1] - r); l.z = minf(l.z, ext); l.y = FLOOR * (1.0 - smoothstep(3.4, ext - 0.05, l.z)); return l
 	l.x = clampf(l.x, ROOM[0] + r, ROOM[1] - r); l.z = clampf(l.z, ROOM[2] + r, ROOM[3] - r); l.y = FLOOR
 	for b in STUFF:
 		var ex0: float = l.x + r - b[0]; var ex1: float = b[1] + r - l.x; var ez0: float = l.z + r - b[2]; var ez1: float = b[3] + r - l.z

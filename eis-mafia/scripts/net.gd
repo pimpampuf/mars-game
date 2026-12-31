@@ -5,7 +5,7 @@ extends Node
 const PORT := 24870
 const FIND := 24871
 var straight := PORT          # nur Tests stellen das um, damit der gerade Weg scheitert
-const VERSION := "3.6.1"
+const VERSION := "3.7"
 var main = null
 var s: Sim = null
 var peers := {}              # Gastgeber: peer -> {name, team, chr}
@@ -225,10 +225,10 @@ func _gone(id: int, still := false) -> void:
 	elif s == null: lobby()
 
 # ---- Zustand
-func cst(c: Chr) -> Array: return [c.peer, c.name, c.team, c.slot, ceilf(c.hp), c.alive, c.weapon, c.mag, c.res.duplicate(), c.bombs, c.items.duplicate(), c.carry.duplicate(), {} if c.act.is_empty() else {"k": c.act.k, "a": c.act.a, "d": c.act.d}, c.boost.keys(), c.held_by, c.in_veh, c.veh, c.seat, c.kills, c.deaths, c.revives, c.served, c.hit_t > 8, c.guest, c.mark]
+func cst(c: Chr) -> Array: return [c.peer, c.name, c.team, c.slot, ceilf(c.hp), c.alive, c.weapon, c.mag, c.res.duplicate(), c.bombs, c.items.duplicate(), c.carry.duplicate(), {} if c.act.is_empty() else {"k": c.act.k, "a": c.act.a, "d": c.act.d}, c.boost.keys(), c.held_by, c.in_veh, c.veh, c.seat, c.kills, c.deaths, c.revives, c.served, c.hit_t > 8, c.guest, c.mark, c.held, c.dv]
 func vst(v: Veh) -> Array: return [v.kind, v.team, v.look, ceilf(v.hp), v.maxhp, v.dead, v.seats.duplicate(), v.parts.map(func(p): return [p.t, p.s]), v.tubs.map(func(t): return [t.f, t.n]), v.sig, v.waffles, v.cups, v.spr, v.arms.duplicate(true), v.corpses.duplicate(), {} if v.sell.is_empty() else {"left": v.sell.left, "stop": v.sell.stop}, v.freeze > 0, v.driver_peer, v.door > s.time]
 func state() -> Dictionary:
-	var o := {"g": s.ground.map(func(g): return [g.id, g.k, g.n, g.pos]), "loot": s.loot.duplicate(), "money": s.money.duplicate(), "owner": s.owner.duplicate(), "pop": s.pop.map(func(p): return p.map(func(x): return roundf(x))), "out": s.out.duplicate(), "dealer": s.dealer.duplicate(true), "safe": s.safe_sig.duplicate(), "wipe": s.wipe.duplicate(), "extra": s.extra.duplicate(), "misc": [s.police, s.winner, s.votes.duplicate()], "stops": s.stops.map(func(q): return q.p), "spot": s.spotted.keys(), "tips": s.tips.duplicate(true), "att": s.attack.duplicate(true), "cu": s.cust.map(func(k): return [k.id, k.want, k.look, k.veh, k.odd, k.wants.duplicate()])}
+	var o := {"g": s.ground.map(func(g): return [g.id, g.k, g.n, g.pos]), "loot": s.loot.duplicate(), "money": s.money.duplicate(), "owner": s.owner.duplicate(), "pop": s.pop.map(func(p): return p.map(func(x): return roundf(x))), "out": s.out.duplicate(), "dealer": s.dealer.duplicate(true), "safe": s.safe_sig.duplicate(), "wipe": s.wipe.duplicate(), "extra": s.extra.duplicate(), "misc": [s.police, s.winner, s.votes.duplicate(), s.dev, s.still], "stops": s.stops.map(func(q): return q.p), "spot": s.spotted.keys(), "tips": s.tips.duplicate(true), "att": s.attack.duplicate(true), "cu": s.cust.map(func(k): return [k.id, k.want, k.look, k.veh, k.odd, k.wants.duplicate()])}
 	for t in D.N: var L: Dictionary = s.lager[t]; o["l%d" % t] = [L.tubs.duplicate(true), L.open, L.by, L.taken, L.trap, L.cd, L.rest, L.since]
 	for c in s.chrs: o["c%d" % c.id] = cst(c)
 	for v in s.vehs: o["v%d" % v.id] = vst(v)
@@ -250,7 +250,7 @@ func apply(o: Dictionary) -> void:
 			"safe": s.safe_sig = a
 			"wipe": s.wipe = a
 			"extra": s.extra = a
-			"misc": s.police = a[0]; s.winner = a[1]; s.votes = a[2]
+			"misc": s.police = a[0]; s.winner = a[1]; s.votes = a[2]; s.dev = a[3]; s.still = a[4]
 			"stops": s.stops = a.map(func(p): return {"p": p, "until": 1e9})
 			"spot": s.spotted = {}; for i in a: s.spotted[i] = 1e9
 			"att": s.attack = a
@@ -272,7 +272,7 @@ func _apc(i: int, a: Array) -> void:
 	elif c.act.get("k", "") != a[12].k: c.act = a[12]; c.act.t = 0.0
 	c.boost = {}; for k in a[13]: c.boost[k] = 9.0
 	c.held_by = a[14]; c.in_veh = a[15]; if c.veh != a[16]: c.roof = -1; c.climb = 0
-	c.veh = a[16]; c.seat = a[17]; c.kills = a[18]; c.deaths = a[19]; c.revives = a[20]; c.served = a[21]; c.hit_t = 9.0 if a[22] else 0.0; c.guest = a[23]; c.mark = a[24]
+	c.veh = a[16]; c.seat = a[17]; c.kills = a[18]; c.deaths = a[19]; c.revives = a[20]; c.served = a[21]; c.hit_t = 9.0 if a[22] else 0.0; c.guest = a[23]; c.mark = a[24]; c.held = a[25]; c.dv = a[26]
 func _apv(i: int, a: Array) -> void:
 	while s.vehs.size() <= i: s._veh(a[0], a[1], Vector3.ZERO, 0.0)
 	var v: Veh = s.vehs[i]; v.team = a[1]; v.look = a[2]; v.hp = a[3]; v.maxhp = a[4]; v.dead = a[5]; v.seats = a[6]; v.parts = a[7].map(func(p): return {"t": p[0], "s": p[1], "hp": 1.0}); v.tubs = a[8].map(func(t): return {"f": t[0], "n": t[1]}); v.sig = a[9]; v.waffles = a[10]; v.cups = a[11]; v.spr = a[12]; v.arms = a[13]; v.corpses = a[14]; v.sell = a[15]; v.freeze = 1.0 if a[16] else 0.0; v.door = 1e9 if a[18] else 0.0

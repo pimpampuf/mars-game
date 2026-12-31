@@ -322,7 +322,7 @@ func _bot(c: Chr, b: B, dt: float) -> void:
 		# Steht ein anderes Fahrzeug dichter dran, greift „Einsteigen“ ins Leere
 		if b.a[0] == "enter" and c.veh < 0 and not c.inside() and c.act.is_empty():
 			b.entt += dt
-			if b.entt > 2.0: b.entt = 0.0; var ev_: Veh = s.vehs[b.a[1]]; if not ev_.dead and ev_.team in [-1, c.team] and ev_.seats.has(-1): s.enter(c, ev_, ev_.seats.find(-1))
+			if b.entt > 2.0: b.entt = 0.0; var ev_: Veh = s.vehs[b.a[1]]; if not ev_.dead and ev_.team in [-1, c.team] and ev_.seats.has(-1): s.enter(c, ev_, ev_.free_seat())
 		else: b.entt = 0.0
 	if (b.tgt >= 0 or (b.tv >= 0 and c.guest != "")) and b.seen > 0.4 and c.carry.is_empty(): _shoot(c, b, dt)
 func _look(c: Chr, b: B) -> void:
@@ -346,7 +346,7 @@ func _go(b: B, m: String, p: Vector3, r: float, a = null) -> void:
 	if b.goal == Vector3.INF or b.goal.distance_to(p) > 2.0: b.path = PackedVector3Array(); b.since = s.time
 	if s.time - b.since > 14 and m in ["take", "loot"]: b.skip[a[1]] = s.time + 180; b.since = s.time
 	b.mode = m; b.goal = p; b.until = r; b.a = a
-func _side(v: Veh, p: Vector3, z := 0.5) -> Vector3:
+func _side(v: Veh, p: Vector3, z := -1.1) -> Vector3:
 	var a := v.to_world(Vector3(-v.hw - 0.75, 0, z)); var c := v.to_world(Vector3(v.hw + 0.75, 0, z))
 	if not s.is_free(a, 0.3): return c
 	if not s.is_free(c, 0.3): return a
@@ -375,7 +375,7 @@ func _decide(c: Chr, b: B) -> void:
 		# Platz verteilen: Fahrer, dann Schütze, dann Verkäufer. Beim Verkaufen muss hinten jemand stehen
 		if cv.seats[0] < 0 and c.seat != 0 and cv.sell.is_empty() and (humans(t).all(func(h): return not h.alive or (h.veh != cv.id and h.roof != cv.id)) or q.order == "go" or (cv.seats.all(func(x): return x < 0 or s.chrs[x].peer == 0) and not humans(t).any(func(h): return h.alive and h.roof == cv.id))): s.swap_seat(c, 0); return
 		if not cv.sell.is_empty():
-			if cv.seats[1] < 0 and c.seat == 2: s.swap_seat(c, 1); return
+			if cv.seats[1] < 0 and c.seat in [2, Veh.BEI]: s.swap_seat(c, 1); return
 			if cv.seats[1] < 0 and c.seat == 0 and cv.speed() < 0.5: s.swap_seat(c, 1); return
 			if c.seat == 1 and cv.seats[0] < 0 and cv.sell.left <= 0 and s.front_cust(cv).is_empty(): s.swap_seat(c, 0); return
 		if cv.speed() < 2.0:
@@ -411,6 +411,7 @@ func _decide(c: Chr, b: B) -> void:
 		if m.held_by >= 0 and s.chrs[m.held_by].team != t: b.tgt = m.held_by; b.mode = "fight"; return
 		if (m.pos.distance_to(c.pos) < 130 or v == null or v.dead) and _safe_revive(t, m, c) and not _claimed(t, m.id, c): _go(b, "revive", m.pos if m.in_veh < 0 else _side(s.vehs[m.in_veh], c.pos), 1.5, ["revive", m.id]); return
 	for g in s.ground:
+		if g.pos.y > 0.9: continue   # liegt auf einem Container, da kommt kein Bot hin
 		if g.pos.distance_to(c.pos) < 13 and b.skip.get(g.id, 0.0) < s.time and s.can_take(c, g) and not g.k.begins_with("part:") and (not D.WEAPONS.has(g.k) or c.weapon == "pistol") and (g.k != "ammo" or c.weapon != "pistol") and (g.k != "bomb" or c.bombs < 2) and not (g.k.begins_with("tub:") and (v == null or v.tubs.size() >= v.cap() or v.pos.distance_to(g.pos) > 60)): _go(b, "take", g.pos, 1.0, ["take", g.id]); return
 	if v == null or v.dead:
 		var best: Veh = null; var bd := 1e9
@@ -543,7 +544,7 @@ func _decide_in(c: Chr, b: B, v: Veh, q: T) -> void:
 		s.act(c, "revive", id)
 		if c.act.is_empty(): b.mode = "inwalk"; b.jp = s.chrs[id].pos   # im Gang erst hingehen
 		return
-	var i := v.seats.find(-1)
+	var i := v.free_seat()
 	if not v.sell.is_empty() and v.sell.left > 0: i = 1 if v.seats[1] < 0 else 2 if v.seats[2] < 0 and v.count("cannon") else i
 	if i >= 0: s.take_seat(c, v, i)
 func _safe_revive(t: int, m: Chr, c: Chr) -> bool:

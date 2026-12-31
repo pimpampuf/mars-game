@@ -25,6 +25,9 @@ var extra: Array = range(D.N).map(func(_i): return true)   # Extraleben: Das Tea
 var safe_sig: Array = range(D.N).map(func(_i): return true)
 var spotted := {}              # figur -> Zeit, bis zu der sie auf der Karte steht
 var police := false
+var dev := false                 # Entwicklermodus: siehe dev.gd
+var dev_odd := ""               # Entwicklermodus: dieser Kunde kommt als Nächstes
+var still := false               # Entwicklermodus: Bots stehen still
 var duel := false               # nur noch zwei Familien übrig
 var votes := {}
 var winner := -1
@@ -87,7 +90,11 @@ func is_safe(c: Chr) -> bool: return time < D.SAFE and c.team < D.N and D.DSTART
 # ================================================================ Takt
 func tick(dt: float) -> void:
 	time += dt
-	if host: bots.tick(dt); gaeste.tick(dt)
+	if host:
+		if still:
+			for c in chrs: if c.peer == 0: c.mv = Vector3.ZERO; c.jump = false; c.fire = false; c.thr = 0.0; c.steer = 0.0; c.hb = true; c.nitro = false
+			for v in vehs: v.nthr = 0.0
+		else: bots.tick(dt); gaeste.tick(dt)
 	for c in chrs:
 		if owns_chr(c): c.step(dt, self)
 		elif host: c.cool = maxf(0, c.cool - dt); c.melee_t = maxf(0, c.melee_t - dt)   # Mitspieler laufen bei sich, ihre Abklingzeit zählt trotzdem hier
@@ -108,6 +115,7 @@ func tick(dt: float) -> void:
 		var d: int = v.seats[0]
 		if d >= 0: var c: Chr = chrs[d]; v.step(dt, c.thr, c.steer, c.hb, c.nitro, self)
 		else: v.step(dt, v.nthr, v.nsteer, false, false, self)
+	_doors()
 	if not host: return
 	for c in chrs: _chr_rules(c, dt)
 	for v in vehs: _veh_rules(v, dt)
@@ -126,8 +134,26 @@ func tick(dt: float) -> void:
 			var k := rng.randi() % loot.size()
 			if loot[k] == "": loot[k] = _roll_loot(city.loot[k].rich)
 	if t300 >= 300.0: t300 = 0; _restock()
+# Hecktüren gehen auf, sobald jemand dagegen läuft. Das rechnet jeder Rechner selbst aus den Orten aus
+func _doors() -> void:
+	for c in chrs:
+		if c.peer == 0 or not c.alive or c.veh >= 0: continue
+		if c.inside():
+			var v: Veh = vehs[c.roof]; var w: float = (c.vel - v.vel3()).rotated(Vector3.UP, -v.yaw).z
+			if c.lp.z > 3.0 or (c.lp.z > 2.35 and w > 0.6 and absf(c.lp.x - 0.12) < 0.6): v.door = maxf(v.door, time + 0.3); if absf(w) > 0.4: v.swing = 1.0 if w > 0 else -1.0
+		elif c.pos.y < 0.9:
+			for v in vehs:
+				if not v.opens_for(c.team) or v.speed() > 5.0 or v.pos.distance_squared_to(c.pos) > 30.0: continue
+				var l: Vector3 = v.to_local(c.pos)
+				if l.z > v.hl and l.z < v.door_end() + 0.7 and l.x > -0.5 and l.x < 0.75 and c.vel.rotated(Vector3.UP, -v.yaw).z < -0.8: v.door = maxf(v.door, time + 0.3); v.swing = -1.0
+# Ist hinter der Hecktür Platz zum Aussteigen?
+func door_free(v: Veh, l: Vector3, who: Chr) -> bool:
+	var p := v.to_world(l); var q := city.push(p, 0.34, 0.0, 1.8, 0.3)
+	if absf(q.x - p.x) + absf(q.z - p.z) > 0.02: return false
+	for o in vehs: if o != v and o.solid() and absf(o.pos.x - p.x) < 6 and absf(o.pos.z - p.z) < 6 and o.push_out(o.to_local(p), 0.34): return false
+	return true
 func seat_pos(v: Veh, i: int) -> Vector3:
-	if v.kind == "truck": return [Vector3(-0.54, 0.62, -1.15), Vector3(0.44, 0.78, 0.6 if sellers(v) < 2 else 0.12), Vector3(0, 3.12, 0.25), Vector3(0.44, 0.78, 1.18)][i]
+	if v.kind == "truck": return [Vector3(-0.54, 0.62, -1.15), Vector3(0.44, 0.78, 0.6 if sellers(v) < 2 else 0.12), Vector3(0, 3.12, 0.25), Vector3(0.44, 0.78, 1.18), Vector3(0.76, 0.84, -1.22)][i]
 	if v.kind == "moped": return [Vector3(0, 0.42, 0.3), Vector3(0, 0.45, 0.75)][i]
 	if v.kind == "cool": return Vector3(-0.5, 0.5, -1.6)
 	return [Vector3(-0.42, 0.1, 0.1), Vector3(0.42, 0.1, 0.1), Vector3(0, 0.1, 0.8)][i]
@@ -284,7 +310,13 @@ var notfall := 0               # wie oft ein Bot versetzt werden musste (für to
 # ================================================================ Figuren
 func _chr_rules(c: Chr, dt: float) -> void:
 	c.hit_t += dt
-	if not c.alive: return
+	if not c.alive: c.drin = -1; return
+	if c.peer != 0:
+		var i := box_of(c) if c.veh < 0 else -1; if i >= 0 and (vehs[i].team < 0 or vehs[i].team == c.team): i = -1
+		if i >= 0 and i != c.drin: var v: Veh = vehs[i]; v.hurt = time; stats.board += 1; if v.team < D.N: ev(["msgt", v.team, "%s ist hinten in eurem Wagen!" % c.name])
+		c.drin = i
+	if c.held != "" and (not c.items.has(c.held) or not c.carry.is_empty() or c.veh >= 0): c.held = ""
+	if c.dv & 4: c.mag = D.WEAPONS[c.weapon].mag; c.bombs = maxi(c.bombs, 2)
 	for k in c.boost.keys():
 		c.boost[k] -= dt
 		if c.boost[k] <= 0: c.boost.erase(k)
@@ -304,7 +336,7 @@ func _chr_rules(c: Chr, dt: float) -> void:
 func reload(c: Chr) -> void:
 	var w: Dictionary = D.WEAPONS[c.weapon]
 	if c.reload_t > 0 or c.mag >= w.mag or (c.weapon != "pistol" and c.res[c.weapon] <= 0) or not c.alive: return
-	c.reload_t = w.reload; ev(["reload", c.id])
+	c.held = ""; c.reload_t = w.reload; ev(["reload", c.id])
 func can_fire(c: Chr) -> bool: return c.alive and c.cool <= 0 and c.reload_t <= 0 and c.mag > 0 and c.act.is_empty() and c.carry.is_empty() and c.roll <= 0 and not (c.veh >= 0 and c.seat != 2 and vehs[c.veh].kind in ["truck", "cool"]) and not (c.veh >= 0 and c.seat == 0)
 func gunner(c: Chr) -> bool: return c.alive and c.veh >= 0 and c.seat == 2 and vehs[c.veh].kind == "truck" and vehs[c.veh].count("cannon") > 0
 func muzzle(c: Chr) -> Vector3:
@@ -314,6 +346,7 @@ func muzzle(c: Chr) -> Vector3:
 	return c.pos + Vector3(0, 0.88 if c.duck else 1.32, 0) + D.right(c.yaw) * 0.26 + a * 0.75
 # o, dir: Blickstrahl der Kamera oder des Bots
 func fire(c: Chr, dir: Vector3, spreadk := 1.0) -> void:
+	if c.held != "" and c.act.is_empty(): c.held = ""
 	if gunner(c):
 		if c.cool > 0: return
 		var v: Veh = vehs[c.veh]; c.cool = D.CANNON.rate / (1.0 + 0.6 * (v.count("cannon") - 1))
@@ -339,6 +372,10 @@ func fire(c: Chr, dir: Vector3, spreadk := 1.0) -> void:
 	for i in ck: hurt_cust(i, ck[i], c)
 	scare(o, 14.0, c.team)
 func _shot(k: String, p: Vector3, v: Vector3, c: Chr, fuse := 4.0) -> void:
+	if box_of(c) < 0 and c.veh < 0:
+		# steckt die Mündung schon in einer Wand, bleibt das Geschoss davor
+		var a := c.eye(); var w := p - a; var l := w.length(); var f := city.ray(a, w / l, l)
+		if f < l - 0.01: p = a + w / l * maxf(0.0, f - 0.12)
 	if box_of(c) >= 0:
 		# im Wagen geworfen und kein Loch in der Richtung: geht drinnen hoch
 		var b: Veh = vehs[box_of(c)]; var lo := b.to_local(c.eye()); var ld := v.normalized().rotated(Vector3.UP, -b.yaw); var ex := _exit(lo, ld)
@@ -353,9 +390,13 @@ func trace(o: Vector3, d: Vector3, maxd: float, by: Chr) -> Dictionary:
 		var v: Veh = vehs[ib]; var lo := v.to_local(o); var ld := d.rotated(Vector3.UP, -v.yaw); var t := _exit(lo, ld); into[ib] = true
 		if t < best and not v.hole(lo + ld * t, v.door > time): best = t
 	for v in vehs:
-		if v.dead or v.id == own: continue
+		if v.id == own or not v.solid(): continue
 		var rel: Vector3 = v.pos - o; var along := rel.dot(d)
 		if along < -5 or along > best + 5 or (rel - d * along).length_squared() > 30: continue
+		if v.dead:
+			# Wracks halten Schüsse auf, solange man sie sieht
+			var w := _wrack(v, o, d); if w < best: best = w; r = {"v": v.id, "l": v.to_local(o + d * w)}
+			continue
 		var lo: Vector3 = v.to_local(o); var ld := d.rotated(Vector3.UP, -v.yaw); var t := _slab(lo, ld, Vector3(-v.hw, 0.25, -v.hl), Vector3(v.hw, v.top, v.hl))
 		if t < best:
 			var l := lo + ld * t
@@ -365,7 +406,8 @@ func trace(o: Vector3, d: Vector3, maxd: float, by: Chr) -> Dictionary:
 				continue
 			best = t; r = {"v": v.id, "l": l}
 			if v.kind == "truck":
-				if v.seats[0] >= 0 and l.z < -1.0 and l.y > 1.75 and l.y < 2.85 and (absf(l.x) > v.hw - 0.1 or l.z < -v.hl + 0.1): r = {"c": v.seats[0]}
+				var vorn: int = v.seats[0 if l.x < 0.0 else Veh.BEI] if v.seats.size() > Veh.BEI else v.seats[0]
+				if vorn >= 0 and l.z < -1.0 and l.y > 1.75 and l.y < 2.85 and (absf(l.x) > v.hw - 0.1 or l.z < -v.hl + 0.1): r = {"c": vorn}
 			elif v.kind != "cool" and l.y > 1.05:
 				for q in v.seats: if q >= 0: r = {"c": q}; break
 	for c in chrs:
@@ -383,10 +425,26 @@ func trace(o: Vector3, d: Vector3, maxd: float, by: Chr) -> Dictionary:
 		elif q.y > 0 and q.y <= 1.5 and hd < 0.5: best = along; r = {"c": c.id}
 	if r.has("c") and D.mates(chrs[r.c].team, by.team): r = {}
 	r.d = best; r.p = o + d * best; return r
+# Entfernung bis zu einem Fahrzeug als fester Klotz, beim Eiswagen vorn mit niedriger Haube
+func _wrack(v: Veh, o: Vector3, d: Vector3) -> float:
+	var lo: Vector3 = v.to_local(o); var ld := d.rotated(Vector3.UP, -v.yaw); var tief := 0.2 if v.dead else 0.0
+	if v.kind != "truck": return _slab(lo, ld, Vector3(-v.hw, 0.15, -v.hl), Vector3(v.hw, v.top - tief, v.hl))
+	return minf(_slab(lo, ld, Vector3(-v.hw, 0.15, -2.0), Vector3(v.hw, v.top - tief, v.hl)), _slab(lo, ld, Vector3(-v.hw, 0.15, -v.hl), Vector3(v.hw, 1.75 - tief, -2.0)))
+# Freie Sicht zwischen zwei Stellen, ohne Haus und ohne Wagen dazwischen? skip: diese Wagen zählen nicht
+func free_line(a: Vector3, b: Vector3, skip: Array) -> bool:
+	if not city.sees(a, b): return false
+	var d := b - a; var l := d.length()
+	if l < 0.2: return true
+	d /= l
+	for v in vehs:
+		if skip.has(v.id) or not v.solid() or absf(v.pos.x - a.x) > 12 or absf(v.pos.z - a.z) > 12: continue
+		# hin und zurück messen: nur wenn der Strahl wirklich durch den Wagen geht, nicht bloß an der Oberfläche beginnt
+		var t := _wrack(v, a, d); if t < l and _wrack(v, b, -d) < l - t - 0.4: return false
+	return true
 # In welchem Eiswagen steckt die Figur drin? (-1 = draußen oder auf dem Dach)
 func box_of(c: Chr) -> int:
 	if c.veh >= 0: return c.veh if c.seat != 2 and vehs[c.veh].kind == "truck" else -1
-	return c.roof if c.inside() else -1
+	return c.roof if c.inside() and c.lp.z < 3.45 else -1   # auf der Stufe hinter der Tür steht man schon draußen
 func _exit(o: Vector3, d: Vector3) -> float:
 	var f := 1e9; var a := Vector3(-1.14, 0.78, -2.5); var b := Vector3(1.14, 2.86, 3.3)
 	for i in 3: if absf(d[i]) > 1e-6: f = minf(f, maxf((a[i] - o[i]) / d[i], (b[i] - o[i]) / d[i]))
@@ -403,11 +461,11 @@ func _slab(o: Vector3, d: Vector3, a: Vector3, b: Vector3) -> float:
 func melee(c: Chr) -> void:
 	if c.melee_t > 0 or not c.alive or c.veh >= 0 or not c.carry.is_empty() or c.roll > 0: return
 	if not c.act.is_empty(): return
-	c.melee_t = D.MELEE.rate; ev(["melee", c.id]); var f := D.fwd(c.yaw)
+	c.held = ""; c.melee_t = D.MELEE.rate; ev(["melee", c.id]); var f := D.fwd(c.yaw)
 	for o in chrs:
 		if D.mates(o.team, c.team) or not o.alive or box_of(o) != box_of(c) or (o.veh >= 0 and box_of(o) < 0 and not (o.seat == 2 and vehs[o.veh].kind == "truck")): continue
 		var d: Vector3 = o.pos - c.pos; var dy := absf(d.y); d.y = 0
-		if d.length() < D.MELEE.reach and dy < 1.6 and d.normalized().dot(f) > 0.25:
+		if d.length() < D.MELEE.reach and dy < 1.6 and d.normalized().dot(f) > 0.25 and (box_of(c) >= 0 or free_line(c.eye(), o.body(), [c.roof, o.roof, o.veh])):
 			hurt(o, D.MELEE.dmg, c, "scoop"); knock(o, f * D.MELEE.push + Vector3(0, 4.5, 0)); return
 	if c.peer != 0: for k in cust: if k.st != 6 and k.p.distance_to(c.pos) < D.MELEE.reach and (k.p - c.pos).normalized().dot(f) > 0.4: hurt_cust(k.id, D.MELEE.dmg, c); return
 	for v in vehs:
@@ -417,7 +475,7 @@ func melee(c: Chr) -> void:
 func knock(o: Chr, v: Vector3) -> void:
 	if not o.alive: return
 	if box_of(o) >= 0 and o.veh >= 0:
-		if o.seat == 0: return
+		if o.seat in [0, Veh.BEI]: return
 		go_in(o, vehs[o.veh], Vector3(0.2, 0, 0.6))
 	if o.veh >= 0: leave(o)
 	ev(["knock", o.id, v]); apply_knock(o, v)
@@ -428,10 +486,10 @@ func apply_knock(o: Chr, v: Vector3) -> void:
 	o.climb = 0; o.grounded = false; o.vel += v
 func bomb(c: Chr, dir: Vector3) -> void:
 	if c.bombs <= 0 or not c.alive or (c.veh >= 0 and c.seat != 2) or not c.carry.is_empty() or c.cool > 0: return
-	c.bombs -= 1; c.cool = 0.6; _shot("bomb", c.pos + Vector3(0, 1.7, 0) + dir * 0.6, dir * 15.0 + Vector3(0, 4.5, 0) + c.vel * 0.5, c, D.BOMB.fuse); ev(["throw", c.id])
+	c.held = ""; c.bombs -= 1; c.cool = 0.6; _shot("bomb", c.pos + Vector3(0, 1.7, 0) + dir * 0.6, dir * 15.0 + Vector3(0, 4.5, 0) + c.vel * 0.5, c, D.BOMB.fuse); ev(["throw", c.id])
 
 func hurt(c: Chr, dmg: float, by: Chr, how: String, head := false) -> void:
-	if not c.alive or winner >= 0: return
+	if not c.alive or winner >= 0 or c.dv & 1: return
 	if by and D.mates(by.team, c.team): return
 	if is_safe(c):
 		if by: ev(["safe", by.id])
@@ -460,10 +518,10 @@ func die(c: Chr, by: Chr, how: String) -> void:
 	if c.guest == "" and c.weapon != "pistol": drop(c.weapon, at, c.mag + c.res[c.weapon])
 	for q in c.pockets(): drop(q[0], at, q[1])
 	if c.bombs > 0: drop("bomb", at, c.bombs)
-	_drop_carry(c); c.items = []; c.bombs = 0; c.weapon = "pistol"; c.mag = 10; c.reload_t = 0; c.res = {"shotgun": 0, "smg": 0, "rifle": 0, "launcher": 0}
+	_drop_carry(c); c.held = ""; c.items = []; c.bombs = 0; c.weapon = "pistol"; c.mag = 10; c.reload_t = 0; c.res = {"shotgun": 0, "smg": 0, "rifle": 0, "launcher": 0}
 	ev(["die", c.id, by.id if by else -1, how])
 func drop(k: String, p: Vector3, n := 1, spread := 1.0) -> void:
-	var q := p + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * spread; q.y = 0; q = city.push(q, 0.3, 0, 1); ground.append({"id": nid(), "k": k, "n": n, "pos": q, "t": time})
+	var q := p + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * spread; q.y = p.y; q = city.push(q, 0.3, p.y, 1); q.y = city.floor_y(q); ground.append({"id": nid(), "k": k, "n": n, "pos": q, "t": time})
 	if ground.size() > 90: ground.pop_front()
 func _drop_carry(c: Chr) -> void:
 	if c.carry.is_empty(): return
@@ -527,7 +585,7 @@ func _veh_rules(v: Veh, dt: float) -> void:
 		for c in chrs:
 			if not c.alive or c.veh >= 0 or c.roof >= 0 or c.team == dteam or c.hit_t < 0.5 or c.pos.y > 1.0: continue
 			var l: Vector3 = v.to_local(c.pos)
-			if absf(l.x) < v.hw + 0.55 and absf(l.z) < v.hl + 0.7:
+			if absf(l.x) < v.hw + 0.55 and absf(l.z) < v.hl + 0.7 and city.sees(v.pos + Vector3(0, 1.1, 0), c.pos + Vector3(0, 1.1, 0)):
 				hurt(c, sp * 2.6, chrs[v.seats[0]] if v.seats[0] >= 0 else null, "car"); knock(c, v.vel3() * 0.7 + Vector3(0, 6, 0))
 	# Verkaufen
 	if not v.sell.is_empty():
@@ -574,18 +632,38 @@ func take_seat(c: Chr, v: Veh, s: int) -> void:
 	if o >= 0:
 		var q: Chr = chrs[o]
 		if q.peer != 0 or q.team != c.team: ev(["msg", c.id, "Da ist schon %s." % q.name]); return
-		var n := v.seats.find(-1)
+		var n: int = Veh.BEI if s == 0 and v.kind == "truck" and v.seats[Veh.BEI] < 0 else v.free_seat()
 		if n >= 0: v.seats[s] = -1; q.seat = n; v.seats[n] = o; ev(["enter", o, v.id, n])
 		else: go_in(q, v, Vector3(0, 0, 1.5))
 	enter(c, v, s)
+# Wo man aussteigt: neben der eigenen Tür, ist dort kein Platz, ein Stück davor oder dahinter, erst zuletzt woanders
+func _aus(v: Veh, seat: int) -> Array:
+	var sx := 1.0 if (seat == Veh.BEI if v.kind == "truck" else seat == 1) else -1.0; var z: float = {"truck": -1.15, "cool": -1.6, "moped": 0.2}.get(v.kind, 0.1 if seat < 2 else 0.9); var o: Array = []
+	if v.kind == "truck" and seat in [1, 3]: sx = 1.0; z = 0.6
+	for x in [0.6, 0.45]: for dz in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6]: o.append(Vector3(sx * (v.hw + x), 0, z + dz))
+	return o + [Vector3(-sx * (v.hw + 0.7), 0, z), Vector3(0, 0, v.hl + v.tail + 0.8), Vector3(0, 0, -v.hl - v.nose - 0.8)]
+# Vorne einsteigen: ans Steuer, sitzt da schon ein Mensch, auf den Beifahrersitz
+func front(c: Chr, v: Veh) -> void:
+	for i in [0, Veh.BEI]:
+		if v.seats[i] < 0 or (chrs[v.seats[i]].peer == 0 and chrs[v.seats[i]].team == c.team): take_seat(c, v, i); return
+	ev(["msg", c.id, "Vorne ist kein Platz mehr. Geh hinten rein."])
+# Durch die Luke aufs Dach und wieder hinein
+func hatch(c: Chr) -> void:
+	var v: Veh = vehs[c.roof]
+	if v.team == c.team and v.count("cannon") and v.seats[2] < 0: enter(c, v, 2); return
+	var p := v.to_world(LUKE)
+	if city.ceil_y(p, v.top + 0.2) < v.top + 1.8: ev(["msg", c.id, "Über dem Wagen ist kein Platz."]); return
+	c.act = {}; ev(["pos", c.id, p, v.id, Vector3(LUKE.x, v.top - 1.0, LUKE.z), v.vel3()]); ev(["luke", c.id, v.id]); up_hatch(c, v)
+func up_hatch(c: Chr, v: Veh) -> void: c.roof = v.id; c.lp = Vector3(LUKE.x, v.top - 1.0, LUKE.z); c.pos = v.to_world(c.lp); c.climb = 0.32; c.climb_to = LUKE; c.vel = v.vel3(); c.grounded = false
+const LUKE := Vector3(0, 3.12, 0.9)
 func leave(c: Chr) -> void:
 	if c.veh < 0: return
-	var v: Veh = vehs[c.veh]; v.seats[c.seat] = -1; var up := c.seat == 2 and v.kind == "truck"
+	var v: Veh = vehs[c.veh]; v.seats[c.seat] = -1; var seat := c.seat; var up := c.seat == 2 and v.kind == "truck"
 	c.veh = -1; c.seat = -1
 	if up: c.roof = v.id; c.lp = Vector3(0, v.top, 0.9); c.pos = v.to_world(c.lp)
 	else:
 		var done := false; c.roof = -1
-		for s in [Vector3(-v.hw - 0.7, 0, 0), Vector3(v.hw + 0.7, 0, 0), Vector3(0, 0, v.hl + v.tail + 0.8), Vector3(0, 0, -v.hl - v.nose - 0.8)]:
+		for s in _aus(v, seat):
 			var p: Vector3 = v.to_world(s); p.y = 0
 			if is_free(p, 0.4, c) and city.sees(v.pos + Vector3(0, 1, 0), p + Vector3(0, 1, 0)): c.pos = p; done = true; break
 		if not done: var p := v.to_world(Vector3(-v.hw - 0.7, 0, 0)); p.y = 0; c.pos = free_spot(p, 0.4, c, v.pos)
@@ -620,7 +698,7 @@ func swap_seat(c: Chr, s := -1) -> void:
 	if s == 1 and tv and tv.kind == "truck" and tv.seats[1] >= 0 and tv.seats[1] != c.id and chrs[tv.seats[1]].peer != 0 and chrs[tv.seats[1]].team == c.team: s = 3
 	if c.inside():
 		var w: Veh = vehs[c.roof]
-		if w.team == c.team: take_seat(c, w, clampi(s, 0, 3) if s >= 0 else maxi(0, w.seats.find(-1)))
+		if w.team == c.team: take_seat(c, w, clampi(s, 0, 4) if s >= 0 else maxi(0, w.free_seat()))
 		return
 	if c.veh < 0: return
 	var v: Veh = vehs[c.veh]
@@ -649,7 +727,7 @@ func music(c: Chr) -> void:
 	while v.sell.slots.size() < an:
 		var p := rng.randi() % D.CUSTOMERS
 		if not v.sell.slots.has(p): v.sell.slots.append(p)
-	if c.peer != 0 and c.seat == 0 and v.seats[1] < 0: swap_seat(c, 1)   # hinten ist niemand: gleich selbst ans Fenster
+	if c.peer != 0 and c.seat in [0, Veh.BEI] and v.seats[1] < 0: swap_seat(c, 1)   # hinten ist niemand: gleich selbst ans Fenster
 	var d := City.dist_at(v.pos); var o: int = owner[d]
 	if o >= 0 and o != v.team: attack[d] = [time, v.team]; ev(["attack", o, d, v.team])
 func sell_block(v: Veh) -> String:
@@ -692,8 +770,9 @@ func _spawn_cust(v: Veh) -> void:
 	if v.sell.get("slots", []).has(nr) or v.sell.get("nach", false):
 		if not v.sell.slots.has(nr): v.sell.nach = false
 		odd = _pick_odd(v); v.sell.get_or_add("typen", []).append("team" if odd.begins_with("team") else odd)
+	if dev_odd != "": odd = dev_odd if dev_odd != "-" else ""
 	if odd == "killer": gaeste.war[v.team] = true
-	var sp := -1; if odd == "spion": var sl := spy_fams("spion", v.team); sp = sl[rng.randi() % sl.size()]
+	var sp := -1; if odd == "spion": var sl := spy_fams("spion", v.team); sp = sl[rng.randi() % sl.size()] if sl.size() else posmod(v.team + 1, D.N)
 	if odd in ["eilig", "fress", "suff"] and have.size() and not have.has(f): f = have[rng.randi() % have.size()]
 	cust.append({"id": nid(), "p": city.push(p, 0.4, 0, 1.5), "st": 0, "want": [f, rng.randi() % 2, true if odd == "promi" else v.spr > 0 if odd == "eilig" else rng.randf() < 0.3], "look": rng.randi(), "t": 0.0, "veh": v.id, "y": 0.0, "q": -1, "odd": odd, "wants": []})
 	if odd == "fress": _mehr(cust[-1], v)
@@ -1072,7 +1151,7 @@ func _explode(p: Vector3, r: float, dmg: float, tdmg: float, by: Chr, skip := -1
 	for c in chrs:
 		if not c.alive or (box_of(c) >= 0 and not vehs[box_of(c)].in_box(vehs[box_of(c)].to_local(p))): continue
 		var d: float = (c.pos + Vector3(0, 0.9, 0)).distance_to(p)
-		if d < r + 0.4 and city.sees(p + Vector3(0, 0.3, 0), c.pos + Vector3(0, 1, 0)):
+		if d < r + 0.4 and (box_of(c) >= 0 or free_line(p + Vector3(0, 0.3, 0), c.pos + Vector3(0, 1, 0), [skip, c.roof, c.veh])):
 			if by and D.mates(c.team, by.team): continue
 			hurt(c, dmg * clampf(1.25 - d / r * 0.8, 0.3, 1.0), by, "boom")
 			if r > 2: knock(c, (c.pos - p).normalized() * 6 + Vector3(0, 5, 0))
@@ -1101,18 +1180,23 @@ func options(c: Chr) -> Array:
 		var v: Veh = vehs[c.veh]
 		if v.kind == "truck" and c.at_window() and c.peer != 0:
 			# Eis macht man mit Hinschauen und Maustaste (theke.gd). „hide“ zeigt keinen Knopf an, W A S D führt vom Fenster weg
-			o.append({"k": "back", "label": "Vom Fenster weg", "d": 0.0, "hide": not v.sell.is_empty()})
+			o.append({"k": "back", "label": "Vom Fenster weg", "d": 0.0, "hide": not v.sell.is_empty()}); o.append({"k": "back", "label": "Vom Fenster weg", "d": 0.0, "key": "jump", "hide": true})
 			if v.sell.is_empty(): o.append({"k": "music", "label": "Musik an, Eis verkaufen", "d": 0.0})
 			return o
-		if v.kind == "truck" and c.peer != 0 and not v.sell.is_empty() and not c.at_window() and (v.seats[1] < 0 or v.seats[3] < 0): o.append({"k": "window", "label": "Ans Fenster, Eis verkaufen", "d": 0.0})
-		else: o.append({"k": "leave", "label": "Aussteigen" if c.seat != 2 else "Aufs Dach", "d": 0.0})
+		o.append({"k": "leave", "label": "Aussteigen" if c.seat != 2 or v.kind != "truck" else "Kanone loslassen", "d": 0.0})
 		if v.kind == "truck":
+			if c.peer != 0:
+				if c.seat != 0 or v.speed() < 1.5: o.append({"k": "back", "label": "Aufstehen, nach hinten" if c.seat != 2 else "Runter in den Wagen", "d": 0.0, "key": "jump"})
+				if not v.sell.is_empty() and not c.at_window() and (v.seats[1] < 0 or v.seats[3] < 0): o.append({"k": "window", "label": "Ans Fenster, Eis verkaufen", "d": 0.0})
+				if c.seat == Veh.BEI and (v.seats[0] < 0 or chrs[v.seats[0]].peer == 0): o.append({"k": "seat", "a": 0, "label": "Ans Steuer rutschen", "d": 0.0})
 			var sh := near_shop(v.pos, 6.0)
 			if sh >= 0 and city.shops[sh].kind == "werkstatt": o.append({"k": "shop", "a": sh, "label": "Werkstatt", "d": 0.0})
 			else: o.append({"k": "music", "label": "Verkauf beenden" if not v.sell.is_empty() else "Musik an, Eis verkaufen", "d": 0.0})
-			if c.peer != 0: o.append({"k": "back", "label": "Aufstehen, nach hinten", "d": 0.0, "hide": true})
+			if c.peer == 0: o.append({"k": "back", "label": "", "d": 0.0, "hide": true})
 		return o
 	var held: String = c.carry.get("k", "")
+	# Was man in der Hand hat, kommt immer zuerst
+	if c.held != "" and D.ITEMS[c.held].t > 0: o.append({"k": "use", "label": {"pills": "Schmerzmittel schlucken", "medkit": "Verarzten", "repair": "Wagen reparieren"}[c.held], "d": 0.0})
 	if c.inside(): _inside_opts(c, vehs[c.roof], o, held); return o
 	if held == "corpse" and chrs[c.carry.a].team == c.team: o.append({"k": "revive", "a": c.carry.a, "label": "%s wiederbeleben" % chrs[c.carry.a].name, "d": D.REVIVE_DEFI if c.items.has("defi") else D.REVIVE})
 	if held == "":
@@ -1143,13 +1227,16 @@ func options(c: Chr) -> Array:
 				if v.speed() < 2: o.append({"k": "coolbuy", "a": v.id, "label": "Kübel kaufen (%d $)" % D.COOL_PRICE, "d": 0.4})
 			elif enemy:
 				if rear:
-					if v.speed() < 5: o.append({"k": "board", "a": v.id, "label": "Hecktür aufreißen" if v.door <= time else "Rein da!", "d": 1.4 if v.door <= time else 0.15})
+					if v.speed() < 5: o.append({"k": "board", "a": v.id, "label": "Hecktür aufreißen" if v.door <= time else "Rein da!", "d": 1.4 if v.door <= time else 0.15, "hide": c.peer != 0 and v.door > time})
 				elif cab and drv >= 0 and chrs[drv].team != c.team: o.append({"k": "kick", "a": v.id, "label": "Fahrer rauswerfen", "d": 1.6})
 				elif cab and drv < 0: o.append({"k": "steal", "a": v.id, "label": "Wagen klauen", "d": 3.0})
 			else:
-				if rear: o.append({"k": "board", "a": v.id, "label": "Hinten einsteigen", "d": 0.0})
-				if v.seats.has(-1) and not (drv >= 0 and chrs[drv].team != c.team): o.append({"k": "enter", "a": v.id, "label": "Einsteigen" if v.team == c.team or v.kind != "truck" else "Ersatzwagen nehmen", "d": 0.0 if v.team == c.team else 0.8})
-				if v.kind == "truck" and not rear and c.roof < 0: o.append({"k": "board", "a": v.id, "label": "Hinten einsteigen", "d": 0.0})
+				# Menschen steigen vorne an den Türen ein, hinten laufen sie einfach durch die Tür. Bots dürfen von überall
+				var vorn: bool = v.kind != "truck" or c.peer == 0 or (c.roof < 0 and absf(ll.x) > v.hw - 0.25 and ll.z > -2.7 and ll.z < 0.0)
+				if c.roof >= 0 and v.kind == "truck" and c.peer != 0:
+					if v.team == c.team and v.count("cannon") and v.seats[2] < 0: o.append({"k": "gun", "a": v.id, "label": "An die Kanone", "d": 0.0})
+					o.append({"k": "down", "a": v.id, "label": "Runter in den Wagen", "d": 0.0})
+				if vorn and v.seats.has(-1) and not (drv >= 0 and chrs[drv].team != c.team): o.append({"k": "enter", "a": v.id, "label": "Einsteigen" if v.team == c.team or v.kind != "truck" else "Ersatzwagen nehmen", "d": 0.0 if v.team == c.team else 0.8})
 	return o
 # Im Eiswagen: was man anschaut und erreicht
 func _inside_opts(c: Chr, v: Veh, o: Array, held: String) -> void:
@@ -1168,7 +1255,7 @@ func _inside_opts(c: Chr, v: Veh, o: Array, held: String) -> void:
 			o.append({"k": "grab", "a": id, "label": "%s mitnehmen" % q.name, "d": 0.6}); break
 	for x in l:
 		match x[1]:
-			"door": o.append({"k": "exit", "label": "Hinten raus", "d": 0.0})
+			"door": if c.peer == 0 or not door_free(v, Vector3(0.12, 0, v.door_end()), c): o.append({"k": "exit", "label": "An der Seite raus, hinten ist zu wenig Platz" if c.peer != 0 else "", "d": 0.0})
 			"fridge":
 				if held == "tub":
 					if not foe: o.push_front({"k": "loadtub", "a": v.id, "label": "Kübel reinstellen", "d": 0.3})
@@ -1189,8 +1276,10 @@ func _inside_opts(c: Chr, v: Veh, o: Array, held: String) -> void:
 				if held != "": continue
 				if drv >= 0 and chrs[drv].team != c.team: o.append({"k": "kick", "a": v.id, "label": "Fahrer rauswerfen", "d": 1.4})
 				elif foe: o.append({"k": "steal", "a": v.id, "label": "Wagen klauen", "d": 2.0})
-				else: o.append({"k": "seat", "a": 0, "label": "Ans Steuer", "d": 0.0})
-				if not foe and v.team == c.team: o.append({"k": "seat", "a": 2, "label": "Aufs Dach" if v.count("cannon") == 0 else "An die Kanone", "d": 0.0})
+				else:
+					if drv < 0 or chrs[drv].peer == 0: o.append({"k": "seat", "a": 0, "label": "Ans Steuer", "d": 0.0})
+					if v.team == c.team and (v.seats[Veh.BEI] < 0 or chrs[v.seats[Veh.BEI]].peer == 0): o.append({"k": "seat", "a": Veh.BEI, "label": "Auf den Beifahrersitz", "d": 0.0})
+	if held == "" and c.peer != 0 and c.lp.z < 3.2: o.append({"k": "hatch", "label": "An die Kanone" if v.team == c.team and v.count("cannon") and v.seats[2] < 0 else "Aufs Dach", "d": 0.0, "key": "jump"})
 func _lager_opts(c: Chr, o: Array, held: String) -> void:
 	for t in D.N:
 		var L: Dictionary = lager[t]; var P: Dictionary = city.lager[t]
@@ -1241,11 +1330,20 @@ func _act_done(c: Chr, a: Dictionary) -> void:
 	match a.k:
 		"leave": leave(c)
 		"window": swap_seat(c, 1)
-		"back": go_in(c, vehs[c.veh], Vector3(0.0, 0, -0.4) if c.seat == 0 else Vector3(0.2, 0, 0.6))
+		"back": go_in(c, vehs[c.veh], Vector3(0.0, 0, -0.4) if c.seat == 0 else Vector3(0.25, 0, -0.4) if c.seat == Veh.BEI else Vector3(0.2, 0, 0.6))
+		"hatch": hatch(c)
+		"use": use_item(c, _pidx(c, c.held))
+		"down": go_in(c, vehs[a.a], Vector3(0.1, 0, 0.9))
+		"gun": take_seat(c, vehs[a.a], 2)
 		"exit": var id := c.roof; go_out(c); ev(["door", id, c.pos])
-		"seat": take_seat(c, vehs[c.roof], a.a)
+		"seat": if c.veh >= 0: swap_seat(c, a.a)
+		else: take_seat(c, vehs[c.roof], a.a)
 		"board":
-			var v: Veh = vehs[a.a]; v.door = time + (6.0 if v.team >= 0 and v.team != c.team else 1.6); go_in(c, v); ev(["door", v.id, c.pos])
+			var v: Veh = vehs[a.a]
+			if c.peer != 0:   # Tür steht jetzt offen, hinein läuft man selbst
+				v.door = time + 8.0; v.swing = 1.0; v.hurt = time; ev(["door", v.id, c.pos]); if v.team >= 0 and v.team < D.N: ev(["msgt", v.team, "Jemand reißt eure Hecktür auf!"]); ev(["boarded", v.id, c.id])
+				return
+			v.door = time + (6.0 if v.team >= 0 and v.team != c.team else 1.6); go_in(c, v); ev(["door", v.id, c.pos])
 			if v.team >= 0 and v.team < D.N and v.team != c.team: v.hurt = time; ev(["msgt", v.team, "%s ist hinten in eurem Wagen!" % c.name]); ev(["boarded", v.id, c.id]); stats.board += 1
 		"robsig":
 			var v: Veh = vehs[a.a]; if v.sig == "": return
@@ -1311,8 +1409,8 @@ func _act_done(c: Chr, a: Dictionary) -> void:
 			ev(["grab", c.id])
 		"enter":
 			var v: Veh = vehs[a.a]
-			for i in v.seats.size():
-				if v.seats[i] < 0: enter(c, v, i); break
+			if c.peer != 0 and v.kind == "truck": front(c, v); return
+			enter(c, v, v.free_seat())
 			# Menschen dürfen ans Steuer, der Bot rutscht weiter
 			if c.peer != 0 and c.veh == v.id and c.seat != 0 and v.seats[0] >= 0 and chrs[v.seats[0]].peer == 0: swap_seat(c, 0)
 		"gate": _gate(a.a, not lager[a.a].open); lager[a.a].by = -1
@@ -1358,11 +1456,30 @@ func _give(c: Chr, k: String, n: int, p: Vector3) -> void:
 func _pocket(c: Chr, k: String) -> String:
 	var l := c.pockets(); var i := l.size() - 1
 	while i > 0 and l[i][0] != k: i -= 1
-	return "%s eingesteckt%s, %s" % [D.nice(k), " (%d von %d)" % [l[i][1], D.STACK[k]] if D.STACK.has(k) else "", "Taste %d benutzt es" % (i + 1) if D.ITEMS[k].t > 0 else "wirkt von selbst"]
+	return "%s eingesteckt%s, %s" % [D.nice(k), " (%d von %d)" % [l[i][1], D.STACK[k]] if D.STACK.has(k) else "", "mit %d in die Hand" % (i + 1) if D.ITEMS[k].t > 0 else "wirkt von selbst"]
 func drop_held(c: Chr) -> void:
-	if not c.alive or c.veh >= 0 or (c.inside() and c.carry.is_empty()): return
+	if not c.alive or c.veh >= 0 or (c.inside() and c.carry.is_empty() and c.held == ""): return
 	if not c.carry.is_empty(): _drop_carry(c); ev(["drop", c.id])
+	elif c.held != "":
+		# eins fallen lassen, der Rest bleibt in der Hand
+		if not c.act.is_empty(): c.act = {}; ev(["act-", c.id])
+		c.use_up(c.held); drop(c.held, c.pos + D.fwd(c.yaw) * 1.1 if not c.inside() else vehs[c.roof].to_world(Vector3(0.12, 0, vehs[c.roof].door_end() + 0.6)), 1, 0.12); ev(["drop", c.id])
+		if not c.items.has(c.held): c.held = ""
 	elif c.weapon != "pistol": drop(c.weapon, c.pos + D.fwd(c.yaw), c.mag + c.res[c.weapon], 0.2); c.weapon = "pistol"; c.mag = 10; ev(["drop", c.id])
+func _pidx(c: Chr, k: String) -> int:
+	var l := c.pockets()
+	for i in range(l.size() - 1, -1, -1): if l[i][0] == k: return i
+	return -1
+# Zahlentaste: Sache in die Hand nehmen oder wieder einstecken. Im Fahrzeug wird sie gleich benutzt
+func take_item(c: Chr, i: int) -> void:
+	var l := c.pockets()
+	if i < 0 or i >= l.size() or not c.alive or not c.act.is_empty(): return
+	if c.veh >= 0: use_item(c, i); return
+	if not c.carry.is_empty(): ev(["msg", c.id, "Leg erst ab, was du trägst."]); return
+	c.held = "" if c.held == l[i][0] else l[i][0]; c.reload_t = 0.0; ev(["held", c.id, c.held])
+func quick_heal(c: Chr) -> void:
+	for k in ["pills", "medkit"]: if c.items.has(k): use_item(c, _pidx(c, k)); return
+	ev(["msg", c.id, "Du hast nichts zum Heilen dabei."])
 func use_item(c: Chr, i: int) -> void:
 	var l := c.pockets()
 	if i < 0 or i >= l.size() or not c.alive or not c.act.is_empty() or not c.carry.is_empty(): return
@@ -1449,7 +1566,10 @@ func command(c: Chr, a: Array) -> void:
 		"bomb": if a[1] is Vector3: bomb(c, a[1].normalized())
 		"act": act(c, str(a[1]), a[2])
 		"cancel": cancel(c)
-		"item": use_item(c, int(a[1]))
+		"item": take_item(c, int(a[1]))
+		"heal": quick_heal(c)
+		"music": music(c)
+		"dev": Dev.run(self, c, a)
 		"seat": swap_seat(c, int(a[1]))
 		"serve": if D.FLAV.has(a[1]): serve(c, a[1], int(a[2]), bool(a[3]), int(a[4]) if a.size() > 4 else -1)
 		"away": send_away(c, int(a[1]))

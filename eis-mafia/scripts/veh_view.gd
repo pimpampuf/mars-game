@@ -52,7 +52,7 @@ func _look() -> void:
 			for i in mini(4, v.arms.size()): var m := D.mi("w_" + v.arms[i].k, store, Vector3(-0.90, 1.32, 0.03 + i * 0.22)); m.basis = Basis(Vector3.RIGHT, PI / 2).scaled(Vector3.ONE * 0.58); tubs.append(m)
 func _guns() -> void: pass
 # ---- Innenraum: nur in der Nähe sichtbar
-var inside: MeshInstance3D; var store := Node3D.new(); var doors: Array = []; var steer: MeshInstance3D; var glow: OmniLight3D; var dk := 0.0; var close := false; var ego := false
+var inside: MeshInstance3D; var store := Node3D.new(); var doors: Array = []; var steer: MeshInstance3D; var glow: OmniLight3D; var dk := 0.0; var sw := 1.0; var close := false; var ego := false
 func _inner() -> void:
 	inside = D.mi("t_inside", body); body.add_child(store); _counter(); doors = [D.mi("t_door_l", body, Vector3(-0.42, 0.78, 3.36)), D.mi("t_door_r", body, Vector3(0.66, 0.78, 3.36))]; steer = D.mi("t_steer", body, Vector3(-0.54, 1.93, -1.93))
 	glow = OmniLight3D.new(); glow.position = Vector3(0, 2.6, 0.5); glow.omni_range = 5.5; glow.light_color = Color("ffe2b0"); glow.light_energy = 1.3; body.add_child(glow)
@@ -66,7 +66,7 @@ func _counter() -> void:
 func _in(dt: float, open: bool) -> void:
 	inside.visible = close; store.visible = close; if close: shelf.w.visible = v.waffles > 0; shelf.c.visible = v.cups > 0; shelf.s.visible = v.spr > 0
 	steer.visible = close; glow.visible = ego
-	dk = lerpf(dk, 1.0 if open else 0.0, 1 - exp(-(11.0 if open else 6.0) * dt)); doors[0].rotation.y = -1.9 * dk; doors[1].rotation.y = 1.9 * dk
+	dk = lerpf(dk, 1.0 if open else 0.0, 1 - exp(-(11.0 if open else 6.0) * dt)); sw = v.swing if dk < 0.1 else sw; var da := (1.9 if sw > 0 else -1.35) * dk; doors[0].rotation.y = -da; doors[1].rotation.y = da
 	steer.basis = Basis(Vector3.RIGHT, 1.1) * Basis(Vector3.UP, -v.st * 0.9)
 # Lage des wackelnden Wagens, ohne Stauchung
 func frame() -> Transform3D: var b := global_transform * body.transform; return Transform3D(b.basis.orthonormalized(), b.origin)

@@ -191,6 +191,7 @@ func update(dt: float) -> void:
 	# ---- Sitzen und Stehen im Wagen
 	if s.sit == "drive": showgun = false; bp.y = 0.42; brot = Vector3(0.12, 0, -s.steer * 0.12 + lean.z); feet = [Vector3(0.17, 0.12, -0.5), Vector3(-0.17, 0.12, -0.5)]; var q := s.steer * 0.9; var hc := Vector3(0, 0.74, -0.56) if s.truck else Vector3(0, 0.42, -0.5); H = [hc + Vector3(cos(q) * 0.2, -sin(q) * 0.17, 0), hc + Vector3(-cos(q) * 0.2, sin(q) * 0.17, 0)]; hx.x = 0; frot = [0.4, 0.4]
 	elif s.sit == "ride": bp.y = 0.42; feet = [Vector3(0.17, 0.12, -0.45), Vector3(-0.17, 0.12, -0.45)]; frot = [0.4, 0.4]
+	elif s.sit == "bei": showgun = false; bp.y = 0.42; brot = Vector3(0.12, 0, lean.z); feet = [Vector3(0.15, 0.12, -0.5), Vector3(-0.15, 0.12, -0.5)]; frot = [0.4, 0.4]; H = [Vector3(0.2, 0.12, -0.42), Vector3(-0.2, 0.12, -0.42)]; hx.x = 0
 	elif s.sit == "serve":
 		showgun = false; var w := t * 3; H = [Vector3(0.24, 0.34 + 0.02 * sin(w), -0.45), Vector3(-0.24, 0.34 + 0.02 * cos(w), -0.45)]; hx.x = -0.1
 		if give < 1: var k := e(0, 0.3, give) - e(0.7, 1, give); H[0] = H[0].lerp(Vector3(0.08, 0.5, -0.78), k); brot.x -= 0.25 * k; if ice: ice.visible = true; ice.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 1.1), H[0] + Vector3(0, 0.02, -0.02))

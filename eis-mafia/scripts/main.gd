@@ -10,8 +10,9 @@ var firing := false; var hot_t := 0.0; var autotest := {}; var climbfix := 0.0; 
 var bomb_t := 0.0; var rig := CamRig.new(); var menu_tr := -1
 # ---- Ich-Sicht im Eiswagen
 var theke := Theke.new(); var glance := Vector3.INF; var vm := Ego.new(); var ego := -1; var egoseat := -9; var vyl := 0.0; var outview := false; var backk := 0.0; var backt := 0.0; var walkt := 0.0
+var devon := false          # Entwicklermodus gewählt (gilt, wenn ich Gastgeber bin)
 var fp := false; var eyey := 1.55; var fpdip := 0.0     # Ich-Sicht zu Fuß, mit V umschaltbar
-func fpnow() -> bool: return fp and ego < 0 and mode == "game" and me != null and me.alive and me.veh < 0 and not me.inside() and me.held_by < 0
+func fpnow() -> bool: return fp and ego < 0 and mode == "game" and me != null and me.alive and me.veh < 0 and s.box_of(me) < 0 and me.held_by < 0
 func ego_veh() -> int: return s.box_of(me) if s and me and me.alive and mode == "game" and not (outview and me.veh >= 0 and not me.at_window()) else -1
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS; quality = Quality.new(); quality.main = self; load_cfg(); add_child(quality); cam = Camera3D.new(); cam.far = 900; cam.near = CamRig.NEAR; add_child(cam); cam.make_current(); cam.add_child(vm); vm.visible = false; var al := AudioListener3D.new(); cam.add_child(al); al.make_current()
@@ -20,13 +21,14 @@ func _ready() -> void:
 	snd = Snd.new(); add_child(snd); apply_cfg(); to_menu()
 	var a := OS.get_cmdline_user_args()
 	for q in a: if q.begins_with("--"): var kv := q.substr(2).split("="); autotest[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "halt": "halttest", "item": "itemtest", "find": "findtest", "verkauf": "verkauftest", "theke": "thekenbilder", "perf": "perftest", "karte": "kartentest", "kamera": "kameratest", "beweg": "bewegbild"}.get(autotest.test, "playtest")).new())
+	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "halt": "halttest", "item": "itemtest", "find": "findtest", "verkauf": "verkauftest", "theke": "thekenbilder", "perf": "perftest", "karte": "kartentest", "kamera": "kameratest", "beweg": "bewegbild", "neu": "neutest"}.get(autotest.test, "playtest")).new())
 func _exit_tree() -> void: rig.w.finish()
 func load_cfg() -> void:
 	var c := ConfigFile.new(); if c.load("user://einstellungen.cfg") != OK: return
-	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); fill = c.get_value("a", "auffuellen", true); sens = c.get_value("a", "sens", 1.0); fp = c.get_value("a", "ichsicht", false); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "grafik", 1); quality.show_fps = c.get_value("a", "fps", true); quality.r.h = c.get_value("a", "hoehe", 1080.0)
+	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); fill = c.get_value("a", "auffuellen", true); sens = c.get_value("a", "sens", 1.0); fp = c.get_value("a", "ichsicht", false); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "grafik", 1); quality.show_fps = c.get_value("a", "fps", true); quality.r.h = c.get_value("a", "hoehe", 1080.0); devon = c.get_value("a", "dev", false); Tasten.load_cfg(c)
 func save_cfg() -> void:
-	var c := ConfigFile.new(); for k in [["name", my_name], ["team", my_team], ["skill", skill], ["auffuellen", fill], ["sens", sens], ["ichsicht", fp], ["vol", vol], ["grafik", gfx], ["fps", quality.show_fps], ["hoehe", quality.r.h if gfx == 1 else 1080.0]]: c.set_value("a", k[0], k[1])
+	var c := ConfigFile.new(); for k in [["name", my_name], ["team", my_team], ["skill", skill], ["auffuellen", fill], ["sens", sens], ["ichsicht", fp], ["dev", devon], ["vol", vol], ["grafik", gfx], ["fps", quality.show_fps], ["hoehe", quality.r.h if gfx == 1 else 1080.0]]: c.set_value("a", k[0], k[1])
+	Tasten.save_cfg(c)
 	c.save("user://einstellungen.cfg")
 func apply_cfg() -> void: AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, vol))); quality.apply(gfx, view)
 func _clear() -> void:
@@ -40,7 +42,7 @@ func to_menu(msg := "") -> void:
 func fail(why: String) -> void: to_menu(why)
 func play(online := false) -> void:
 	_clear(); var q := Sim.new(); q.my_peer = 1; var pl: Array = [{"peer": 1, "name": my_name, "team": my_team}]; if online: pl.append_array(net.lobby_players())
-	q.start(randi(), pl, skill, fill); _world(q); me = s.chrs.filter(func(c): return c.peer == 1)[0]; _begin(); net.s = null
+	q.start(randi(), pl, skill, fill); q.dev = devon; _world(q); me = s.chrs.filter(func(c): return c.peer == 1)[0]; _begin(); net.s = null
 	if online: net.begin(s)
 # Aus einer Runde allein ein Spiel machen, dem Freunde beitreten können
 func open_online() -> void:
@@ -78,23 +80,26 @@ func _client_ev(evs: Array) -> void:
 				if c == me: c.pos = e[2]; c.roof = e[3]; c.lp = e[4]; c.vel = e[5]; c.climb = 0; c.roll = 0
 				net.target.erase(e[1])
 			"knock": s.apply_knock(s.chrs[e[1]], e[2])
+			"luke": if e[1] == me.id: s.up_hatch(me, s.vehs[e[2]])
+			"devpos": var w: Veh = s.vehs[e[1]]; w.pos = e[2]; w.yaw = e[3]; w.vel = Vector2.ZERO; net.vtarget.erase(e[1])
 			"respawn": s.vehs[e[1]].pos = s.vehs[e[1]].home; s.vehs[e[1]].yaw = s.vehs[e[1]].home_yaw; net.vtarget.erase(e[1])
 func key(k: Key) -> bool: return Input.is_physical_key_pressed(k)
+func act(a: String) -> bool: return Tasten.down(a)
 func aim_point() -> Vector3:
 	var o := cam.global_position; var d := -cam.global_basis.z; var skip := 0.05 if ego >= 0 or fpnow() else maxf(0.2, (me.pos + Vector3(0, 1.4, 0) - o).dot(d)); var h := s.trace(o + d * skip, d, 150.0, me); return h.p
 func aim_dir() -> Vector3: return (aim_point() - s.muzzle(me)).normalized()
 func _input_tick(dt: float) -> void:
 	var f := 0.0; var r := 0.0; var ok := not ui_open() and me.alive
-	if ok: f = float(key(KEY_W) or key(KEY_UP)) - float(key(KEY_S) or key(KEY_DOWN)); r = float(key(KEY_D) or key(KEY_RIGHT)) - float(key(KEY_A) or key(KEY_LEFT))
+	if ok: f = float(act("vor") or key(KEY_UP)) - float(act("back") or key(KEY_DOWN)); r = float(act("rechts") or key(KEY_RIGHT)) - float(act("links") or key(KEY_LEFT))
 	if autotest.has("test") and has_meta("bot_in"): var bi: Dictionary = get_meta("bot_in"); f = bi.get("f", 0.0); r = bi.get("r", 0.0)
-	var lmb := ok and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED; var rmb := ok and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or key(KEY_ALT))
+	var lmb := ok and act("fire") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED; var rmb := ok and (act("aim") or key(KEY_ALT))
 	if autotest.has("test") and has_meta("bot_in"): lmb = get_meta("bot_in").get("fire", false); rmb = get_meta("bot_in").get("aim", false)
 	me.fire = false; hot_t = maxf(0, hot_t - dt); me.thr = 0; me.steer = 0; me.hb = false; me.nitro = false
 	if not me.alive: me.mv = Vector3.ZERO; return
 	if me.veh >= 0:
 		me.mv = Vector3.ZERO
 		if me.seat == 0:
-			me.thr = f; me.steer = r; me.hb = ok and key(KEY_SPACE); me.nitro = ok and key(KEY_SHIFT); if f != 0 or r != 0 or me.hb: hud.did("drive")
+			me.thr = f; me.steer = r; me.hb = ok and act("jump"); me.nitro = ok and act("sprint"); if f != 0 or r != 0 or me.hb: hud.did("drive")
 			me.yaw = s.vehs[me.veh].yaw; me.pitch = 0; me.aim = false
 		else:
 			me.yaw = lerp_angle(me.yaw, yaw, 0.5); me.pitch = pitch; me.aim = me.seat == 2
@@ -105,8 +110,9 @@ func _input_tick(dt: float) -> void:
 			if lmb and s.gunner(me) or (lmb and s.vehs[me.veh].kind == "moped"): _fire()
 		return
 	var fw := D.fwd(yaw); var rt := D.right(yaw); me.mv = (fw * f + rt * r).limit_length(1.0)
-	me.sprint = ok and key(KEY_SHIFT) and f > 0; if autotest.has("test") and has_meta("bot_in"): me.sprint = get_meta("bot_in").get("sprint", false)
-	me.aim = rmb and me.carry.is_empty()
+	me.sprint = ok and act("sprint") and f > 0; if autotest.has("test") and has_meta("bot_in"): me.sprint = get_meta("bot_in").get("sprint", false)
+	me.aim = rmb and me.carry.is_empty() and me.held == ""
+	if me.dv & 2: me.fly = float(ok and act("jump")) - float(ok and act("duck")); me.sprint = ok and act("sprint")
 	if me.inside():
 		me.yaw = yaw; me.pitch = pitch; me.sprint = false; if me.mv.length() > 0.1: hud.did("inwalk")
 	if me.aim: me.sprint = false
@@ -144,6 +150,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not ui_open(): capture(true); return
 		if ui_open(): return
 		if not me.alive: watch += 1; return
+		if not e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: press(-e.button_index)
 	if e is InputEventKey and e.pressed and not e.echo: press(e.physical_keycode)
 func flavs() -> Array:
 	if me.veh < 0: return []
@@ -156,7 +163,11 @@ func _glance(dt: float, fr: Transform3D) -> void:
 	var d := (fr * glance - cam.global_position).normalized(); var ty := D.yaw_of(d); var tp := asin(clampf(d.y, -1, 1))
 	yaw = lerp_angle(yaw, ty, 1 - exp(-16 * dt)); pitch = lerpf(pitch, tp, 1 - exp(-16 * dt)); look_t = 0.0
 	if absf(angle_difference(yaw, ty)) + absf(pitch - tp) < 0.015: glance = Vector3.INF
-func press(k: Key) -> void:
+# Was die Aktion hier bewirkt (Leertaste): im Wagen aufstehen, aufs Dach
+func opt_key(a: String) -> Dictionary:
+	for q in s.options(me): if q.get("key", "") == a: return q
+	return {}
+func press(k: int) -> void:
 	if k == KEY_ESCAPE:
 		if hud.panel: hud.close_panel(); capture(true)
 		elif menu.visible:
@@ -165,53 +176,61 @@ func press(k: Key) -> void:
 		return
 	if menu.visible: return
 	if hud.panel:
-		if k in [KEY_E, KEY_F, KEY_TAB]: hud.close_panel(); capture(true)
+		if k in [KEY_E, KEY_F, KEY_TAB] or Tasten.of(k) in ["use", "use2", "dev"]: hud.close_panel(); capture(true)
 		elif k >= KEY_1 and k <= KEY_9: hud.panel_key(k - KEY_1)
 		return
-	if k == KEY_M or k == KEY_TAB: hud.bigmap = not hud.bigmap; return
-	if k == KEY_P and s.time > D.POLICE_VOTE and not s.police: cmd(["vote"]); return
-	if not me.alive: if k == KEY_SPACE: watch += 1
+	var a := Tasten.of(k)
+	if a == "map" or k == KEY_TAB: hud.bigmap = not hud.bigmap; return
+	if a == "vote" and s.time > D.POLICE_VOTE and not s.police: cmd(["vote"]); return
+	if not me.alive: if a == "jump": watch += 1
 	if not me.alive: return
-	match k:
-		KEY_E, KEY_F:
+	match a:
+		"use", "use2":
 			if not me.act.is_empty() and not D.ITEMS.has(me.act.k): cmd(["cancel"]); return
-			var o := s.options(me); var i := 0 if k == KEY_E else 1
+			var o := s.options(me).filter(func(q): return not q.has("key")); var i := 0 if a == "use" else 1
 			if i < o.size() and o[i].get("hide", false): return
 			if i < o.size(): cmd(["act", o[i].k, o[i].get("a")]); hud.did(o[i].k)
-		KEY_SPACE: if me.veh < 0: me.jump = true
-		KEY_CTRL: me.dodge()
-		KEY_C:
+		"jump":
+			var q := opt_key("jump")
+			if q.size():
+				if me.act.is_empty(): cmd(["act", q.k, q.get("a")]); hud.did("steh")
+			elif me.veh < 0 and not (me.dv & 2): me.jump = true
+		"roll": me.dodge()
+		"duck" when me.dv & 2: pass
+		"duck":
 			if me.sprint and me.mv.length() > 0.1: me.dodge()
 			elif me.veh < 0 and not me.inside() and me.climb <= 0 and me.roll <= 0: me.duck = not me.duck; hud.did("duck")
-		KEY_R when selling():
+		"reload" when selling():
 			var l := s.at_front(s.vehs[me.veh]); var om: Array = s.cust.filter(func(k): return k.veh == me.veh and k.st == 1 and k.odd == "oma2")
 			if l.size() or om.size(): cmd(["away", theke.tgt.a if theke.tgt.get("k", "") == "cust" else l[0].id if l.size() else om[0].id])
-		KEY_X when selling(): theke.reset(); snd.ui("whoosh", -8)
-		KEY_R: cmd(["reload"])
-		KEY_V when me.veh >= 0: if s.box_of(me) >= 0 and not me.at_window(): outview = not outview; hud.blink = 1.0; snapcam = true
-		KEY_V:
+		"drop" when selling(): theke.reset(); snd.ui("whoosh", -8)
+		"reload": cmd(["reload"])
+		"view" when me.veh >= 0: if s.box_of(me) >= 0 and not me.at_window(): outview = not outview; hud.blink = 1.0; snapcam = true
+		"view":
 			if me.inside(): cmd(["melee"])
 			else: fp = not fp; hud.did("sicht"); hud.blink = 0.7; snapcam = true; save_cfg()
-		KEY_G: hot_t = 0.6; me.yaw = yaw; cmd(["bomb", (-cam.global_basis.z)])
-		KEY_X: cmd(["drop"])
-		KEY_J: cmd(["trap"])
-		KEY_H: if me.veh >= 0: cmd(["horn"])
-		KEY_Q:
-			# Im Eiswagen: Steuer oder Dach -> aufstehen, hinten -> ans Fenster, Fenster -> ans Steuer
+		"bomb": hot_t = 0.6; me.yaw = yaw; cmd(["bomb", (-cam.global_basis.z)])
+		"drop": cmd(["drop"])
+		"trap": cmd(["trap"])
+		"horn": if me.veh >= 0: cmd(["horn"])
+		"melee":
+			# Im Eiswagen: ans Fenster, vom Fenster ans Steuer
 			if me.inside() and s.vehs[me.roof].team == me.team:
 				if me.carry.is_empty(): cmd(["seat", 1])
-				else: hud.toast("Erst ablegen (X), dann ans Fenster.", Color("ffd23c"))
-			elif me.veh >= 0 and s.vehs[me.veh].kind == "truck" and not me.at_window(): cmd(["act", "back", null])
+				else: hud.toast("Erst ablegen (%s), dann ans Fenster." % Tasten.title("drop"), Color("ffd23c"))
+			elif me.veh >= 0 and s.vehs[me.veh].kind == "truck" and not me.at_window(): cmd(["seat", 1])
 			elif me.veh < 0: me.yaw = yaw if hot_t > 0 or fpnow() else me.yaw; cmd(["melee"])
 			elif me.veh >= 0: cmd(["seat", -1 if s.vehs[me.veh].kind != "truck" else 0 if s.vehs[me.veh].seats[0] < 0 or s.chrs[s.vehs[me.veh].seats[0]].peer == 0 else 2])
-		KEY_B when selling():
+		"eat" when selling():
 			if not theke.ready(): hud.toast("Mach dir erst ein Eis, dann kannst du es essen.", Color("ffd23c"))
 			elif theke.f == s.vehs[me.veh].sig: hud.toast("Euer Signature-Eis ist nur für Kunden.", Color("ffd23c"))
 			else: cmd(["eat", theke.f]); theke.reset()
-		KEY_T: hud.orders()
-		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7:
-			if selling(): glance = Theke.tub_at(mini(k - KEY_1, maxi(0, flavs().size() - 1)))
-			elif k <= KEY_4: cmd(["item", k - KEY_1])
+		"orders": hud.orders()
+		"music": if me.veh >= 0 and s.vehs[me.veh].kind == "truck": cmd(["music"])
+		"heal": cmd(["heal"])
+		"dev": if s.dev: hud.dev_panel()
+		"item1", "item2", "item3", "item4": if not selling(): cmd(["item", int(a.right(1)) - 1])
+	if selling() and k >= KEY_1 and k <= KEY_7: glance = Theke.tub_at(mini(k - KEY_1, maxi(0, flavs().size() - 1)))
 func pause() -> void: capture(false); menu.open("pause"); paused = not net.online()
 func resume() -> void: paused = false; menu.close(); capture(true); save_cfg(); apply_cfg()
 func _notification(w: int) -> void:
@@ -227,25 +246,28 @@ func _ego_cam(dt: float, id: int) -> void:
 	var w: VehView = view.vv[id]; var fr := w.frame(); var vy := w.rotation.y; var seat := me.seat if me.veh >= 0 else -1
 	if ego != id or egoseat != seat:
 		var was := egoseat if ego == id else -9
-		if ego != id or seat != -1: yaw = vy - (PI / 2 if seat in [1, 3] else 0.0); pitch = -0.55 if seat in [1, 3] else -0.12; theke.reset(); glance = Vector3.INF
+		# Wer durch die Hecktür hereinläuft, schaut weiter dahin, wohin er geschaut hat
+		if seat != -1 or (ego != id and me.lp.z < 2.9): yaw = vy - (PI / 2 if seat in [1, 3] else 0.0); pitch = -0.55 if seat in [1, 3] else -0.12
+		theke.reset(); glance = Vector3.INF
 		if ego != id or absi(seat - was) > 0: hud.blink = 1.0
 		ego = id; egoseat = seat; vyl = vy; snapcam = true; look_t = 0.0
 	yaw = wrapf(yaw + wrapf(vy - vyl, -PI, PI), -PI, PI); vyl = vy; var v: Veh = s.vehs[id]
 	recoil = maxf(0, recoil - dt * 0.25); if recoil > 0: pitch -= dt * 0.2
-	var eye := Vector3(-0.54, 2.45, -1.3); var want := 74.0; backt = lerpf(backt, 1.0 if key(KEY_C) and seat >= 0 and not ui_open() or has_meta("bot_back") else 0.0, 1 - exp(-14 * dt))
+	var eye := Vector3(-0.54, 2.45, -1.3); var want := 74.0; backt = lerpf(backt, 1.0 if act("duck") and seat >= 0 and not ui_open() or has_meta("bot_back") else 0.0, 1 - exp(-14 * dt))
+	if seat == Veh.BEI: eye = Vector3(0.62, 2.45, -1.3)
 	if seat == 0:
 		if look_t > 1.6 and v.speed() > 2 and backt < 0.1: yaw = lerp_angle(yaw, vy, 1 - exp(-3.0 * dt)); pitch = lerpf(pitch, -0.12, 1 - exp(-2 * dt))
 		want = 76 + clampf(v.speed() * 0.45, 0, 13) + (7 if v.boosting else 0)
 	elif seat in [1, 3]: eye = Vector3(0.36, 2.3, s.seat_pos(v, seat).z); want = 74
-	else: eye = me.lp + Vector3(0, 1.52 + 0.035 * absf(sin(vm.bob)), 0); want = 58 if me.aim else 76
+	elif seat == -1: eye = me.lp + Vector3(0, 1.52 + 0.035 * absf(sin(vm.bob)), 0); want = 58 if me.aim else 76
 	var rel := wrapf(yaw - vy, -PI, PI); var look := rel + PI * backt * (1.0 if rel <= 0 else -1.0)
-	if seat == 0: eye = eye.lerp(Vector3(0.28, 2.3, -0.85), smoothstep(1.7, 2.7, absf(rel) if backt < 0.5 else PI))   # zum Umdrehen in den Durchgang lehnen
+	if seat in [0, Veh.BEI]: eye = eye.lerp(Vector3(0.28, 2.3, -0.85), smoothstep(1.7, 2.7, absf(rel) if backt < 0.5 else PI))   # zum Umdrehen in den Durchgang lehnen
 	look_t += dt; campos = eye if snapcam or seat == -1 else campos.lerp(eye, 1 - exp(-16 * dt)); snapcam = false
 	cam.global_transform = Transform3D(fr.basis * Basis.from_euler(Vector3(pitch if backt < 0.5 else -0.12, look, 0)), fr * rig.head(fr, campos, id)); dist = 0
 	fov = lerpf(fov, want, 1 - exp(-10 * dt)); _punch(dt); _shake(0.6)
 	var win := seat in [1, 3]
 	if win:
-		var on := not ui_open() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or not ui_open() and not v.sell.is_empty() and key(KEY_E) or has_meta("bot_press")
+		var on := not ui_open() and act("fire") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or not ui_open() and not v.sell.is_empty() and act("use") or has_meta("bot_press")
 		_glance(dt, fr); theke.update(dt, self, v, fr, on and backt < 0.3)
 	rig.fade(cam.global_position, me.id, true, id); vm.wheel = w.steer.global_transform if seat == 0 else null; vm.update(dt, me, backt < 0.3, win, yaw, pitch, theke)
 func _punch(dt: float) -> void: dt = minf(dt, 0.04); fkv += (-fk * 420 - fkv * 26) * dt; fk = clampf(fk + fkv * dt, -8, 9); cam.fov = clampf(fov + fk, 15, 110)
@@ -276,7 +298,8 @@ func _camera(dt: float, a: float) -> void:
 	if ev >= 0: vm.scale = Vector3.ONE
 	if ev >= 0: hud.watching = null; view.set_meta("seat", me.seat); _ego_cam(dt, ev); return
 	if ego >= 0:
-		if me.alive and me.veh < 0 and me.roof < 0: yaw = s.vehs[ego].yaw + PI * 0.62; pitch = -0.12
+		var el: Vector3 = s.vehs[ego].to_local(me.pos)
+		if me.alive and me.veh < 0 and me.roof < 0 and el.z < s.vehs[ego].hl: yaw = s.vehs[ego].yaw + PI * (0.5 if el.x < 0 else -0.5); pitch = -0.12   # neben der Tür: vom Wagen weg schauen
 		elif me.veh >= 0: yaw = s.vehs[ego].yaw
 		ego = -1; egoseat = -9; hud.blink = 1.0; snapcam = true; vm.visible = false; campos = Vector3.ZERO
 	if not fpnow(): vm.visible = false

@@ -123,6 +123,19 @@ func orders() -> void:
 		var b := Ui.button("%d  %s" % [pkeys.size() + 1, q[0]], Color("ffe3a8"), 24)
 		var f := func(): main.cmd(["order", q[1]]); toast("Befehl: " + q[0]); close_panel(); main.capture(true)
 		b.pressed.connect(f); pkeys.append(f); c.add_child(b)
+# Entwickler-Menü (dev.gd): bleibt offen, bis man es schließt
+var devpage := "Ich"
+func dev_panel() -> void:
+	pk = "dev"; var pg := Dev.pages(s, me); var c := _frame("Entwickler-Menü", 980); var tabs := HBoxContainer.new(); tabs.add_theme_constant_override("separation", 8); c.add_child(tabs)
+	for k in pg:
+		var b := Ui.button(k, Ui.PINK if k == devpage else Color("e6d6c0"), 20); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): devpage = k; dev_panel()); tabs.add_child(b)
+	var g := GridContainer.new(); g.columns = 3; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); c.add_child(g)
+	for q in pg[devpage]:
+		var b := Ui.button(q[0], Ui.MINT if q[0].ends_with("  AN") else Color("ffe3a8"), 18); b.custom_minimum_size = Vector2(308, 52); g.add_child(b)
+		var f := func(): main.cmd(["dev"] + q.slice(1)); _redev()
+		b.pressed.connect(f); pkeys.append(f)
+	c.add_child(Ui.label("Wirkt sofort, auch bei Mitspielern.  %s schließt.  Beim Fliegen: %s hoch, %s runter, %s schnell." % [Tasten.title("dev"), Tasten.title("jump"), Tasten.title("duck"), Tasten.title("sprint")], 16, Color("7a5a5a")))
+func _redev() -> void: await get_tree().create_timer(0.1 if s.host else 0.25).timeout; if panel and pk == "dev": dev_panel()
 func finish() -> void:
 	main.snd.ui("take" if s.winner == me.team else "lost", 3); main.snd.play_music("menu", -9); await get_tree().create_timer(3.5).timeout
 	if main.mode != "game" or main.s != s: return

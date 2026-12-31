@@ -26,6 +26,8 @@ var heat := 0.0
 var melee_t := 0.0
 var bombs := 1
 var items: Array = ["pills"]
+var held := ""               # Sache aus der Tasche, die man gerade in der Hand hat
+var dv := 0                  # Entwicklermodus: 1 unverwundbar, 2 fliegt, 4 endlos Munition
 var carry := {}             # {k: tub/corpse, a: Sorte oder Figur, n: Portionen}
 var act := {}               # {k, a, t, d}
 var roll := 0.0
@@ -41,11 +43,12 @@ var climb_to := Vector3.ZERO
 var land := 0.0
 var duck := false            # geduckt: kleiner, langsamer, genauer
 var jbuf := 0.0              # Sprung kurz vor dem Aufkommen gedrückt
-var climb_d := 0.45; var climb_a := Vector3.ZERO; var climb_v := Vector3.ZERO   # Hochziehen an Zaun, Mauer oder Kiste
+var climb_d := 0.45; var climb_a := Vector3.ZERO; var climb_v := Vector3.ZERO; var climb_m := Vector3.ZERO; var climb_e := Vector3.ZERO   # Hochziehen an Zaun, Mauer oder Kiste
 var kills := 0; var deaths := 0; var revives := 0; var served := 0
 var bot: RefCounted = null
 var guest := ""; var gk := ""; var mark := -1; var first := -1; var gt := 0.0   # Gäste, siehe gaeste.gd
 var net_t := 0.0
+var drin := -1                # fremder Wagen, in dem man gerade steckt (zum Melden, nur beim Gastgeber)
 # Eingaben
 var mv := Vector3.ZERO
 var sprint := false
@@ -87,10 +90,12 @@ func step(dt: float, s) -> void:
 	cool = maxf(0, cool - dt); melee_t = maxf(0, melee_t - dt); land = maxf(0, land - dt)
 	if not alive or veh >= 0 or inside(): duck = false
 	if not alive or veh >= 0: return
+	if dv & 2: _fly(dt, s); return
 	if climb > 0.0 and roof < 0:
 		# erst hoch, dann hinüber, Schwung bleibt erhalten
 		climb -= dt; var k := 1.0 - clampf(climb / climb_d, 0, 1); var old_ := pos
-		pos = Vector3(climb_a.x, 0, climb_a.z).lerp(Vector3(climb_to.x, 0, climb_to.z), smoothstep(0.5, 1.0, k)) + Vector3(0, lerpf(climb_a.y, climb_to.y, smoothstep(0.0, 0.72, k)), 0); vel = (pos - old_) / maxf(dt, 0.001); jump = false; grounded = false
+		var hoch := climb_to.y - climb_a.y > 1.6   # ganz hoch: erst an die Wand heran, dann senkrecht hinauf, dann hinüber
+		pos = climb_a.lerp(climb_m, smoothstep(0.0, 0.22, k)).lerp(climb_to, smoothstep(0.7 if hoch else 0.5, 1.0, k)); pos.y = lerpf(climb_a.y, climb_to.y, smoothstep(0.06 if hoch else 0.0, 0.84 if hoch else 0.72, k)); vel = (pos - old_) / maxf(dt, 0.001); jump = false; grounded = false
 		if climb <= 0.0: climb = 0.0; pos = climb_to; vel = climb_v; air = 0
 		return
 	if climb > 0.0:
@@ -105,8 +110,13 @@ func step(dt: float, s) -> void:
 		var v = s.vehs[roof]
 		if v.dead: roof = -1; grounded = false; return
 		if inside():
-			lp = Veh.room(lp + want.limit_length(3.6).rotated(Vector3.UP, -v.yaw) * dt)
-			_gang(s, v)
+			# Menschen drücken die Hecktür beim Rauslaufen auf, Bots nehmen den kurzen Weg (act "exit")
+			var was := lp; var ext: float = v.door_end() if peer != 0 else 0.0
+			lp = Veh.room(lp + want.limit_length(3.6).rotated(Vector3.UP, -v.yaw) * dt, 0.24, ext)
+			_gang(s, v, ext)
+			if lp.z > 3.3 and lp.z > was.z and not s.door_free(v, lp, self): lp = Veh.room(Vector3(lp.x, 0, was.z), 0.24, ext)
+			if ext > 0.0 and lp.z >= ext - 0.01:
+				pos = v.to_world(lp); pos.y = s.city.floor_y(Vector3(pos.x, 0.3, pos.z)); roof = -1; vel = v.vel3() * 0.6 + want; grounded = true; jump = false; return
 			pos = v.to_world(lp); vel = v.vel3() + want.limit_length(3.6); grounded = true; jump = false; roll = 0.0
 			return
 		var l: Vector3 = lp + want.rotated(Vector3.UP, -v.yaw) * dt
@@ -149,6 +159,7 @@ func step(dt: float, s) -> void:
 			if pos.y + 1.8 > ce: pos.y = maxf(old.y, ce - 1.8); vel.y = 0.0
 		_walls(was, r, s)
 		if near.is_empty(): continue
+		if peer != 0 and pos.y < 0.9: for v in near: if _tuer(v, want, dt / n, s): return
 		for v in near:
 			var h: float = v.top_at(v.to_local(pos)) if not v.dead else -1.0
 			if h > 0.0 and vel.y <= 0.0 and fy >= h - 0.35 and pos.y <= h + 0.05:
@@ -180,6 +191,16 @@ func _walls(was: Vector3, r: float, s) -> void:
 		q = w; var u: Vector3 = s.city.push(was, r, pos.y, 1.8, st)
 		if absf(u.x - was.x) + absf(u.z - was.z) < 0.03: q = was
 	pos.x = q.x; pos.z = q.z
+# Gegen die Hecktür laufen heißt einsteigen: Bei eigenen und herrenlosen Wagen geht sie von selbst auf, bei fremden nur, wenn sie schon offen steht
+func _tuer(v: Veh, want: Vector3, dt: float, s) -> bool:
+	if v.kind != "truck" or v.dead or v.speed() > 5.0 or not (v.opens_for(team) or v.door > s.time): return false
+	var l := v.to_local(pos); var w := want.rotated(Vector3.UP, -v.yaw); var e := v.door_end()
+	if w.z > -0.6 or l.z > e or l.z < v.hl - 0.1 or l.x < -0.95 or l.x > 1.2: return false
+	if l.x < Veh.TUER[0] + 0.06 or l.x > Veh.TUER[1] - 0.06:
+		# knapp daneben: ein bisschen zur Öffnung hin führen
+		if absf(w.x) < 2.5: l.x = move_toward(l.x, 0.12, dt * 2.5); var q := v.to_world(l); pos.x = q.x; pos.z = q.z
+		return false
+	roof = v.id; lp = Veh.room(Vector3(l.x, 0, minf(l.z, e - 0.03)), 0.24, e); pos = v.to_world(lp); vel = v.vel3() + want.limit_length(3.6); grounded = true; duck = false; jump = false; jbuf = 0.0; roll = 0.0; return true
 # aus allen Wagen in der Nähe herausschieben
 func _out(near: Array, r: float) -> bool:
 	var hit := false
@@ -205,15 +226,15 @@ func _crowd(s) -> bool:
 		pos.x += d.x * p - d.y * p * 0.5; pos.z += d.y * p + d.x * p * 0.5; hit = true
 	return hit
 # Hinten im Eiswagen: Der Gang ist schmal, deshalb weicht man vor allem zur Seite aus
-func _gang(s, v: Veh) -> void:
+func _gang(s, v: Veh, ext := 0.0) -> void:
 	for o in s.chrs:
-		if o == self or not o.alive or (o.roof != v.id and o.veh != v.id) or s.box_of(o) != v.id or o.seat == 0: continue
+		if o == self or not o.alive or (o.roof != v.id and o.veh != v.id) or s.box_of(o) != v.id or o.seat in [0, Veh.BEI]: continue
 		var ol: Vector3 = v.to_local(o.pos); var dx := lp.x - ol.x; var dz := lp.z - ol.z; var l := sqrt(dx * dx + dz * dz)
 		if l >= 0.5: continue
 		var k := 1.0 if o.veh >= 0 else _yield(o); var p := (0.5 - l) * k; if k == 0.0: continue
 		var sg := signf(dx) if absf(dx) > 0.05 else (1.0 if id > o.id else -1.0)
 		if l > 0.01: lp.x += dx / l * p; lp.z += dz / l * p
-		lp.x += sg * p * 0.8; lp = Veh.room(lp)
+		lp.x += sg * p * 0.8; lp = Veh.room(lp, 0.24, ext)
 # Oben auf dem Dach stehen Kegel und Kanonen
 func _roof_push(l: Vector3, v: Veh, s) -> Vector3:
 	if v.kind == "truck":
@@ -248,11 +269,20 @@ func _jump(base: Vector3, s) -> void:
 			goal = near; vel.x = (goal.x - pos.x) / t; vel.z = (goal.z - pos.z) / t
 # Vor einem Hindernis zwischen Knie und Reichweite: hochziehen. Dünne Zäune überklettert man in einem Zug
 func _mantle(s) -> bool:
-	var d := mv.normalized() if mv.length() > 0.1 else D.fwd(yaw); var c: City = s.city
+	var d := mv.normalized() if mv.length() > 0.1 else D.fwd(yaw)
+	if _pull(s, d, 1.75): return true
+	return peer != 0 and _pull(s, d, 2.85)   # Container, Garagen und Hütten: nur Menschen, Bots fänden nicht wieder herunter
+func _pull(s, d: Vector3, reach: float) -> bool:
+	var c: City = s.city
 	for i in 5:
-		var q := pos + d * (0.5 + i * 0.16); var h: float = c.floor_y(Vector3(q.x, pos.y + 1.75, q.z), 0.0)
+		var q := pos + d * (0.5 + i * 0.16); var h: float = c.floor_y(Vector3(q.x, pos.y + reach, q.z), 0.0)
 		if h < pos.y + 0.55: continue
-		if h > 2.35: return false   # Hausdächer bleiben tabu
+		if h > (2.35 if reach < 2.0 else 5.05): return false   # Hausdächer bleiben tabu
+		if h - pos.y > 2.1:
+			# Bäume, Laternen und Säulen sind zu schmal zum Draufstehen
+			for w in [Vector2(0.45, 0.35), Vector2(-0.45, 0.35), Vector2(0, 1.2)]:
+				var x: Vector3 = q + d * w.y + Vector3(-d.z, 0, d.x) * w.x
+				if absf(c.floor_y(Vector3(x.x, h, x.z), 0.0) - h) > 0.1: return false
 		var goal := Vector3(q.x, h, q.z) + d * 0.3; var over := pos + d * (0.5 + i * 0.16 + 1.15); var fl: float = c.floor_y(Vector3(over.x, h, over.z), 0.3)
 		var thin := fl < h - 0.4 and _fits(c, Vector3(over.x, h, over.z))
 		if thin: goal = Vector3(over.x, h + 0.02, over.z)
@@ -261,8 +291,15 @@ func _mantle(s) -> bool:
 		for y in [0.3, 1.0, 1.6]: if c.ray(Vector3(o.x, h + y, o.z), w / l, l + 0.25) < l + 0.2: return false
 		if c.ceil_y(pos, pos.y + 1.8) < h + 1.8: return false
 		for v in s.vehs: if v.pos.distance_squared_to(goal) < 40.0 and not v.dead and v.top_at(v.to_local(goal)) > 0.0: return false
-		climb_d = 0.3 + 0.14 * (h - pos.y); climb = climb_d; climb_a = pos; climb_to = goal; climb_v = d * (speed() * 0.85 if mv.length() > 0.1 else 1.0); grounded = false; jbuf = 0.0; duck = false; air = 0; return true
+		climb_d = 0.3 + 0.14 * (h - pos.y) if h - pos.y < 1.6 else 0.4 + 0.19 * (h - pos.y); climb = climb_d; climb_a = pos; climb_m = pos + d * i * 0.16; climb_m.y = pos.y; climb_e = Vector3(climb_m.x, h, climb_m.z) + d * 0.42; yaw = D.yaw_of(d) if h - pos.y > 1.6 else yaw; climb_to = goal; climb_v = d * (speed() * 0.85 if mv.length() > 0.1 else 1.0); grounded = false; jbuf = 0.0; duck = false; air = 0; return true
 	return false
+# Entwicklermodus: durch die Gegend fliegen, auch durch Wände
+func _fly(dt: float, s) -> void:
+	if inside() or roof >= 0: pos = s.vehs[roof].to_world(lp); roof = -1
+	climb = 0.0; roll = 0.0; grounded = true; duck = false; jump = false; air = 0.0
+	vel = vel.lerp((mv + Vector3(0, fly, 0)) * (32.0 if sprint else 13.0), 1.0 - exp(-10.0 * dt)); pos += vel * dt; pos.y = clampf(pos.y, 0.0, 90.0)
+	pos.x = clampf(pos.x, -195, 195); pos.z = clampf(pos.z, -195, 195)
+var fly := 0.0
 func _fits(c: City, q: Vector3) -> bool:
 	var w := c.push(q, 0.32, q.y, 1.8, 0.12); return absf(w.x - q.x) + absf(w.z - q.z) < 0.02 and c.ceil_y(q, q.y + 0.2) > q.y + 1.8
 func dodge() -> void:
