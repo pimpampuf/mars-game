@@ -82,30 +82,36 @@ func wagen() -> void:
 	ok(an.call(v, "counter").has("seat"), "Theke im eigenen Wagen: %s" % [an.call(v, "counter")]); ok(an.call(v, "fridge").has("truckmenu"), "Kühlschrank im eigenen Wagen")
 	ok(an.call(foe, "fridge").has("robtub"), "Kübel klauen im fremden Wagen"); ok(an.call(foe, "counter").has("robsig"), "Signature klauen"); steh(p1); await w(0.2)
 	var war := foe.seats.duplicate(); foe.seats[0] = -1; m.me.pos = foe.to_world(Vector3(-2.0, 0, -1.2)); m.me.roof = -1; var o: Array = s.options(m.me).map(func(q): return q.k); ok(o.has("steal"), "Wagen klauen am Fahrerhaus: %s" % [o]); foe.seats = war; steh(p1)
-# Ein Extraleben je Team: Mates können immer wiederbeleben, sind alle tot, kommt das Team genau einmal zurück
+# Viertel sind Leben: Mates können immer wiederbeleben, sind alle tot, kostet die Rückkehr ein Viertel
 func leben(ich: Chr, mate: Chr) -> void:
 	var s: Sim = m.s; var team: Array = s.chrs.filter(func(q): return q.team == 0); s.time = 200.0; var bots: Bots = s.bots; Engine.time_scale = 4.0
 	for q in s.chrs: q.boost = {}; q.act = {}; q.carry = {}
 	for q in s.chrs: if q.team != 0: q.cool = 1e6; q.melee_t = 1e6; q.bombs = 0   # Gegner sollen hier nicht dazwischenfunken
 	for runde in 2:
 		s.die(mate, null, "x"); await w(1.0); ok(not mate.alive and s.wipe[0] <= 0, "einer liegt, Team lebt"); mate.pos = s.city.spots[1].p; ich.items = []; ich.veh = -1; ich.roof = -1
-		ich.pos = mate.pos + Vector3(1, 0, 0); s.act(ich, "revive", mate.id); ok(ich.act.get("k", "") == "revive", "Mate belebt wieder"); ok(await until(func(): return mate.alive, 40), "steht wieder auf, Extraleben %s" % s.extra[0])
-		ok(s.extra[0] == (runde == 0), "Extraleben unverändert"); await w(0.3); await shot("leben%d" % runde); var d: int = s.districts(0)
+		ich.pos = mate.pos + Vector3(1, 0, 0); s.act(ich, "revive", mate.id); ok(ich.act.get("k", "") == "revive", "Mate belebt wieder"); ok(await until(func(): return mate.alive, 40), "steht wieder auf, Viertel %d" % s.districts(0))
+		ok(s.districts(0) == 1 - runde, "Viertel unverändert"); await w(0.3); await shot("leben%d" % runde); var d: int = s.districts(0)
 		for q in team: if q.alive: s.die(q, null, "x")
 		await w(2.0); await shot("tot%d" % runde)
-		if runde == 0: ok(not s.extra[0] and not s.out[0], "alle tot: Extraleben weg, nicht raus"); ok(s.districts(0) == maxi(0, d - 1), "ein Viertel weniger"); ok(await until(func(): return s.alive_n(0) == team.size(), 80), "alle zurück am Lager"); await w(1.0)
+		if runde == 0: ok(not s.out[0], "alle tot: nicht raus"); ok(s.districts(0) == maxi(0, d - 1), "ein Viertel weniger"); ok(await until(func(): return s.alive_n(0) == team.size(), 80), "alle zurück am Lager"); await w(1.0)
 		else: ok(s.out[0], "zweites Mal alle tot: raus"); await w(20.0); ok(s.alive_n(0) == 0, "niemand kommt zurück")
 	Engine.time_scale = 1.0
 func mitleben() -> void:
-	var s: Sim = m.s; steh(FERTIG); ok(await until(func(): return not m.me.alive, 10), "umgekippt"); ok(s.extra[0], "sieht Extraleben"); ok(await until(func(): return m.me.alive, 15), "von Mate wiederbelebt")
-	ok(await until(func(): return not s.extra[0], 10), "sieht: Extraleben weg"); await shot("tot"); ok(await until(func(): return m.me.alive, 15), "zurück am Lager"); ok(await until(func(): return s.out[0], 30), "sieht: Team ist raus"); await w(1.0); await shot("raus")
+	var s: Sim = m.s; steh(FERTIG); ok(await until(func(): return not m.me.alive, 10), "umgekippt"); ok(s.districts(0) == 1, "sieht ein Viertel"); ok(await until(func(): return m.me.alive, 15), "von Mate wiederbelebt")
+	ok(await until(func(): return s.districts(0) == 0, 10), "sieht: Viertel weg"); await shot("tot"); ok(await until(func(): return m.me.alive, 15), "zurück am Lager"); ok(await until(func(): return s.out[0], 30), "sieht: Team ist raus"); await w(1.0); await shot("raus")
 # Nur Bilder der Anzeigen: --role=bild --out=<Ordner>
 func bilder() -> void:
 	get_viewport().disable_3d = true; m.play(); await w(0.5); var s: Sim = m.s; var i := 0; var a := func(n: String) -> void: get_viewport().disable_3d = false; await w(0.2); await shot(n); get_viewport().disable_3d = true
 	quiet(s); var v: Veh = s.truck_of(0)
 	for j in s.city.shops.size(): if s.city.shops[j].kind == "markt": i = j; break
-	steh(s.city.shops[i].pos); m.hud.open_panel("markt", i); await a.call("laden"); m.hud.close_panel(); s.enter(m.me, v, 0); await w(0.5); await a.call("steuer"); v.cups = 2; await a.call("steuer_knapp"); s.leave(m.me); await w(0.3)
+	steh(s.city.shops[i].pos); m.hud.open_panel("markt", i); s.vorrat[i] = 1; m.hud.open_panel("markt", i); await a.call("laden"); m.hud.close_panel()
+	var we := i; for j in s.city.shops.size(): if s.city.shops[j].kind == "werkstatt": we = j
+	steh(s.city.shops[we].pos); v.pos = s.city.shops[we].pos + Vector3(3, 0, 0); v.parts = []; s.money[0] = 1200; m.hud.open_panel("werkstatt", we); await w(0.2)
+	for k in [2, 2, 3, 0]: m.hud.panel_key(k); await w(0.15)
+	await a.call("werkstatt"); m.hud.panel_key(7); await w(0.6); ok(v.parts.size() == 4 and m.hud.cart.is_empty(), "vier Teile auf einmal: %d" % v.parts.size()); m.hud.close_panel()
+	s.perk_n[0] = 1; m.hud.perk_panel(); await a.call("vorteil"); m.hud.panel_key(1); await w(0.3); ok(s.perks[0] == ["wagen"], "Vorteil gewählt"); s.perk_n[0] = 1; await a.call("leben"); s.perk_n[0] = 0
+	s.enter(m.me, v, 0); await w(0.5); await a.call("steuer"); v.cups = 2; await a.call("steuer_knapp"); s.leave(m.me); await w(0.3)
 	steh(s.city.spots[0].p); m.me.items = []; for k in ["pills", "defi", "medkit"]: s._give(m.me, k, 4 if k == "pills" else 1, m.me.pos)
-	m.me.carry = {"k": "tub", "a": "vanille", "n": 10}; s.extra[3] = false; m.set_meta("bot_in", {"f": 1.0, "sprint": true}); await w(0.5); await a.call("kuebel"); m.set_meta("bot_in", {}); m.me.carry = {}
+	m.me.carry = {"k": "tub", "a": "vanille", "n": 10}; m.set_meta("bot_in", {"f": 1.0, "sprint": true}); await w(0.5); await a.call("kuebel"); m.set_meta("bot_in", {}); m.me.carry = {}
 	for q in s.chrs: if q.team == 0: s.die(q, null, "x")
 	await w(1.5); await a.call("tot"); s.wipe[0] = 0.0; s.out[0] = true; await w(0.3); await a.call("raus")

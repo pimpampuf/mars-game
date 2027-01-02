@@ -436,7 +436,7 @@ func _row(e: Dictionary, sg: float) -> void:
 			if m == "h_villa":
 				for q in [-4.2, 4.2]: put("d_hedge", loc(c, yaw, q, -7.2), yaw); lbox(c, yaw, q, -7.2, 3, 0.7, 1.0)
 				if rng.randf() < 0.5: loot.append({"pos": loc(c, yaw, 4.6, -5.9), "rich": false})
-			elif m == "b_garage" and rng.randf() < 0.6: loot.append({"pos": loc(c, yaw, 0, -3.4), "rich": true})
+			elif m == "b_garage" and rng.randf() < 0.6: loot.append({"pos": loc(c, yaw, 0, -3.4), "rich": true, "gar": true})
 			break
 		if not ok: s += 1.2; continue
 		# auf der Innenseite einer Kurve rücken die Fronten zusammen, dort mehr Abstand auf der Straße
@@ -473,7 +473,7 @@ func _yard(d: int) -> void:
 			var p := _pt(d, r0, r1, 6.0, 3.4); if p == Vector3.INF: break
 			var yaw := rng.randf() * TAU; var f := loc(p, yaw, 0, -4.2)
 			if not roomy(p, yaw, 2.6, 3.0) or not clear(f, 1.0): continue
-			place("b_garage", p, yaw, 4.6, 5.2, 3.1, [Color(WALLS[d][1])], false); loot.append({"pos": f, "rich": true}); break
+			place("b_garage", p, yaw, 4.6, 5.2, 3.1, [Color(WALLS[d][1])], false); loot.append({"pos": f, "rich": true, "gar": true}); break
 	for i in (3 if d == 4 else 9):
 		var p := _pt(d, r0, r1, 3.0, 1.0); if p != Vector3.INF: loot.append({"pos": p, "rich": i % 5 == 0})
 	for i in (90 if d == 3 else 10 if d == 4 else 12 if d in [2, 8] else 38):

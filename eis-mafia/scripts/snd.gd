@@ -26,9 +26,9 @@ func play_music(n: String, db := -10.0) -> void:
 	if n == "": music.stop(); return
 	if lib.has(n) and (music.stream != lib[n] or not music.playing): music.stream = lib[n]; music.volume_db = db; music.play()
 func update(view: View) -> void:
-	var cp := view.cam.global_position
+	var cp := view.cam.global_position; var loud: bool = s.teams_left() <= D.LOUD_N   # wenige Teams: Verkaufsmusik doppelt so weit
 	for v in s.vehs:
-		var run: bool = not v.dead and (v.seats[0] >= 0 or (v.kind == "cool")); var mel: bool = v.kind == "truck" and not v.dead and not v.sell.is_empty() and v.team >= 0 and v.team < D.N; var near = v.pos.distance_squared_to(cp) < 12000
+		var run: bool = not v.dead and (v.seats[0] >= 0 or (v.kind == "cool")); var mel: bool = v.kind == "truck" and not v.dead and not v.sell.is_empty() and v.team >= 0 and v.team < D.N; var near = v.pos.distance_squared_to(cp) < (48000 if loud and mel else 12000)
 		if near and (run or mel or (v.kind == "police" and run)):
 			if not veh.has(v.id):
 				var q := {}; for k in ["e", "m", "d"]: var p := AudioStreamPlayer3D.new(); p.unit_size = 6 if k == "e" else 14; p.max_distance = 70 if k == "e" else 110; add_child(p); q[k] = p
@@ -47,6 +47,7 @@ func update(view: View) -> void:
 			var hot: bool = Time.get_ticks_msec() / 1000.0 < v.get_meta("hot", -99.0) + 7.0; var want := ""
 			if mel: want = "mel_%s%s" % [D.FAMS[v.team], "_kampf" if hot else ""]
 			elif v.kind == "police": want = "siren"
+			q.m.max_distance = 220 if loud and mel else 110; q.m.unit_size = 28 if loud and mel else 14
 			if want != "" and lib.has(want):
 				if q.m.stream != lib[want] or not q.m.playing: q.m.stream = lib[want]; q.m.play(); q.m.volume_db = -3 if want != "siren" else -12
 			elif q.m.playing: q.m.stop()

@@ -235,8 +235,8 @@ func event(e: Array) -> void:
 			pup[e[1]].rel = 1.0; if me and e[1] == me.id and vm: vm.rel = 1.0; vm.itk = 0.0
 		"throw": pup[e[1]].on_throw(); snd.at("whoosh", s.chrs[e[1]].pos, -2, 0.8, 25)
 		"reload":
-			if me and e[1] == me.id and vm: vm.on_reload(D.WEAPONS[me.weapon].reload)
-			pup[e[1]].on_reload(D.WEAPONS[s.chrs[e[1]].weapon].reload)
+			if me and e[1] == me.id and vm: vm.on_reload(s.reload_t(me))
+			pup[e[1]].on_reload(s.reload_t(s.chrs[e[1]]))
 		"hit":
 			var c: Chr = s.chrs[e[1]]; var p: Puppet = pup[c.id]; var by: Chr = s.chrs[e[2]] if e[2] >= 0 else null; var dir := (c.pos - by.pos) if by else Vector3.UP; dir.y = 0; dir = dir.normalized(); p.on_hit(dir * clampf(e[3] * 0.09, 0.8, 3.0)); create_tween().tween_method(p.flash, 0.3 if c == me else 1.0, 0.0, 0.16); var hp := cpos(c, 1) + Vector3(0, 1.1, 0)
 			for i in clampi(int(e[3] * 0.35), 4, 12): fx.p(hp + fx.rv(0.1), dir * randf_range(1.5, 5.5) + fx.rv(1.3) + Vector3(0, 1.6, 0), randf_range(0.3, 0.6), randf_range(0.09, 0.2), 0.02, Color("ff5a7a").lerp(Color.WHITE, randf() * 0.4), 13)

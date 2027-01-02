@@ -39,7 +39,12 @@ func event(e: Array) -> void:
 			if e[2] == T: leise("%s gehört jetzt euch" % D.DIST[e[1]], Ui.MINT); snd.ui("take", 0)
 			elif e[3] == T: toast("%s verloren!" % D.DIST[e[1]], Color("ff7a5a")); snd.ui("lost", 0)
 		"die": if s.chrs[e[1]].team == T and e[1] != me.id: toast("%s ist umgekippt" % s.chrs[e[1]].name, red_)
-		"wipe": if e[1] == T: toast("Extraleben verbraucht. Beim nächsten Mal seid ihr raus!", red_); snd.ui("lost", 0)
+		"wipe": if e[1] == T: toast("Alle tot! %s ist weg. %s" % [D.DIST[e[2]], "Noch mal, und ihr seid raus!" if s.districts(T) == 0 else "Ihr habt noch %d Viertel" % s.districts(T)], red_); snd.ui("lost", 0)
+		"erbe": if e[2] == T: leise("%s gehört euch schon zur Hälfte. Verkauft dort!" % D.DIST[e[1]], Ui.MINT); snd.ui("take", -2)
+		"beute": if e[1] == me.id: leise("%d $ geklaut" % e[2], Ui.GOLD)
+		"flinte": leise("In einer Garage in eurem Viertel liegt eine Schrotflinte.", Ui.GOLD)
+		"jagd": toast("Der Kühllaster ist unterwegs zum Marktplatz. Überfallt ihn!", Ui.GOLD); snd.ui("warn", -2)
+		"perk": if e[1] == T: leise("Neuer Vorteil: %s" % D.PERKS[e[2]].info, Ui.MINT); snd.ui("take", -4)
 		"out": snd.ui("lost" if e[1] == T else "take", 0)
 		"thief": if e[1] == T: toast("Dieb! Er haut mit eurem Kübel %s ab" % D.FLAV[e[3]], red_); snd.ui("warn", 1)
 		"killer": if e[1] == T: toast("Achtung, der Kunde zieht eine Waffe!", red_); snd.ui("warn", 2)
@@ -54,7 +59,7 @@ func event(e: Array) -> void:
 		# Leise, klein unter der Mitte
 		"msg": if e[1] == me.id: leise(e[2]); snd.ui("no", -8)
 		"msgt": if e[1] == T: leise(e[2])
-		"safe": if e[1] == me.id: leise("Startviertel sind in den ersten 3 Minuten geschützt.")
+		"safe": if e[1] == me.id: leise("Startviertel sind in den ersten %d Sekunden geschützt." % int(D.SAFE))
 		"held": if e[1] == me.id and e[2] != "": leise("%s fallen lassen" % Tasten.title("drop") if D.ITEMS[e[2]].t > 0 else "Wird von selbst benutzt.  %s fallen lassen" % Tasten.title("drop"))
 		"impatient": var k = main.view.cu.get(e[1]); if k and k.pos.distance_to(me.pos) < 12: leise("Dem Kunden hat es zu lange gedauert.")
 		"reach": if e[1] == T: snd.ui("warn", -8)
@@ -78,19 +83,45 @@ func close_panel() -> void: if panel: panel.queue_free(); panel = null; pkeys = 
 func _frame(title: String, w := 760) -> VBoxContainer:
 	close_panel(); main.capture(false); panel = CenterContainer.new(); panel.set_anchors_and_offsets_preset(PRESET_FULL_RECT); add_child(panel); var p := Ui.panel(); p.custom_minimum_size.x = w; panel.add_child(p); var c := VBoxContainer.new(); c.add_theme_constant_override("separation", 12); p.add_child(c); c.add_child(Ui.label(title, 38, INK, true)); return c
 func open_panel(k: String, a) -> void:
+	if a is int and a != shopi: cart = []
 	pk = k; shopi = a if a != null else -1
 	if k == "truckmenu": _trunk(s.vehs[a]); return
 	var q: Dictionary = s.city.shops[a]; var o: int = s.owner[q.d]; var c := _frame({"markt": "Supermarkt", "dealer": "Schwarzmarkt", "werkstatt": "Werkstatt"}[q.kind])
-	var foe := o >= 0 and o != me.team; c.add_child(Ui.label("Feindliches Viertel: alles kostet die Hälfte mehr." if foe else {"markt": "Kübel gehen direkt in den Wagen, wenn er in der Nähe steht.", "dealer": "Ein Angebot je Viertel. Alle 5 Minuten neue Ware.", "werkstatt": "Baut so viel an, wie ihr wollt. Jedes Teil macht den Wagen schwerer."}[q.kind], 18, Color("c02a3a") if foe else Color("7a5a5a")))
+	var foe := o >= 0 and o != me.team; c.add_child(Ui.label("Feindliches Viertel: alles kostet die Hälfte mehr." if foe else {"markt": "Kübel gehen direkt in den Wagen, wenn er in der Nähe steht.", "dealer": "Ein Angebot je Viertel. Alle 5 Minuten neue Ware.", "werkstatt": "Sucht alles aus, was ihr wollt, und kauft es auf einmal. Jedes Teil macht das nächste 20 % teurer und den Wagen schwerer."}[q.kind], 18, Color("c02a3a") if foe else Color("7a5a5a")))
+	if q.kind == "markt": c.add_child(Ui.label("Noch %d Kübel da, jede Minute kommt einer dazu." % s.vorrat[a] if s.vorrat[a] > 0 else "Kübel sind ausverkauft, jede Minute kommt einer dazu.", 18, INK if s.vorrat[a] > 0 else Color("c02a3a")))
 	var g := GridContainer.new(); g.columns = 3 if q.kind != "dealer" else 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); c.add_child(g); var i := 0
 	for it in s.stock(a):
-		var pr := s.cost(me.team, a, it); var txt := D.nice(it); if D.PARTS.has(it): var v := s.truck_of(me.team); txt += "  %d/%d" % [v.count(it) if v else 0, D.PARTS[it].max]
+		var pr := s.cost(me.team, a, it, cart.size()); var txt := D.nice(it); if D.PARTS.has(it): var v := s.truck_of(me.team); txt += "  %d/%d" % [v.count(it) if v else 0, D.PARTS[it].max]
 		if it in ["waffles", "cups"]: var tv := s.truck_of(me.team); if tv: txt += "  (%d/%d)" % [tv.get(it), D.BASE_MAX]
-		var b := Ui.button("%d  %s\n%d $" % [i + 1, txt, pr], D.FCOL[it.substr(4)] if it.begins_with("tub:") else Color("ffe3a8"), 19); b.custom_minimum_size = Vector2(236, 74); b.disabled = s.money[me.team] < pr; b.tooltip_text = D.PARTS[it].info if D.PARTS.has(it) else D.ITEMS[it].info if D.ITEMS.has(it) else ""
+		var b := Ui.button("%d  %s\n%d $" % [i + 1, txt, pr], D.FCOL[it.substr(4)] if it.begins_with("tub:") else Color("ffe3a8"), 19); b.custom_minimum_size = Vector2(236, 74); b.disabled = s.money[me.team] < pr or s.sold_out(a, it); b.tooltip_text = D.PARTS[it].info if D.PARTS.has(it) else D.ITEMS[it].info if D.ITEMS.has(it) else ""
 		if D.PARTS.has(it): b.text += "\n" + D.PARTS[it].info; b.add_theme_font_size_override("font_size", 16); b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var f := func(): main.cmd(["buy", a, it]); _reopen()
+		if D.PARTS.has(it):
+			var tv := s.truck_of(me.team); var have: int = (tv.count(it) if tv else 0) + cart.count(it)
+			b.text = b.text.replace("%d/" % (tv.count(it) if tv else 0), "%d/" % have); b.disabled = tv == null or have >= D.PARTS[it].max or cart_cost(a) + pr > s.money[me.team]
+			f = func(): if not b.disabled: cart.append(it); open_panel(pk, a)
 		b.pressed.connect(f); pkeys.append(f); g.add_child(b); i += 1
-	c.add_child(Ui.label("Zahl oder Klick kauft,  %s schließt" % Tasten.title("use"), 17, Color("7a5a5a")))
+	if q.kind == "werkstatt": _cart_row(c, a)
+	c.add_child(Ui.label("Zahl oder Klick %s,  %s schließt" % ["legt dazu" if q.kind == "werkstatt" else "kauft", Tasten.title("use")], 17, Color("7a5a5a")))
+# Einkaufswagen der Werkstatt: erst aussuchen, dann alles auf einmal kaufen
+var cart: Array = []
+func cart_cost(a: int) -> int:
+	var x := 0; for i in cart.size(): x += s.cost(me.team, a, cart[i], i)
+	return x
+func _cart_row(c: Control, a: int) -> void:
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); c.add_child(h); var sum := cart_cost(a)
+	var b := Ui.button("%d  Alles kaufen: %d Teile, %d $" % [pkeys.size() + 1, cart.size(), sum], Ui.MINT, 22); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.disabled = cart.is_empty() or sum > s.money[me.team]
+	var f := func(): if cart.size() and cart_cost(a) <= s.money[me.team]: main.cmd(["buyall", a, cart.duplicate()]); cart = []; _reopen()
+	b.pressed.connect(f); pkeys.append(f); h.add_child(b)
+	var z := Ui.button("%d  Leeren" % (pkeys.size() + 1), Color("e6d6c0"), 22); z.disabled = cart.is_empty(); var g := func(): cart = []; open_panel(pk, a)
+	z.pressed.connect(g); pkeys.append(g); h.add_child(z)
+func perk_panel() -> void:
+	pk = "perk"; var c := _frame("Sucht euch einen Vorteil aus", 620); c.add_child(Ui.label("Er gilt für euer ganzes Team bis zum Ende der Runde.", 18, Color("7a5a5a")))
+	for k in D.PERKS:
+		var b := Ui.button("%d  %s: %s" % [pkeys.size() + 1, D.PERKS[k].name, D.PERKS[k].info], Color("ffe3a8"), 22); b.disabled = s.perks[me.team].has(k)
+		var f := func(): if not s.perks[me.team].has(k): main.cmd(["perk", k]); close_panel(); main.capture(true)
+		b.pressed.connect(f); pkeys.append(f); c.add_child(b)
+	c.add_child(Ui.label("%s schließt" % Tasten.title("use"), 17, Color("7a5a5a")))
 func _reopen() -> void: await get_tree().create_timer(0.12 if s.host else 0.25).timeout; if panel and me.alive: open_panel(pk, shopi)
 func _trunk(v: Veh) -> void:
 	var c := _frame("Im Eiswagen", 620); c.add_child(Ui.label("Waffeln %d    Becher %d    Streusel %d" % [v.waffles, v.cups, v.spr], 20)); c.add_child(Ui.label("Waffenschrank", 24, INK, true)); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); c.add_child(g)
@@ -217,7 +248,7 @@ func _top(W: float, T: int, _dt: float) -> void:
 	txt(Vector2(W - 28, 54), "%d $" % int(round(moneyv)), int(38 + moneyb * 10), Ui.GOLD, 2, true, 10)
 	if s.time > D.POLICE_VOTE and not votew and not s.police and not s.votes.has(T): votew = true; leise("%s: für die Polizei stimmen" % Tasten.title("vote"), Color("9ac0ff"))
 var votew := false
-# Extraleben des Teams: rot = noch da, grau und durchgestrichen = verbraucht
+# Leben des Teams: rot mit Zahl der Viertel, grau und durchgestrichen = kein Viertel mehr
 func _heart(p: Vector2, z: float, on: bool) -> void:
 	for q in [[INK, 1.45], [Color("ff4a6a") if on else Color("6a5a5a"), 1.0]]:
 		var r: float = 6.0 * z * (q[1] if q[1] == 1.0 else 1.3); var k: float = z * q[1]
@@ -225,7 +256,10 @@ func _heart(p: Vector2, z: float, on: bool) -> void:
 	if not on: draw_line(p + Vector2(-10, 9) * z, p + Vector2(10, -9) * z, INK, 6 * z); draw_line(p + Vector2(-9, 8) * z, p + Vector2(9, -8) * z, CR, 2.5 * z)
 func _team(H: float, T: int) -> void:
 	var y := H - 32.0; var w := 230.0; bar(Rect2(24, y - 12, w, 24), hpv / 100, Color("ff5a5a") if me.hp < 30 else Ui.MINT if me.hp > 60 else Ui.GOLD); txt(Vector2(24 + w / 2, y + 7), "%d" % int(ceil(me.hp)), 18, CR, 1, true, 6)
-	if not s.out[T]: _heart(Vector2(24 + w + 22, y), 1.05, s.extra[T])
+	if not s.out[T]: 
+		# Viertel sind Leben
+		var n := s.districts(T); _heart(Vector2(24 + w + 22, y), 1.05, n > 0); if n > 0: txt(Vector2(24 + w + 40, y + 8), str(n), 22, CR, 0, true, 6)
+		if s.perk_n[T] > 0: txt(Vector2(24 + w + 66, y + 7), "%s: Vorteil aussuchen" % Tasten.title("perk"), 17, Ui.GOLD, 0, false, 5)
 	var bx := 24.0; y -= 26
 	for k in me.boost: var nm: String = {"speed": "Tempo", "jump": "Sprung", "armor": "Schutz"}[k]; txt(Vector2(bx, y), nm, 16, Ui.GOLD, 0, false, 5); bx += 70
 	if me.boost.size(): y -= 24
