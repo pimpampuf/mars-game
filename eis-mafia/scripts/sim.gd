@@ -21,7 +21,11 @@ var loot: Array = []           # je Fundort "" oder Inhalt
 var dealer: Array = []         # Angebot je Händler (Index in city.shops)
 var lager: Array = []          # {tubs, open, by, taken, trap, cd, rest, alarm}
 var wipe: Array = D.nul()
-var extra: Array = range(D.N).map(func(_i): return true)   # Extraleben: Das Team darf genau einmal zurückkommen
+var lastby := {}               # Team -> wer zuletzt jemanden daraus erwischt hat
+var perks: Array = range(D.N).map(func(_i): return [])   # ausgesuchte Vorteile je Team
+var perk_n: Array = range(D.N).map(func(_i): return 0)    # so viele darf es noch aussuchen
+var vorrat: Array = []         # Kübel je Laden, nur Supermärkte
+var jagd := false              # Kühllaster-Jagd hat begonnen
 var safe_sig: Array = range(D.N).map(func(_i): return true)
 var spotted := {}              # figur -> Zeit, bis zu der sie auf der Karte steht
 var police := false
@@ -36,7 +40,7 @@ var bots: Bots
 var skill := 1
 var fill := true
 var _id := 1000
-var t10 := 0.0; var t1 := 0.0; var t300 := 0.0
+var t10 := 0.0; var t1 := 0.0; var t60 := 0.0; var t300 := 0.0
 var my_peer := 1
 var cool_back := 0.0
 var send_fn: Callable          # Mitspieler: schickt Meldungen an den Gastgeber
@@ -64,7 +68,13 @@ func start(seed_: int, players: Array, skill_: int, fill_ := true) -> void:
 			if i < mine.size(): c.peer = mine[i].peer; c.name = mine[i].name
 			c.pos = city.lloc(t, LagerPlan.POINTS.door + Vector3(-1.5 + i * 1.6, 0, -1.5)); c.yaw = city.lager[t].yaw
 	for i in city.loot.size(): loot.append(_roll_loot(city.loot[i].rich) if rng.randf() < 0.55 else "")
-	for i in city.shops.size(): dealer.append([])
+	for t in D.N:
+		# In jedem Startviertel liegt genau eine sichere Schrotflinte, ähnlich weit vom Lager weg
+		var l := range(city.loot.size()).filter(func(i): return D.DSTART[City.dist_at(city.loot[i].pos)] == t and city.loot[i].rich)
+		var g := l.filter(func(i): return city.loot[i].get("gar", false)); if g.size(): l = g
+		l.sort_custom(func(a, b): return absf(city.loot[a].pos.distance_to(city.lager[t].pos) - 45) < absf(city.loot[b].pos.distance_to(city.lager[t].pos) - 45))
+		if l.size(): loot[l[rng.randi() % mini(2, l.size())]] = "shotgun"
+	for i in city.shops.size(): dealer.append([]); vorrat.append(D.MARKT_TUBS if city.shops[i].kind == "markt" else 0)
 	_restock()
 	bots = Bots.new(); bots.s = self; gaeste = Gaeste.new(); gaeste.s = self
 func add_chr(t: int, i: int) -> Chr: var c := Chr.new(); c.id = chrs.size(); c.team = t; c.slot = i; c.name = D.NAMES[t][i]; chrs.append(c); return c
@@ -85,6 +95,21 @@ func alive_n(t: int) -> int:
 	for c in chrs: if c.team == t and c.alive: n += 1
 	return n
 func districts(t: int) -> int: return owner.count(t)
+func teams_left() -> int: return out.count(false)
+func hunger() -> float: return 1.0 + D.HUNGER * clampi(D.N - teams_left(), 0, D.N - 2)   # weniger Eiswagen, mehr Hunger
+func income(t: int) -> int:
+	var x := 0.0; for d in 9: if owner[d] == t: x += D.INCOME * pop[d][t] / 100.0
+	return roundi(x)
+func has_perk(t: int, k: String) -> bool: return t >= 0 and t < D.N and perks[t].has(k)
+func reload_t(c: Chr) -> float: return D.WEAPONS[c.weapon].reload * (D.PERKS.kampf.k if has_perk(c.team, "kampf") else 1.0)
+func revive_t(c: Chr) -> float: return D.REVIVE_DEFI if c.items.has("defi") else D.REVIVE_PERK if has_perk(c.team, "team") else D.REVIVE
+func perk(t: int, k: String) -> void:
+	if t < 0 or t >= D.N or perk_n[t] <= 0 or not D.PERKS.has(k) or perks[t].has(k): return
+	perks[t].append(k); perk_n[t] -= 1; ev(["perk", t, k])
+# Kampf bringt kein neues Geld, sondern klaut es dem Gegnerteam
+func rob(by: Chr, t: int, cut: float) -> void:
+	if by == null or by.team >= D.N or by.team < 0 or t < 0 or t >= D.N or by.team == t: return
+	var n := int(money[t] * cut); money[t] -= n; money[by.team] += n; if n > 0: ev(["beute", by.id, n])
 func is_safe(c: Chr) -> bool: return time < D.SAFE and c.team < D.N and D.DSTART[City.dist_at(c.pos)] == c.team
 
 # ================================================================ Takt
@@ -129,11 +154,16 @@ func tick(dt: float) -> void:
 				c.pos = free_spot(c.pos, 0.3); ev(["pos", c.id, c.pos, -1, Vector3.ZERO, Vector3.ZERO])
 	if t10 >= 10.0:
 		t10 -= 10.0
-		for t in D.N: money[t] += districts(t) * D.INCOME
+		for t in D.N: money[t] += income(t)
 		for i in 2:
 			var k := rng.randi() % loot.size()
 			if loot[k] == "": loot[k] = _roll_loot(city.loot[k].rich)
 	if t300 >= 300.0: t300 = 0; _restock()
+	t60 += dt
+	if t60 >= D.MARKT_T:
+		t60 -= D.MARKT_T
+		for i in vorrat.size(): if city.shops[i].kind == "markt": vorrat[i] = mini(D.MARKT_TUBS, vorrat[i] + 1)
+	if not jagd and time >= D.JAGD: jagd = true; ev(["jagd"])
 # Hecktüren gehen auf, sobald jemand dagegen läuft. Das rechnet jeder Rechner selbst aus den Orten aus
 func _doors() -> void:
 	for c in chrs:
@@ -168,6 +198,7 @@ func _restock() -> void:
 		dealer[i] = ["ammo", a[0], a[1], b[0]]
 
 func _second() -> void:
+	if int(time) == 8: ev(["flinte"])
 	for d in 9:
 		for t in D.N:
 			if pop[d][t] > D.POP_FLOOR and owner[d] == t: pop[d][t] = maxf(D.POP_FLOOR, pop[d][t] - D.POP_FALL[0])
@@ -190,17 +221,19 @@ func _second() -> void:
 		var fremd: bool = (not L.open or L.by >= 0) and chrs.any(func(c): return c.alive and c.team != t and c.veh < 0 and city.in_lager(c.pos) == t)
 		if fremd and not L.open and L.trap <= 0: L.trap = time + 45
 		if L.open and L.by >= 0 and time - L.since > 60 and not fremd: _gate(t, false); L.by = -1; L.rest = time + 300; L.taken = 0
+		if perk_n[t] > 0 and not chrs.any(func(c): return c.team == t and c.peer != 0):
+			for k in [["kampf", "wagen", "team"], ["wagen", "team", "kampf"], ["team", "kampf", "wagen"]][t % 3]: if not perks[t].has(k): perk(t, k); break
 		if not out[t] and alive_n(t) == 0:
-			# Alle gleichzeitig tot: Mit dem Extraleben kommt das Team genau einmal zurück, das kostet außerdem ein Viertel. Beim zweiten Mal ist es raus.
+			# Alle gleichzeitig tot: Viertel sind Leben. Das Team kommt zurück und verliert sein schwächstes Viertel, die Angreifer sind dort schon halb beliebt. Ohne Viertel ist es raus.
 			if wipe[t] <= 0:
 				var worst := -1
 				for d in 9: if owner[d] == t and (worst < 0 or pop[d][t] < pop[worst][t]): worst = d
-				if not extra[t]: out[t] = true; ev(["out", t])
+				if worst < 0: out[t] = true; ev(["out", t])
 				else:
-					extra[t] = false; wipe[t] = 15.0
-					if time < D.SAFE: worst = -1   # in der Schonzeit bleibt das Viertel
-					if worst >= 0: owner[worst] = -1; pop[worst] = D.nul()
+					wipe[t] = 15.0; owner[worst] = -1; pop[worst][t] = 0.0; var by: int = lastby.get(t, -1)
+					if by >= 0 and not out[by]: pop[worst][by] = maxf(pop[worst][by], D.ERBE); attack[worst] = [time, by]; ev(["erbe", worst, by])
 					ev(["wipe", t, worst])
+				lastby.erase(t)
 			else:
 				wipe[t] -= 1.0
 				if wipe[t] <= 0: _comeback(t)
@@ -337,7 +370,7 @@ func _chr_rules(c: Chr, dt: float) -> void:
 func reload(c: Chr) -> void:
 	var w: Dictionary = D.WEAPONS[c.weapon]
 	if c.reload_t > 0 or c.mag >= w.mag or (c.weapon != "pistol" and c.res[c.weapon] <= 0) or not c.alive: return
-	c.held = ""; c.reload_t = w.reload; ev(["reload", c.id])
+	c.held = ""; c.reload_t = reload_t(c); ev(["reload", c.id])
 func can_fire(c: Chr) -> bool: return c.alive and c.cool <= 0 and c.reload_t <= 0 and c.mag > 0 and c.act.is_empty() and c.carry.is_empty() and c.roll <= 0 and not (c.veh >= 0 and c.seat != 2 and vehs[c.veh].kind in ["truck", "cool"]) and not (c.veh >= 0 and c.seat == 0)
 func gunner(c: Chr) -> bool: return c.alive and c.veh >= 0 and c.seat == 2 and vehs[c.veh].kind == "truck" and vehs[c.veh].count("cannon") > 0
 func muzzle(c: Chr) -> Vector3:
@@ -505,7 +538,7 @@ func hurt(c: Chr, dmg: float, by: Chr, how: String, head := false) -> void:
 func die(c: Chr, by: Chr, how: String) -> void:
 	if c.veh >= 0: leave(c)
 	c.alive = false; c.hp = 0; c.deaths += 1; c.act = {}; stats.kills += 1
-	if by: by.kills += 1; if by.team <= D.POL: money[by.team] += 25
+	if by: by.kills += 1; rob(by, c.team, D.KILL_CUT); if by.team >= 0 and by.team < D.N and by.team != c.team: lastby[c.team] = by.team
 	if c.guest != "": gaeste.tot(c)
 	var at := c.pos
 	if c.inside():
@@ -541,6 +574,7 @@ func hurt_veh(v: Veh, dmg: float, by: Chr, l := Vector3.ZERO) -> void:
 	if time < D.SAFE and v.team >= 0 and v.team < D.N and D.DSTART[City.dist_at(v.pos)] == v.team:
 		if by: ev(["safe", by.id])
 		return
+	if v.kind == "cool" and not jagd: return   # erst ab der Jagd kann man ihn überfallen
 	v.hurt = time
 	if v.kind == "truck" and by:
 		for p in v.parts:
@@ -549,6 +583,7 @@ func hurt_veh(v: Veh, dmg: float, by: Chr, l := Vector3.ZERO) -> void:
 				p.hp -= dmg
 				if p.hp <= 0: v.parts.erase(p); drop("part:" + p.t, v.to_world(Vector3(signf(l.x) * 2, 0, l.z)), 1); ev(["partoff", v.id, p.t, p.s])
 				ev(["vhit", v.id, v.to_world(l), true]); return
+	if v.kind == "truck" and has_perk(v.team, "wagen"): dmg /= D.PERKS.wagen.k
 	v.hp -= dmg; ev(["vhit", v.id, v.to_world(l) if l != Vector3.ZERO else v.pos + Vector3(0, 1.5, 0), false])
 	if not v.sell.is_empty() and by: scare(v.pos, 9.0, by.team)
 	if v.kind == "cool" and v.hp < v.maxhp * 0.45 and v.stolen < 6:
@@ -566,7 +601,7 @@ func boom(v: Veh, by: Chr) -> void:
 		for t in v.tubs.slice(0, 3): drop("tub:" + t.f, v.pos, t.n, 3.0)
 		if v.spr > 0: drop("sprinkles", v.pos, v.spr, 3.0)
 		for w in v.arms: drop(w.k, v.pos, w.n, 3.0)
-		if by and by.team < D.N and v.team >= 0 and v.team < D.N: money[by.team] += 80; money[v.team] = int(money[v.team] * 0.85)
+		rob(by, v.team, D.BOOM_CUT)
 		if v.team >= 0 and v.team < D.N: safe_sig[v.team] = true
 		v.tubs = []; v.arms = []; v.parts = []; v.sig = ""
 	_explode(v.pos + Vector3(0, 1, 0), 5.0, 30, 60, by, v.id)
@@ -733,7 +768,7 @@ func music(c: Chr) -> void:
 func sell_block(v: Veh) -> String:
 	if v.speed() > 1.5: return "Erst anhalten, dann verkaufen."
 	var d := City.dist_at(v.pos)
-	if time < D.SAFE and D.DSTART[d] >= 0 and D.DSTART[d] != v.team: return "In den ersten 3 Minuten sind Startviertel sicher."
+	if time < D.SAFE and D.DSTART[d] >= 0 and D.DSTART[d] != v.team: return "In den ersten %d Sekunden sind Startviertel sicher." % int(D.SAFE)
 	for q in stops: if q.p.distance_to(v.pos) < D.STOP_RADIUS: return "Hier hat gerade keiner Lust auf Eis. Fahrt ein Stück weiter."
 	if not city.clear(queue_pos(v, 0), 0.3): return "Vor dem Verkaufsfenster ist kein Platz. Stellt den Wagen etwas anders hin."
 	if v.tubs.is_empty() and v.sig == "": return "Ihr habt kein Eis. Holt Kübel im Supermarkt oder Lager."
@@ -989,7 +1024,7 @@ func _inspect(k: Dictionary, v: Veh, good: bool, bad := 0.0) -> void:
 	ev(["inspect", v.team, k.id, good, k.odd])
 	if not good: popular(City.dist_at(v.pos), v.team, bad if bad < 0 else D.ODDS[k.odd].bad)
 func _pick_odd(v: Veh) -> String:
-	var leute: bool = time > D.SAFE and chrs.any(func(c): return c.team == v.team and c.peer != 0); var fams := spy_fams("team", v.team)
+	var leute: bool = time > D.LEUTE_AB and chrs.any(func(c): return c.team == v.team and c.peer != 0); var fams := spy_fams("team", v.team)
 	var l := D.ODD_PICK.filter(func(o): return not v.sell.get("typen", []).has(o) and (leute or not D.ODDS[o].get("leute", false)) and (o != "team" or fams.size() > 0) and (o != "dieb" or v.tubs.size() > 0) and (o != "spion" or spy_fams("spion", v.team).size() > 0) and (o != "killer" or (not gaeste.war.has(v.team) and alive_n(v.team) > 1))); var sum := 0.0
 	for o in l: sum += D.ODDS[o].get("w", 1.0)
 	var x := rng.randf() * sum
@@ -1084,13 +1119,15 @@ func serve(c: Chr, f: String, cupp: int, spr: bool, kid := -1) -> void:
 	if right:
 		var o: Dictionary = D.ODDS.get(k.odd, {}) if k.odd != "promi" or (spr and want[2]) else {}; var tip := roundi(D.TIP * clampf((D.TIP_END - k.t) / (D.TIP_END - D.TIP_FULL), 0, 1) * o.get("tip", 1.0) * o.get("pay", 1.0))
 		if o.has("tips"): tip = rng.randi_range(0, o.tips[0]) if rng.randf() >= o.tips[2] else rng.randi_range(o.tips[0] + 1, o.tips[1])   # greift blind in die Tasche
-		var pay := roundi((D.PRICE_ICE + (8 if spr and want[2] else 0) + (4 if f in D.FAMS else 0)) * o.get("pay", 1.0)) + tip; money[tm] += pay
+		tip = roundi(tip * hunger())
+		var pay := roundi((D.PRICE_ICE + (8 if spr and want[2] else 0) + (4 if f in D.FAMS else 0)) * o.get("pay", 1.0) * hunger()) + tip; money[tm] += pay
 		var p := D.POP_SPR if spr and want[2] else (0.0 if want[2] else D.POP_OK)
+		p *= hunger()
 		if owner[d] >= 0 and owner[d] != tm and f == D.FAMS[owner[d]]: p *= 2.0
 		if k.odd == "influ": p *= o.good; _inspect(k, v, true)
 		if k.odd == "kontrolle":
 			if want[2] and not spr: p = 0.0; _inspect(k, v, false, D.ODDS.kontrolle.spr)
-			else: p = o.pop; _inspect(k, v, true)
+			else: p = o.pop * hunger(); _inspect(k, v, true)
 		if k.odd == "oma":
 			# zählt erst ewig ihr Kleingeld
 			money[tm] -= pay; k.odd = "oma2"; k.t = 0.0; k.pay = [pay, tip, p]; c.served += 1; stats.served += 1; ev(["serve", c.id, k.id, f, cupp, spr, 0, true, 0, false]); return
@@ -1114,7 +1151,9 @@ func popular(d: int, t: int, p: float) -> void:
 	if p <= 0: return
 	pop[d][t] = minf(100, pop[d][t] + p)
 	if pop[d][t] >= 100 and owner[d] != t:
-		owner[d] = t; stats.take += 1; ev(["take", d, t, o]); money[t] += 40
+		owner[d] = t; stats.take += 1; money[t] += 40
+		if D.DSTART[d] != t and perks[t].size() + perk_n[t] < D.PERKS.size(): perk_n[t] += 1
+		ev(["take", d, t, o])
 		for q in D.N: if q != t: pop[d][q] = 0.0
 func scare(p: Vector3, r: float, by_team: int) -> void:
 	for k in cust:
@@ -1198,14 +1237,14 @@ func options(c: Chr) -> Array:
 	# Was man in der Hand hat, kommt immer zuerst
 	if c.held != "" and D.ITEMS[c.held].t > 0: o.append({"k": "use", "label": {"pills": "Schmerzmittel schlucken", "medkit": "Verarzten", "repair": "Wagen reparieren"}[c.held], "d": 0.0})
 	if c.inside(): _inside_opts(c, vehs[c.roof], o, held); return o
-	if held == "corpse" and chrs[c.carry.a].team == c.team: o.append({"k": "revive", "a": c.carry.a, "label": "%s wiederbeleben" % chrs[c.carry.a].name, "d": D.REVIVE_DEFI if c.items.has("defi") else D.REVIVE})
+	if held == "corpse" and chrs[c.carry.a].team == c.team: o.append({"k": "revive", "a": c.carry.a, "label": "%s wiederbeleben" % chrs[c.carry.a].name, "d": revive_t(c)})
 	if held == "":
 		# eigene Leute zuerst
 		for q in chrs.filter(func(x): return x.team == c.team) + chrs.filter(func(x): return x.team != c.team):
 			if q.alive or q.held_by >= 0 or q.team >= D.POL: continue
 			var near: bool = q.pos.distance_to(c.pos) < 2.4 or (q.in_veh >= 0 and near_veh(c) == vehs[q.in_veh])
 			if not near: continue
-			if q.team == c.team: o.append({"k": "revive", "a": q.id, "label": "%s wiederbeleben" % q.name, "d": D.REVIVE_DEFI if c.items.has("defi") else D.REVIVE})
+			if q.team == c.team: o.append({"k": "revive", "a": q.id, "label": "%s wiederbeleben" % q.name, "d": revive_t(c)})
 			o.append({"k": "grab", "a": q.id, "label": ("%s tragen" if q.team == c.team else "Leiche von %s klauen") % q.name, "d": 0.6}); break
 		for g in ground:
 			if g.pos.distance_to(c.pos) < 1.9 and can_take(c, g): o.append({"k": "take", "a": g.id, "label": "%s nehmen" % take_name(g), "d": 0.25}); break
@@ -1253,7 +1292,7 @@ func _inside_opts(c: Chr, v: Veh, o: Array, held: String) -> void:
 		for id in v.corpses.filter(func(x): return chrs[x].team == c.team) + v.corpses.filter(func(x): return chrs[x].team != c.team):
 			var q: Chr = chrs[id]
 			if c.lp.z < 1.4 and c.peer != 0: continue
-			if q.team == c.team: o.append({"k": "revive", "a": id, "label": "%s wiederbeleben" % q.name, "d": D.REVIVE_DEFI if c.items.has("defi") else D.REVIVE})
+			if q.team == c.team: o.append({"k": "revive", "a": id, "label": "%s wiederbeleben" % q.name, "d": revive_t(c)})
 			o.append({"k": "grab", "a": id, "label": "%s mitnehmen" % q.name, "d": 0.6}); break
 	for x in l:
 		match x[1]:
@@ -1513,25 +1552,31 @@ func stock(i: int) -> Array:
 		"markt": return ["tub:vanille", "tub:schoko", "tub:erdbeere", "tub:zitrone", "waffles", "cups", "pills", "medkit", "repair"]
 		"dealer": return dealer[i]
 	return D.PARTS.keys()
-func cost(c_team: int, i: int, k: String) -> int:
+# dazu: so viele Teile liegen schon im Einkaufswagen
+func cost(c_team: int, i: int, k: String, dazu := 0) -> int:
 	var o: int = owner[city.shops[i].d]
-	return int(D.price(k) * (1.5 if o >= 0 and o != c_team else 1.0))
+	var p: float = D.price(k) * (1.5 if o >= 0 and o != c_team else 1.0)
+	if D.PARTS.has(k): var v := truck_of(c_team); p *= pow(D.PART_UP, (v.parts.size() if v else 0) + dazu)
+	return int(p)
+# Ausverkaufte Kübel
+func sold_out(i: int, k: String) -> bool: return k.begins_with("tub:") and vorrat[i] <= 0
 func buy(c: Chr, i: int, k: String) -> void:
 	if not c.alive or i < 0 or not stock(i).has(k): return
 	var at: Vector3 = c.pos if c.veh < 0 else vehs[c.veh].pos
 	if city.shops[i].pos.distance_to(at) > 12: return
+	if sold_out(i, k): ev(["msg", c.id, "Hier gibt es gerade keine Kübel mehr."]); return
 	var p := cost(c.team, i, k)
 	if money[c.team] < p: ev(["msg", c.id, "Nicht genug Geld."]); return
 	var v := truck_of(c.team); var near := v != null and v.pos.distance_to(at) < 32
 	if D.PARTS.has(k):
 		if not near or v.pos.distance_to(city.shops[i].pos) > 11: ev(["msg", c.id, "Fahrt den Wagen auf die gelbe Fläche."]); return
 		if v.count(k) >= D.PARTS[k].max: ev(["msg", c.id, "Mehr davon passt nicht dran."]); return
-		if v.freeze > 0: ev(["msg", c.id, "Es wird noch geschraubt."]); return
-		_mount(v, k); v.freeze = 10.0; ev(["mount", v.id, k])
+		_mount(v, k); ev(["mount", v.id, k])
 	elif k.begins_with("tub:"):
 		if near and v.tubs.size() < v.cap(): v.tubs.append({"f": k.substr(4), "n": D.TUB_N})
 		elif c.carry.is_empty() and c.veh < 0: c.carry = {"k": "tub", "a": k.substr(4), "n": D.TUB_N}
 		else: ev(["msg", c.id, "Kein Platz für noch einen Kübel."]); return
+		vorrat[i] -= 1
 	elif k in ["waffles", "cups"]:
 		if v == null: ev(["msg", c.id, "Ihr habt gerade keinen Wagen."]); return
 		if v.get(k) >= D.BASE_MAX: ev(["msg", c.id, "Mehr als %d passen nicht in den Wagen." % D.BASE_MAX]); return
@@ -1580,6 +1625,8 @@ func command(c: Chr, a: Array) -> void:
 		"wake": wake(c, int(a[1]))
 		"eat": eat(c, str(a[1]))
 		"buy": buy(c, int(a[1]), str(a[2]))
+		"buyall": if a[2] is Array: for k in a[2].slice(0, 30): buy(c, int(a[1]), str(k))
+		"perk": perk(c.team, str(a[1]))
 		"truck": truck_do(c, str(a[1]), int(a[2]))
 		"drop": drop_held(c)
 		"trap": trap(c)

@@ -18,7 +18,8 @@ const HOME := [0, 2, 6, 8, 1, 3, 5, 7]
 const NAMES := [["Tony Peperoni", "Carla Chili", "Enzo Inferno"], ["Kalle Krake", "Tinta Tentakel", "Käpt'n Kalmar"], ["Baron Brie", "Greta Gouda", "Leo Limburger"], ["Dr. Glüh", "Uta Uran", "Wally Wald"], ["Don Trüffel", "Goldie Karat", "Barren-Bernd"], ["Glitzer-Gitte", "Horst Horn", "Ronny Regenbogen"], ["Hein Hering", "Molly Minze", "Käpt'n Karies"], ["Wanda Wasch", "Schorsch Schaum", "Bubi Blubber"]]
 
 # ---- Regeln
-const SAFE := 180.0
+const SAFE := 30.0          # so lange ist das Startviertel sicher
+const LEUTE_AB := 180.0     # ab hier kommen Killer und Team-Spione
 const CUSTOMERS := 5
 const STOP_COOLDOWN := 150.0
 const STOP_RADIUS := 34.0
@@ -64,6 +65,7 @@ const POP_FALL := [0.02, 0.03]   # so viel sinkt sie je Sekunde: im eigenen Vier
 const SIG_BACK := 120.0
 const REGEN_WAIT := 20.0
 const REVIVE := 8.0
+const REVIVE_PERK := 6.0
 const REVIVE_DEFI := 3.0
 const REVIVE_HP := 25.0
 const POLICE_VOTE := 1800.0
@@ -73,12 +75,28 @@ const TUB_N := 6            # Kugeln je Kübel
 const BASE_START := 8       # Waffeln und Becher am Anfang, je
 const BASE_PACK := 10       # so viele sind in einer Packung
 const BASE_MAX := 20        # mehr passen nicht in den Wagen, je
-const COOL_PRICE := 11      # Kübel am Kühllaster, billiger als im Supermarkt
+const COOL_PRICE := 25      # Kübel am Kühllaster, billiger als im Supermarkt
 const LOW := 3              # ab hier Warnung
 const POCKETS := 4
 const STACK := {"pills": 5}  # so viele passen in eine Tasche, sonst 1
 const PRICE_ICE := 12
-const INCOME := 4           # Geld je Viertel alle 10 Sekunden
+const INCOME := 4.0         # Geld je Viertel alle 10 Sekunden bei voller Beliebtheit, bei halber die Hälfte
+const KILL_CUT := 0.10      # Abschuss: so viel vom Geld des Gegnerteams wird geklaut
+const BOOM_CUT := 0.25      # dasselbe für einen gesprengten Wagen
+const PART_UP := 1.2        # jedes Teil am Wagen macht das nächste um so viel teurer
+const MARKT_TUBS := 3       # so viele Kübel hat ein Supermarkt höchstens
+const MARKT_T := 60.0       # alle so viel Sekunden kommt einer dazu
+const HUNGER := 0.1         # je Team, das raus ist: so viel mehr Geld und Beliebtheit je Kunde
+const LOUD_N := 4           # ab so wenig Teams hört man die Verkaufsmusik doppelt so weit
+const ERBE := 50.0          # so beliebt sind die Angreifer danach im verlorenen Viertel
+const JAGD := 90.0          # ab hier steht der Kühllaster auf dem Marktplatz und lässt sich überfallen
+const JAGD_STAY := 60.0
+# Für jedes eroberte Viertel (nicht das eigene Startviertel) sucht sich das Team einen davon aus, jeden nur einmal
+const PERKS := {
+	"kampf": {"name": "Kampf", "info": "20 % schneller nachladen", "k": 0.8},
+	"wagen": {"name": "Wagen", "info": "15 % mehr Leben für den Wagen", "k": 1.15},
+	"team": {"name": "Team", "info": "Wiederbeleben in 6 statt 8 Sekunden"},
+}
 
 # ---- Waffen. truck = Faktor gegen Wagen
 const WEAPONS := {
@@ -122,7 +140,7 @@ const SLOTS := {
 	"freezer": [[Vector3(0.4, 3.12, 2.85), 0]],
 }
 const TRUCK_HP := 1000.0
-const PRICES := {"tub": 18, "waffles": 8, "cups": 8, "pills": 25, "medkit": 60, "repair": 70, "defi": 80, "pick": 90, "bomb": 40, "ammo": 30, "shotgun": 110, "smg": 130, "rifle": 170, "launcher": 190}
+const PRICES := {"tub": 40, "waffles": 8, "cups": 8, "pills": 25, "medkit": 60, "repair": 70, "defi": 80, "pick": 90, "bomb": 40, "ammo": 30, "shotgun": 110, "smg": 130, "rifle": 170, "launcher": 190}
 const GOODS := {"waffles": "10 Waffeln", "cups": "10 Becher", "bomb": "Brausebombe", "ammo": "Munition"}
 static func nice(k: String) -> String:
 	if k.begins_with("tub:"): return "Kübel " + FLAV[k.substr(4)]

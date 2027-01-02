@@ -218,6 +218,7 @@ func press(k: int) -> void:
 		"bomb": hot_t = 0.6; me.yaw = yaw; cmd(["bomb", (-cam.global_basis.z)])
 		"drop": cmd(["drop"])
 		"trap": cmd(["trap"])
+		"perk": if s.perk_n[me.team] > 0: hud.perk_panel()
 		"horn": if me.veh >= 0: cmd(["horn"])
 		"melee":
 			# Im Eiswagen: ans Fenster, vom Fenster ans Steuer

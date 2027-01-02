@@ -3,7 +3,7 @@ class_name Dev
 # LIST: Seite -> [[Knopf, Befehl, Zusatz], ...]. Alles läuft beim Gastgeber, deshalb geht es auch für Mitspieler.
 static func pages(s: Sim, me: Chr) -> Dictionary:
 	var an := func(b: bool) -> String: return "  AN" if b else "  AUS"
-	var o := {"Ich": [["Unverwundbar" + an.call(me.dv & 1), "flag", 1], ["Fliegen, auch durch Wände" + an.call(me.dv & 2), "flag", 2], ["Endlos Munition" + an.call(me.dv & 4), "flag", 4], ["Volles Leben", "heil"], ["Team wiederbeleben", "team"], ["+ 500 $", "geld", 500], ["Extraleben zurück", "extra"]]}
+	var o := {"Ich": [["Unverwundbar" + an.call(me.dv & 1), "flag", 1], ["Fliegen, auch durch Wände" + an.call(me.dv & 2), "flag", 2], ["Endlos Munition" + an.call(me.dv & 4), "flag", 4], ["Volles Leben", "heil"], ["Team wiederbeleben", "team"], ["+ 500 $", "geld", 500], ["Viertel dazu (ein Leben)", "extra"], ["Vorteil aussuchen dürfen", "vorteil"]]}
 	var l: Array = []
 	for k in D.WEAPONS: if k != "pistol": l.append([D.WEAPONS[k].name, "gib", k])
 	for k in ["ammo", "bomb"] + D.ITEMS.keys(): l.append([D.nice(k), "gib", k])
@@ -44,7 +44,10 @@ static func run(s: Sim, c: Chr, a: Array) -> void:
 				if q.in_veh >= 0: s.vehs[q.in_veh].corpses.erase(q.id); q.in_veh = -1
 				q.alive = true; q.hp = 100; q.hit_t = 9.0; q.roof = -1; q.mag = 10; q.items = ["pills"]; s.ev(["revive", q.id, -1]); _ort(s, q, q.pos)
 			s.wipe[T] = 0.0
-		"extra": s.extra[T] = true; s.out[T] = false
+		"extra":
+			s.out[T] = false
+			for d in 9: if s.owner[d] < 0: s.owner[d] = T; s.pop[d] = D.nul(); s.pop[d][T] = 100.0; break
+		"vorteil": if s.perks[T].size() + s.perk_n[T] < D.PERKS.size(): s.perk_n[T] += 1
 		"geld": s.money[T] += 500
 		"gib":
 			if D.WEAPONS.has(x):

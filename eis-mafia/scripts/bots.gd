@@ -275,10 +275,14 @@ func _coolcar(dt: float) -> void:
 		v.nthr = 0; v.nsteer = 0
 		if v.hp < v.maxhp * 0.45: return
 		cool.goal = "cool"
+		# Kühllaster-Jagd: einmal für alle zum Marktplatz, dort bleibt er stehen
+		if s.jagd and not cool.trapped: cool.trapped = true; cool.path = s.city.road_path(v.pos, s.city.start_cool.pos); cool.pi = 0; cool.wait = 0.0; cool.until = -1.0
+		if cool.until < 0 and cool.trapped and (cool.path.is_empty() or cool.pi >= cool.path.size() - 1 and v.pos.distance_to(cool.path[-1]) < 8): cool.until = s.time + D.JAGD_STAY; cool.path = PackedVector3Array()
+		if cool.until > s.time: return
 		if cool.path.is_empty() or cool.pi >= cool.path.size() - 1 and v.pos.distance_to(cool.path[-1]) < 8:
 			var p: Vector3 = s.city.spots[s.rng.randi() % s.city.spots.size()].p; cool.path = s.city.road_path(v.pos, p); cool.pi = 0; cool.wait = 14.0; s.ev(["bell", v.id])
 		if cool.wait > 0: cool.wait -= dt; return
-		for c in s.chrs: if c.alive and c.veh < 0 and c.team < D.N and c.pos.distance_to(v.pos) < 7 and c.peer != 0: return
+		if cool.until >= 0: for c in s.chrs: if c.alive and c.veh < 0 and c.team < D.N and c.pos.distance_to(v.pos) < 7 and c.peer != 0: return
 		var dm := Dummy.new(); follow(dm, v, cool, dt); v.nthr = dm.thr * 0.9; v.nsteer = dm.steer; return
 func _patrol(v: Veh, q: T, dt: float) -> void:
 	if v.dead or v.seats[0] < 0: return

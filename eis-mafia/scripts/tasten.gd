@@ -7,7 +7,7 @@ const LIST := [
 	["use", "Benutzen, Ein- und Aussteigen", KEY_E], ["use2", "Zweite Möglichkeit", KEY_F], ["drop", "Ablegen, Fallen lassen", KEY_G], ["heal", "Schnell heilen", KEY_Z],
 	["item1", "Tasche 1", KEY_1], ["item2", "Tasche 2", KEY_2], ["item3", "Tasche 3", KEY_3], ["item4", "Tasche 4", KEY_4],
 	["view", "Sicht wechseln", KEY_V], ["map", "Große Karte", KEY_M], ["music", "Musik an und aus", KEY_N], ["horn", "Hupe", KEY_H], ["eat", "Eis selbst essen", KEY_B],
-	["orders", "Bots befehlen", KEY_T], ["trap", "Lagerfalle", KEY_J], ["vote", "Für Polizei stimmen", KEY_P], ["dev", "Entwickler-Menü", KEY_K],
+	["orders", "Bots befehlen", KEY_T], ["trap", "Lagerfalle", KEY_J], ["perk", "Vorteil aussuchen", KEY_L], ["vote", "Für Polizei stimmen", KEY_P], ["dev", "Entwickler-Menü", KEY_K],
 ]
 static var map := {}
 static func code(a: String) -> int:
