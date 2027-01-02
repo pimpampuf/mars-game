@@ -32,8 +32,8 @@ func stomp(k: float) -> void: hopv -= 2.2 * k; pitv += randf_range(-0.5, 0.5) * 
 func bounce(k: float) -> void: hopv += k; rollv += randf_range(-1, 1) * k * 0.5; pitv += randf_range(-1, 1) * k * 0.3
 func _look() -> void:
 	if v.kind == "truck":
-		if v.team != fam:
-			fam = v.team; var c: Color = D.COL[fam] if fam >= 0 else Color(CARS[v.look % 7]).lerp(Color("c8b8a0"), 0.25); var c2: Color = D.COLD[fam] if fam >= 0 else Color("4a3a34"); D.tint(main_, [c, c2]); D.tint(inside, [c, c2]); for q in doors: D.tint(q, [c, c2])
+		if v.team != fam or v.gold != au:
+			fam = v.team; au = v.gold; var c: Color = D.COL[fam] if fam >= 0 else Color(CARS[v.look % 7]).lerp(Color("c8b8a0"), 0.25); var c2: Color = D.COLD[fam] if fam >= 0 else Color("4a3a34"); D.tint(main_, [c, c2] if not au else [Color("ffc21a"), c2 if fam >= 0 else Color("b06a00")]); D.tint(inside, [c, c2]); for q in doors: D.tint(q, [c, c2])
 			if cone: cone.queue_free(); cone = null
 			if fam >= 0 and fam < 4: cone = D.mi("t_cone_" + D.FAMS[fam], body, Vector3(-0.35, 3.1, 1.95)); cone.scale = Vector3.ONE * 1.05
 		var want := {}
@@ -120,4 +120,6 @@ func update(dt: float, pos: Vector3, yaw: float, fx: Fx, near: bool, aim := Vect
 	if v.hp < v.maxhp * 0.5 and randf() < dt * (3 + 12 * (1 - v.hp / v.maxhp * 2)): fx.p(pos + Vector3(f.x, 0, f.y) * (v.hl * 0.8) + Vector3(0, 1.6, 0), Vector3(0, 2.4, 0), 1.2, 0.25, 0.9, Color("55494a") if v.hp < v.maxhp * 0.25 else Color("c8bdb4"), -0.6)
 	if v.freeze > 0 and randf() < dt * 14: fx.p(pos + fx.rv(1.3) + Vector3(0, 1.4, 0), fx.rv(2) + Vector3(0, 2, 0), 0.35, 0.09, 0.02, Color("ffe070"), 9)
 var time_dead := 0.0
+var au := false              # golden lackiert
+func wetter(w: float) -> void: main_.set_instance_shader_parameter("wetter", w)
 var low := false             # man selbst steht am Geschütz: hohe Deko ausblenden

@@ -7,7 +7,7 @@ var karte: Karte
 var s: Sim; var me: Chr; var F: Font; var B: Font
 const INK := Ui.INK; const CR := Ui.CREAM
 func _ready() -> void: Ui.fonts(); F = Ui.F; B = Ui.B; set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; process_mode = PROCESS_MODE_ALWAYS; karte = Karte.new(); karte.hud = self; add_child(karte)
-func start() -> void: toasts = []; votew = false; lt = 9.0; dmg = []; red = 0; tut = {}; close_panel(); bigmap = false; fin = 0; watching = null; hpv = 100; for k in ["e"]: popv = {}
+func start() -> void: zn = ""; zt = 0.0; toasts = []; votew = false; lt = 9.0; dmg = []; red = 0; tut = {}; close_panel(); bigmap = false; fin = 0; watching = null; hpv = 100; for k in ["e"]: popv = {}
 func did(k: String) -> void: tut[k] = true
 func toast(m: String, c := Ui.CREAM) -> void:
 	if toasts.size() and toasts[0][0] == m and toasts[0][2] < 3.0: return
@@ -41,7 +41,8 @@ func event(e: Array) -> void:
 		"die": if s.chrs[e[1]].team == T and e[1] != me.id: toast("%s ist umgekippt" % s.chrs[e[1]].name, red_)
 		"wipe": if e[1] == T: toast("Alle tot! %s ist weg. %s" % [D.DIST[e[2]], "Noch mal, und ihr seid raus!" if s.districts(T) == 0 else "Ihr habt noch %d Viertel" % s.districts(T)], red_); snd.ui("lost", 0)
 		"erbe": if e[2] == T: leise("%s gehört euch schon zur Hälfte. Verkauft dort!" % D.DIST[e[1]], Ui.MINT); snd.ui("take", -2)
-		"beute": if e[1] == me.id: leise("%d $ geklaut" % e[2], Ui.GOLD)
+		"beute": if e[1] == me.id: leise(("%d $ Kopfgeld" if e.size() > 3 else "%d $ geklaut") % e[2], Ui.GOLD)
+		"gejagt": if e[1] == T: toast("Kopfgeld auf euch! Alle machen jetzt Jagd", red_); snd.ui("warn", -2)
 		"flinte": leise("In einer Garage in eurem Viertel liegt eine Schrotflinte.", Ui.GOLD)
 		"jagd": toast("Der Kühllaster ist unterwegs zum Marktplatz. Überfallt ihn!", Ui.GOLD); snd.ui("warn", -2)
 		"perk": if e[1] == T: leise("Neuer Vorteil: %s" % D.PERKS[e[2]].info, Ui.MINT); snd.ui("take", -4)
@@ -88,7 +89,7 @@ func open_panel(k: String, a) -> void:
 	if k == "truckmenu": _trunk(s.vehs[a]); return
 	var q: Dictionary = s.city.shops[a]; var o: int = s.owner[q.d]; var c := _frame({"markt": "Supermarkt", "dealer": "Schwarzmarkt", "werkstatt": "Werkstatt"}[q.kind])
 	var foe := o >= 0 and o != me.team; c.add_child(Ui.label("Feindliches Viertel: alles kostet die Hälfte mehr." if foe else {"markt": "Kübel gehen direkt in den Wagen, wenn er in der Nähe steht.", "dealer": "Ein Angebot je Viertel. Alle 5 Minuten neue Ware.", "werkstatt": "Sucht alles aus, was ihr wollt, und kauft es auf einmal. Jedes Teil macht das nächste 20 % teurer und den Wagen schwerer."}[q.kind], 18, Color("c02a3a") if foe else Color("7a5a5a")))
-	if q.kind == "markt": c.add_child(Ui.label("Noch %d Kübel da, jede Minute kommt einer dazu." % s.vorrat[a] if s.vorrat[a] > 0 else "Kübel sind ausverkauft, jede Minute kommt einer dazu.", 18, INK if s.vorrat[a] > 0 else Color("c02a3a")))
+	if q.kind == "markt": c.add_child(Ui.label(("Noch %d Kübel da, " % s.vorrat[a] if s.vorrat[a] > 0 else "Kübel sind ausverkauft, ") + ("alle 20 Sekunden kommt einer dazu." if s.news == "hitze" else "jede Minute kommt einer dazu."), 18, INK if s.vorrat[a] > 0 else Color("c02a3a")))
 	var g := GridContainer.new(); g.columns = 3 if q.kind != "dealer" else 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); c.add_child(g); var i := 0
 	for it in s.stock(a):
 		var pr := s.cost(me.team, a, it, cart.size()); var txt := D.nice(it); if D.PARTS.has(it): var v := s.truck_of(me.team); txt += "  %d/%d" % [v.count(it) if v else 0, D.PARTS[it].max]
@@ -209,6 +210,7 @@ func _draw() -> void:
 		return
 	if panel: _toasts(W, dt); _leise(W, H, dt); return
 	if bigmap: draw_rect(Rect2(0, 0, W, H), Color(0.12, 0.04, 0.08, 0.72)); return
+	_zeitung(W, dt)
 	if me.alive: _cross(W, H)
 	else:
 		txt(Vector2(W / 2, H * 0.17), "Du bist umgekippt", 52, CR, 1, true, 14); var left := s.wipe[T] as float
@@ -248,6 +250,19 @@ func _top(W: float, T: int, _dt: float) -> void:
 	txt(Vector2(W - 28, 54), "%d $" % int(round(moneyv)), int(38 + moneyb * 10), Ui.GOLD, 2, true, 10)
 	if s.time > D.POLICE_VOTE and not votew and not s.police and not s.votes.has(T): votew = true; leise("%s: für die Polizei stimmen" % Tasten.title("vote"), Color("9ac0ff"))
 var votew := false
+# Am Anfang der Runde fällt eine Zeitung ins Bild, danach bleibt nur eine kleine Zeile unter der Minimap (karte.gd)
+var zt := 0.0; var zn := ""
+func _zeitung(W: float, dt: float) -> void:
+	if s.news != zn: zn = s.news; zt = 0.0
+	if zn == "" or zt > News.ZEIT: return
+	zt += dt; var q: Dictionary = News.LIST[zn]; var a := clampf(zt * 2.4, 0, 1); a = 1 - pow(1 - a, 3); var z := clampf((zt - News.ZEIT + 0.45) / 0.45, 0, 1); var w := 640.0; var h := 232.0
+	draw_set_transform(Vector2(W / 2, 150 - 420 * z * z), -0.035 + (1 - a) * 2.4, Vector2.ONE * lerpf(0.25, 1.0, a)); var o := Vector2(-w / 2, -h / 2)
+	rr(Rect2(o + Vector2(8, 10), Vector2(w, h)), Color(0, 0, 0, 0.3), 6); rr(Rect2(o, Vector2(w, h)), Color("f6ecd6"), 6, 3, INK)
+	txt(Vector2(0, o.y + 40), "DER EISBOTE", 30, INK, 1, true, 0); txt(Vector2(o.x + 18, o.y + 36), "Extrablatt", 15, INK, 0, false, 0); txt(Vector2(-o.x - 18, o.y + 36), "Preis: 1 Kugel", 15, INK, 2, false, 0)
+	for y in [50, 54]: draw_line(Vector2(o.x + 16, o.y + y), Vector2(-o.x - 16, o.y + y), INK, 2)
+	var fs := 52; while fs > 24 and tw(B, q.zeile, fs) > w - 50: fs -= 2
+	rr(Rect2(o + Vector2(16, 66), Vector2(w - 32, 74)), q.col, 5); txt(Vector2(0, o.y + 103 + fs * 0.36), q.zeile, fs, CR, 1, true, 10)
+	draw_multiline_string(F, o + Vector2(28, 170), q.info, HORIZONTAL_ALIGNMENT_CENTER, w - 56, 21, 2, INK); draw_set_transform(Vector2.ZERO)
 # Leben des Teams: rot mit Zahl der Viertel, grau und durchgestrichen = kein Viertel mehr
 func _heart(p: Vector2, z: float, on: bool) -> void:
 	for q in [[INK, 1.45], [Color("ff4a6a") if on else Color("6a5a5a"), 1.0]]:

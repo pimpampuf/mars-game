@@ -13,6 +13,7 @@ var id := 0
 var kind := "truck"
 var team := -1               # Familie, der der Wagen gehört (-1 niemand)
 var look := 0
+var gold := false            # der goldene Eiswagen, siehe news.gd
 var pos := Vector3.ZERO
 var yaw := 0.0
 var vel := Vector2.ZERO      # x/z
@@ -131,7 +132,7 @@ func step(dt: float, thr: float, steer: float, hb: bool, nit: bool, s) -> void:
 	if nit and count("turbo") and nitro > 0.05 and thr > 0: vm *= 1.45; a *= 2.6; nitro = maxf(0, nitro - dt); boosting = true
 	else: nitro = minf(2.0 * maxi(1, count("turbo")), nitro + dt * 0.22)
 	if thr > 0: vf += a * thr * (1.6 if vf < 0 else 1.0) * clampf(1.15 - vf / vm, -0.6, 1.0) * dt
-	elif thr < 0: vf += a * thr * (2.3 if vf > 0.5 else 0.8) * (1.0 if vf > -vm * 0.4 else 0.0) * dt
+	elif thr < 0: vf += a * thr * ((2.3 if s.news != "schnee" else 2.3 * News.BREMS) if vf > 0.5 else 0.8) * (1.0 if vf > -vm * 0.4 else 0.0) * dt
 	else: vf = move_toward(vf, 0, (2.0 + absf(vf) * 0.35) * dt)
 	# Driften lädt einen Schub: Leertaste halten und lenken, beim Loslassen schießt der Wagen nach vorn
 	if hb and absf(vs) > 2.5 and vf > 5.0: drt = minf(2.0, drt + dt)
@@ -139,12 +140,14 @@ func step(dt: float, thr: float, steer: float, hb: bool, nit: bool, s) -> void:
 		if drt > 0.55 and thr > 0 and not hb: vf += 3.0 + 3.0 * drt; push = 0.55; s.ev(["schub", id])
 		drt = 0.0
 	push = maxf(0, push - dt); if push > 0: boosting = true
-	if hb: vf = move_toward(vf, 0, (3.5 if absf(steer) > 0.2 and thr > 0 else 8.0) * dt)
+	var glatt: bool = s.news == "schnee"
+	if hb: vf = move_toward(vf, 0, (3.5 if absf(steer) > 0.2 and thr > 0 else 8.0) * (News.BREMS if glatt else 1.0) * dt)
 	st = move_toward(st, steer, dt * 7.5)
 	var t: float = KIND[kind].turn
 	yaw -= st * t * clampf(vf / 6.5, -1, 1) / (1.0 + absf(vf) * 0.022) * (1.7 if hb else 1.0) * dt
 	f = fwd2(); rt = Vector2(-f.y, f.x); var nv := f * vf + rt * vs
 	vf = nv.dot(f); vs = nv.dot(rt); var gr := 1.7 if hb else (3.2 if absf(vs) > 5.0 else 6.5)
+	if glatt: gr *= News.GRIP
 	vs *= exp(-gr * dt); vel = f * vf + rt * vs; drift = absf(vs)
 	if vel.length() < 0.05: vel = Vector2.ZERO
 	# schnelle Fahrt in Teilstrecken, sonst springt der Wagen über Zäune und Mauern

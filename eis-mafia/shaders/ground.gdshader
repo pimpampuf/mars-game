@@ -3,6 +3,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 uniform float amp[8];
 uniform float pha[8];
+uniform float schnee = 0.0;
 varying vec3 w;
 float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
@@ -40,5 +41,6 @@ void fragment() {
 	float beach = k == 2 ? 172.0 : k == 1 ? 300.0 : 186.0 + 3.0 * n2(p * 0.2);
 	if (k == 1 && !mid && r > 176.0) col = vec3(0.62, 0.58, 0.54) * tile;
 	col = mix(col, sand, smoothstep(beach, beach + 0.7, r)); col = mix(col, col * 0.62, smoothstep(shore - 4.0, shore - 0.5, r));
+	col = mix(col, mix(vec3(0.84, 0.89, 0.97), vec3(0.97, 0.98, 1.0), n), schnee * smoothstep(shore + 1.0, shore - 5.0, r) * 0.96);
 	ALBEDO = col * col * 0.35 + col * 0.65 * col + col * 0.12; ROUGHNESS = 0.95; SPECULAR = 0.2;
 }

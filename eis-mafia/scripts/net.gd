@@ -228,7 +228,7 @@ func _gone(id: int, still := false) -> void:
 func cst(c: Chr) -> Array: return [c.peer, c.name, c.team, c.slot, ceilf(c.hp), c.alive, c.weapon, c.mag, c.res.duplicate(), c.bombs, c.items.duplicate(), c.carry.duplicate(), {} if c.act.is_empty() else {"k": c.act.k, "a": c.act.a, "d": c.act.d}, c.boost.keys(), c.held_by, c.in_veh, c.veh, c.seat, c.kills, c.deaths, c.revives, c.served, c.hit_t > 8, c.guest, c.mark, c.held, c.dv]
 func vst(v: Veh) -> Array: return [v.kind, v.team, v.look, ceilf(v.hp), v.maxhp, v.dead, v.seats.duplicate(), v.parts.map(func(p): return [p.t, p.s]), v.tubs.map(func(t): return [t.f, t.n]), v.sig, v.waffles, v.cups, v.spr, v.arms.duplicate(true), v.corpses.duplicate(), {} if v.sell.is_empty() else {"left": v.sell.left, "stop": v.sell.stop}, v.freeze > 0, v.driver_peer, v.door > s.time]
 func state() -> Dictionary:
-	var o := {"g": s.ground.map(func(g): return [g.id, g.k, g.n, g.pos]), "loot": s.loot.duplicate(), "money": s.money.duplicate(), "owner": s.owner.duplicate(), "pop": s.pop.map(func(p): return p.map(func(x): return roundf(x))), "out": s.out.duplicate(), "dealer": s.dealer.duplicate(true), "safe": s.safe_sig.duplicate(), "wipe": s.wipe.duplicate(), "vorrat": s.vorrat.duplicate(), "perks": [s.perks.duplicate(true), s.perk_n.duplicate()], "misc": [s.police, s.winner, s.votes.duplicate(), s.dev, s.still, s.jagd], "stops": s.stops.map(func(q): return q.p), "spot": s.spotted.keys(), "tips": s.tips.duplicate(true), "att": s.attack.duplicate(true), "cu": s.cust.map(func(k): return [k.id, k.want, k.look, k.veh, k.odd, k.wants.duplicate()])}
+	var o := {"g": s.ground.map(func(g): return [g.id, g.k, g.n, g.pos]), "loot": s.loot.duplicate(), "money": s.money.duplicate(), "owner": s.owner.duplicate(), "pop": s.pop.map(func(p): return p.map(func(x): return roundf(x))), "out": s.out.duplicate(), "dealer": s.dealer.duplicate(true), "safe": s.safe_sig.duplicate(), "wipe": s.wipe.duplicate(), "vorrat": s.vorrat.duplicate(), "perks": [s.perks.duplicate(true), s.perk_n.duplicate()], "misc": [s.police, s.winner, s.votes.duplicate(), s.dev, s.still, s.jagd, s.news, s.gold, s.jagdteam], "stops": s.stops.map(func(q): return q.p), "spot": s.spotted.keys(), "tips": s.tips.duplicate(true), "att": s.attack.duplicate(true), "cu": s.cust.map(func(k): return [k.id, k.want, k.look, k.veh, k.odd, k.wants.duplicate()])}
 	for t in D.N: var L: Dictionary = s.lager[t]; o["l%d" % t] = [L.tubs.duplicate(true), L.open, L.by, L.taken, L.trap, L.cd, L.rest, L.since]
 	for c in s.chrs: o["c%d" % c.id] = cst(c)
 	for v in s.vehs: o["v%d" % v.id] = vst(v)
@@ -251,7 +251,7 @@ func apply(o: Dictionary) -> void:
 			"wipe": s.wipe = a
 			"vorrat": s.vorrat = a
 			"perks": s.perks = a[0]; s.perk_n = a[1]
-			"misc": s.police = a[0]; s.winner = a[1]; s.votes = a[2]; s.dev = a[3]; s.still = a[4]; s.jagd = a[5]
+			"misc": s.police = a[0]; s.winner = a[1]; s.votes = a[2]; s.dev = a[3]; s.still = a[4]; s.jagd = a[5]; s.news = a[6]; s.jagdteam = a[8]; if s.gold != a[7]: News.set_gold(s, a[7])
 			"stops": s.stops = a.map(func(p): return {"p": p, "until": 1e9})
 			"spot": s.spotted = {}; for i in a: s.spotted[i] = 1e9
 			"att": s.attack = a

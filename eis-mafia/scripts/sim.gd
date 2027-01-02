@@ -26,6 +26,9 @@ var perks: Array = range(D.N).map(func(_i): return [])   # ausgesuchte Vorteile 
 var perk_n: Array = range(D.N).map(func(_i): return 0)    # so viele darf es noch aussuchen
 var vorrat: Array = []         # Kübel je Laden, nur Supermärkte
 var jagd := false              # Kühllaster-Jagd hat begonnen
+var news := ""                 # Schlagzeile der Runde, siehe news.gd
+var gold := -1
+var jagdteam := -1
 var safe_sig: Array = range(D.N).map(func(_i): return true)
 var spotted := {}              # figur -> Zeit, bis zu der sie auf der Karte steht
 var police := false
@@ -162,7 +165,7 @@ func tick(dt: float) -> void:
 	t60 += dt
 	if t60 >= D.MARKT_T:
 		t60 -= D.MARKT_T
-		for i in vorrat.size(): if city.shops[i].kind == "markt": vorrat[i] = mini(D.MARKT_TUBS, vorrat[i] + 1)
+		liefern()
 	if not jagd and time >= D.JAGD: jagd = true; ev(["jagd"])
 # Hecktüren gehen auf, sobald jemand dagegen läuft. Das rechnet jeder Rechner selbst aus den Orten aus
 func _doors() -> void:
@@ -198,6 +201,7 @@ func _restock() -> void:
 		dealer[i] = ["ammo", a[0], a[1], b[0]]
 
 func _second() -> void:
+	News.second(self)
 	if int(time) == 8: ev(["flinte"])
 	for d in 9:
 		for t in D.N:
@@ -538,7 +542,7 @@ func hurt(c: Chr, dmg: float, by: Chr, how: String, head := false) -> void:
 func die(c: Chr, by: Chr, how: String) -> void:
 	if c.veh >= 0: leave(c)
 	c.alive = false; c.hp = 0; c.deaths += 1; c.act = {}; stats.kills += 1
-	if by: by.kills += 1; rob(by, c.team, D.KILL_CUT); if by.team >= 0 and by.team < D.N and by.team != c.team: lastby[c.team] = by.team
+	if by: by.kills += 1; rob(by, c.team, D.KILL_CUT); News.kill(self, c, by); if by.team >= 0 and by.team < D.N and by.team != c.team: lastby[c.team] = by.team
 	if c.guest != "": gaeste.tot(c)
 	var at := c.pos
 	if c.inside():
@@ -628,7 +632,7 @@ func _veh_rules(v: Veh, dt: float) -> void:
 		if v.speed() > 1.5 or v.pos.distance_to(v.sell.stop) > 5: stop_sell(v)
 		elif v.sell.left > 0 and time > v.sell.next:
 			var waiting := cust.filter(func(k): return k.veh == v.id and k.st < 2).size()
-			if waiting <= sellers(v): _spawn_cust(v); v.sell.left -= 1; v.sell.next = time + rng.randf_range(8, 11) * pow(0.72, v.count("waffle")) * (0.6 if sellers(v) > 1 else 1.0)
+			if waiting <= sellers(v) + int(news == "hitze"): _spawn_cust(v); v.sell.left -= 1; v.sell.next = time + rng.randf_range(8, 11) * pow(0.72, v.count("waffle")) * (0.6 if sellers(v) > 1 else 1.0) * (News.EILE if news == "hitze" else 1.0)
 			else: v.sell.next = time + 1.0
 		elif v.sell.left <= 0 and cust.filter(func(k): return k.veh == v.id and k.st < 2).is_empty():
 			stops.append({"p": v.sell.stop, "until": time + D.STOP_COOLDOWN}); ev(["stopdone", v.id]); v.sell = {}
@@ -756,11 +760,11 @@ func music(c: Chr) -> void:
 	if not v.sell.is_empty(): stop_sell(v); return
 	var why := sell_block(v)
 	if why != "": ev(["msg", c.id, why]); return
-	v.sell = {"left": D.CUSTOMERS, "next": time + 2.5, "stop": v.pos, "n": 0, "slots": [], "typen": []}; ev(["music", v.id])
+	v.sell = {"left": News.kunden(self), "next": time + 2.5, "stop": v.pos, "n": 0, "slots": [], "typen": []}; ev(["music", v.id])
 	# der wievielte Kunde verrückt ist
 	var an: int = D.ODD_N[rng.randi() % D.ODD_N.size()]
 	while v.sell.slots.size() < an:
-		var p := rng.randi() % D.CUSTOMERS
+		var p := rng.randi() % News.kunden(self)
 		if not v.sell.slots.has(p): v.sell.slots.append(p)
 	if c.peer != 0 and c.seat in [0, Veh.BEI] and v.seats[1] < 0: swap_seat(c, 1)   # hinten ist niemand: gleich selbst ans Fenster
 	var d := City.dist_at(v.pos); var o: int = owner[d]
@@ -776,7 +780,7 @@ func sell_block(v: Veh) -> String:
 	return ""
 func stop_sell(v: Veh) -> void:
 	if v.sell.is_empty(): return
-	if v.sell.left < D.CUSTOMERS: stops.append({"p": v.sell.stop, "until": time + D.STOP_COOLDOWN * (0.35 if v.sell.left > 0 else 1.0)})
+	if v.sell.left < News.kunden(self): stops.append({"p": v.sell.stop, "until": time + D.STOP_COOLDOWN * (0.35 if v.sell.left > 0 else 1.0)})
 	v.sell = {}; ev(["musicoff", v.id])
 	for k in cust: if k.veh == v.id and k.st < 2: k.st = 3; k.t = 0.0
 func _spawn_cust(v: Veh) -> void:
@@ -798,7 +802,7 @@ func _spawn_cust(v: Veh) -> void:
 	elif v.sig != "" and rng.randf() < 0.2: f = v.sig
 	# meistens will man etwas, das es hier auch gibt
 	var have: Array = v.tubs.map(func(t): return t.f)
-	if v.sig != "": have.append(v.sig)
+	if v.sig != "" and news != "hitze": have.append(v.sig)   # bei Hitze schmilzt die Signature nicht, sie soll kein Freifahrtschein sein
 	if not have.has(f) and rng.randf() < 0.75 and have.size(): f = have[rng.randi() % have.size()]
 	# ein oder zwei verrückte Kunden je Halt, nie zweimal derselbe. nach: einer kam nicht durch, dafür kommt ein anderer
 	var odd := ""; var nr: int = v.sell.get("n", 0); v.sell.n = nr + 1
@@ -1119,6 +1123,7 @@ func serve(c: Chr, f: String, cupp: int, spr: bool, kid := -1) -> void:
 	if right:
 		var o: Dictionary = D.ODDS.get(k.odd, {}) if k.odd != "promi" or (spr and want[2]) else {}; var tip := roundi(D.TIP * clampf((D.TIP_END - k.t) / (D.TIP_END - D.TIP_FULL), 0, 1) * o.get("tip", 1.0) * o.get("pay", 1.0))
 		if o.has("tips"): tip = rng.randi_range(0, o.tips[0]) if rng.randf() >= o.tips[2] else rng.randi_range(o.tips[0] + 1, o.tips[1])   # greift blind in die Tasche
+		if v.gold: o = o.duplicate(); o.pay = o.get("pay", 1.0) * 2.0; tip *= 2
 		tip = roundi(tip * hunger())
 		var pay := roundi((D.PRICE_ICE + (8 if spr and want[2] else 0) + (4 if f in D.FAMS else 0)) * o.get("pay", 1.0) * hunger()) + tip; money[tm] += pay
 		var p := D.POP_SPR if spr and want[2] else (0.0 if want[2] else D.POP_OK)
@@ -1556,8 +1561,11 @@ func stock(i: int) -> Array:
 func cost(c_team: int, i: int, k: String, dazu := 0) -> int:
 	var o: int = owner[city.shops[i].d]
 	var p: float = D.price(k) * (1.5 if o >= 0 and o != c_team else 1.0)
+	if news == "hitze" and k.begins_with("tub:"): p *= News.KUEBEL
 	if D.PARTS.has(k): var v := truck_of(c_team); p *= pow(D.PART_UP, (v.parts.size() if v else 0) + dazu)
 	return int(p)
+func liefern() -> void:
+	for i in vorrat.size(): if city.shops[i].kind == "markt": vorrat[i] = mini(D.MARKT_TUBS, vorrat[i] + 1)
 # Ausverkaufte Kübel
 func sold_out(i: int, k: String) -> bool: return k.begins_with("tub:") and vorrat[i] <= 0
 func buy(c: Chr, i: int, k: String) -> void:

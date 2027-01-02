@@ -1,7 +1,7 @@
 extends SceneTree
 # Woher kommt das Geld, wohin geht es, je 2 Minuten
 func _init() -> void:
-	var sd := int(OS.get_cmdline_user_args()[0]); seed(sd); var s := Sim.new(); s.start(sd, [], 1); var dt := 1.0 / 30.0; var w := {}
+	var sd := int(OS.get_cmdline_user_args()[0]); seed(sd); var s := Sim.new(); s.start(sd, [], 1); News.begin(s, OS.get_environment("SCHLAGZEILE")); var dt := 1.0 / 30.0; var w := {}
 	while s.time < 40 * 60 and s.winner < 0:
 		var alt := s.money.duplicate(); var o10 := s.t10; s.tick(dt); var b := int(s.time / 240)
 		if not w.has(b): w[b] = {"kunden": 0, "viertel": 0, "kills": 0, "wagen": 0, "sonst": 0, "aus": 0, "rest": 0, "n": 0}

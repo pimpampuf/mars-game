@@ -11,6 +11,7 @@ var signs: Array = []
 var sun: DirectionalLight3D
 var env: Environment
 var t := 0.0
+var wetter: Array = []       # alles draußen, auf dem Schnee liegen kann und dessen Lampen ausfallen (news_view.gd)
 var dealers: Array = []
 var stock: Array = []        # je Lager {node, key, lamps}
 var _own := []
@@ -158,7 +159,7 @@ func _shade(m: MeshInstance3D) -> void:
 	for i in f: _shade_st.add_vertex(m.transform * c[i])
 func _props() -> void:
 	for p in s.city.props:
-		var n: String = p[0]; var m := D.mi(n, self, p[1], p[2]); m.scale = Vector3.ONE * p[4]; D.tint(m, p[3])
+		var n: String = p[0]; var m := D.mi(n, self, p[1], p[2]); m.scale = Vector3.ONE * p[4]; D.tint(m, p[3]); wetter.append(m)
 		if n == "b_rad_rad": wheel = m
 		if n == "b_huette": m.position.y = -0.27
 		if n.begins_with("h_"): m.lod_bias = 0.35; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _shade(m)
