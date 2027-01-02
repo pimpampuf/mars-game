@@ -21,7 +21,7 @@ func _ready() -> void:
 	snd = Snd.new(); add_child(snd); apply_cfg(); to_menu()
 	var a := OS.get_cmdline_user_args()
 	for q in a: if q.begins_with("--"): var kv := q.substr(2).split("="); autotest[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "halt": "halttest", "item": "itemtest", "find": "findtest", "verkauf": "verkauftest", "theke": "thekenbilder", "perf": "perftest", "karte": "kartentest", "kamera": "kameratest", "beweg": "bewegbild", "neu": "neutest", "news": "newstest"}.get(autotest.test, "playtest")).new())
+	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "halt": "halttest", "item": "itemtest", "find": "findtest", "verkauf": "verkauftest", "theke": "thekenbilder", "perf": "perftest", "karte": "kartentest", "kamera": "kameratest", "beweg": "bewegbild", "neu": "neutest", "bots": "botbild", "news": "newstest"}.get(autotest.test, "playtest")).new())
 func _exit_tree() -> void: rig.w.finish()
 func load_cfg() -> void:
 	var c := ConfigFile.new(); if c.load("user://einstellungen.cfg") != OK: return

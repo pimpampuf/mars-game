@@ -385,6 +385,7 @@ func _bot(c: Chr, b: B, dt: float) -> void:
 			if c.roll <= 0 and c.carry.is_empty(): s._act_done(c, {"k": "take", "a": b.a[1]})
 			b.goal = Vector3.INF; b.think = 0.15; return
 		s.act(c, b.a[0], b.a[1] if b.a.size() > 1 else null); b.think = minf(b.think, 0.1)
+		if b.a[0] == "gate": b.a = null; b.goal = Vector3.INF; b.think = 0.1; return   # sonst geht das Tor auf und zu
 		# Steht ein anderes Fahrzeug dichter dran, greift „Einsteigen“ ins Leere
 		if b.a[0] == "enter" and c.veh < 0 and not c.inside() and c.act.is_empty():
 			b.entt += dt
@@ -539,7 +540,15 @@ func _decide(c: Chr, b: B) -> void:
 		var best: Veh = null; var bd := 1e9
 		for o in s.vehs:
 			if o.kind == "truck" and not o.dead and o.team < 0 and o.pos.distance_to(c.pos) < bd: bd = o.pos.distance_to(c.pos); best = o
-		if best: _go(b, "ride", _side(best, c.pos), 1.1, ["enter", best.id])
+		if best: _go(b, "ride", _side(best, c.pos), 1.1, ["enter", best.id]); return
+		# Kein freier Wagen mehr in der Stadt: einem Gegner seinen abnehmen, statt herumzustehen
+		for o in s.vehs:
+			if o.kind == "truck" and not o.dead and o.team >= 0 and o.team != t and o.pos.distance_to(c.pos) < bd: bd = o.pos.distance_to(c.pos); best = o
+		if best:
+			var hi := best.to_world(Vector3(0.12, 0, best.hl + 0.75))
+			if best.seats[0] >= 0 and s.city.clear(hi, 0.35): _go(b, "raid", hi, 0.7, ["board", best.id])
+			else: _go(b, "raid", _side(best, c.pos, -1.4), 1.1, ["steal" if best.seats[0] < 0 else "kick", best.id])
+		else: b.goal = Vector3.INF; b.a = null
 		return
 	var hs := humans(t).filter(func(h): return h.alive)
 	# Schmerzmittel abgeben, wenn der Mensch angeschlagen ist und selbst keine hat

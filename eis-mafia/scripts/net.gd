@@ -5,7 +5,7 @@ extends Node
 const PORT := 24870
 const FIND := 24871
 var straight := PORT          # nur Tests stellen das um, damit der gerade Weg scheitert
-const VERSION := "3.7"
+const VERSION := "3.8"
 var main = null
 var s: Sim = null
 var peers := {}              # Gastgeber: peer -> {name, team, chr}

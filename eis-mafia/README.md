@@ -5,7 +5,7 @@ freie Plätze spielen Bots. Regeln: Spielplan https://claude.ai/artifact/4evwQFY
 
 - **Zahlen und Preise:** alle in `scripts/data.gd`.
   Vorräte sind absichtlich knapp (`TUB_N`, `BASE_START`, `BASE_MAX`), damit man alle rund 3 Halte einkaufen muss. `STACK` sagt, was sich in den Taschen stapelt (`Chr.pockets()`).
-- **Aufbau:** `sim.gd` rechnet die Regeln (nur beim Gastgeber), `bots.gd` die Bots, `chr.gd`/`veh.gd` Laufen und Fahren,
+- **Aufbau:** `sim.gd` rechnet die Regeln (nur beim Gastgeber), `bots.gd` was die Bots tun, `kopf.gd` was sie wissen, merken, sagen und der Charakter je Familie, `chr.gd`/`veh.gd` Laufen und Fahren,
   `view.gd` mit `puppet.gd`, `veh_view.gd`, `city_view.gd`, `fx.gd` zeigt alles, `hud.gd` und `menu.gd` Anzeigen,
   `net.gd` Mehrspieler (UDP 24870, Suche im WLAN 24871), `link.gd` der umgekehrte Weg (24872): Lässt der Mac des Gastgebers
   niemanden herein, ruft er selbst alle im WLAN an, und das Spiel läuft über diese Leitung.
@@ -22,6 +22,8 @@ freie Plätze spielen Bots. Regeln: Spielplan https://claude.ai/artifact/4evwQFY
 - **Stadt:** `city.gd` baut die runde Insel, `lager_plan.gd` das Lager innen, `karte.gd` die Karten, `quality.gd` die Schärfe.
 - **Viertel, Geld, Ablauf:** Viertel sind Leben (`_second` in `sim.gd`, `ERBE`), eroberte Viertel geben Vorteile (`PERKS`), Kämpfen klaut Geld (`rob`), jedes Wagenteil macht das nächste teurer (`cost`),
   Supermärkte haben wenig Kübel (`vorrat`), je Team, das raus ist, bringen Kunden mehr (`hunger`), nach `JAGD` Sekunden steht der Kühllaster auf dem Marktplatz (`bots.gd` `_coolcar`).
+  **Bots prüfen:** `tools/bottest.gd -- <seed> <minuten>` misst, ob sie etwas sehen, das sie nicht sehen können, wie schnell sie reagieren und wo sie hängen.
+  `tools/matetest.gd` prüft Hilfe für Menschen im Team, `tools/turnier.gd` lässt sie gegen eine ältere Fassung antreten (Anleitung oben in der Datei), `--test=bots --out=<Ordner>` macht Bilder.
   `tools/regeltest.gd` rechnet das nach, `tools/messen.gd -- <seed>` und `tools/geld.gd -- <seed>` messen Verkäufe, Viertel und Geld in ganzen Bot-Runden.
 - **Modelle:** `tools/export.py` (Blender als Python-Modul), danach `tools/pack_models.gd`. Nur einzelne: `python3 tools/export.py /tmp/raw p_chili i_tub_mint`, dann `godot --headless --path . -s tools/add_models.gd -- /tmp/raw`. Kunden kommen aus `tools/kunden/` (Entwürfe in `kunden.py`, Team-Spione in `mitte.py`, `bau.py` macht daraus Spielfiguren in /tmp/fig), danach ebenfalls `add_models.gd`; `tools/kundentest.tscn` zeigt alle. Töne: `tools/make_sounds.py`.
 - **Prüfen:** `godot --path . -- --test=look --out=<Ordner>` macht Bilder (auch kampf, wagen, laden, rest, je mit 2 am Ende, innen bis innen4, stadt0 bis stadt5, karte),

@@ -144,10 +144,13 @@ func bilder() -> void:
 	await cd(["wagen"]); var v: Veh = s.truck_of(me.team); await steh(v.to_world(Vector3(-1.95, 0, -1.2)), v.yaw - PI / 2); m.press(KEY_E); await w(5.0); await shot("b4_fahrer"); m.press(KEY_F); await w(0.5); m.press(KEY_Q); await w(6.0); await shot("b5_fenster"); m.press(KEY_Q); await w(0.3); m.press(KEY_E); await w(0.3)
 	for p in ["settings", "keys", "help"]: m.menu.open(p); await w(0.3); await shot("b6_" + p)
 	m.menu.open("keys"); await w(0.1); m.menu._wait("aim2", m.menu.wait_b if m.menu.wait_b != null and is_instance_valid(m.menu.wait_b) else Button.new()); var e := InputEventKey.new(); e.pressed = true; e.physical_keycode = KEY_Y; m.menu._input(e); await w(0.2); ok(Tasten.code("aim2") == KEY_Y, "Taste geändert"); Tasten.reset(); m.save_cfg(); m.menu.close(); m.capture(true)
+	if me.seat == 1: m.press(KEY_Q); await w(0.6)   # vom Fenster geht es erst zurück ans Steuer
 	if me.veh >= 0: m.cmd(["act", "leave", null]); await w(0.4)
 	await feind()
 func feind() -> void:
 	var s: Sim = m.s; var me: Chr = m.me; await cd(["gwagen"]); var f: Veh = null; for q in s.vehs: if q.kind == "truck" and q.team > 0 and q.team < D.N and not q.dead and (f == null or q.pos.distance_to(me.pos) < f.pos.distance_to(me.pos)): f = q
+	if role != "client":   # Der eigene Wagen aus dem Schritt davor darf nicht dahinter parken
+		for q in s.vehs: if q != f and q.pos.distance_to(f.pos) < 14: q.pos += D.right(f.yaw) * 30.0
 	await steh(f.to_world(Vector3(0.12, 0, 5.2)), f.yaw); inp({"f": 1.0}); await w(0.8); inp(); ok(not me.inside(), "gegnerische Hecktür ist zu"); print(opts(), " Team ", f.team, " drin in ", me.roof, " soll ", f.id, " ", f.pos, me.pos, f.seats); m.press(KEY_E); await w(1.0); await shot("b7_aufbrechen"); ok(f.door <= s.time, "noch zu nach 1 s"); await w(3.6); ok(f.door > s.time, "nach 4 s offen"); inp({"f": 1.0}); await until(func(): return me.inside(), 2); inp(); ok(me.inside(), "drin im Gegnerwagen"); await shot("b8_gegner")
 func dev() -> void:
 	var s: Sim = m.s; var me: Chr = m.me; await cd(["flag", 1]); ok(me.dv & 1, "unverwundbar"); if role == "allein": s.hurt(me, 50, s.chrs[5], "pistol"); ok(me.hp == 100, "kein Schaden")
