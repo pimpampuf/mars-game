@@ -10,7 +10,7 @@ var firing := false; var hot_t := 0.0; var autotest := {}; var climbfix := 0.0; 
 var bomb_t := 0.0; var rig := CamRig.new(); var menu_tr := -1
 # ---- Ich-Sicht im Eiswagen
 var theke := Theke.new(); var glance := Vector3.INF; var vm := Ego.new(); var ego := -1; var egoseat := -9; var vyl := 0.0; var outview := false; var backk := 0.0; var backt := 0.0; var walkt := 0.0
-var tipps := false; var aimtog := false; var aimon := false; var aimwas := false; var devon := false          # Entwicklermodus gewählt (gilt, wenn ich Gastgeber bin)
+var tipps := false; var aimtog := false; var aimon := false; var aimwas := false; var schlag := "zufall"; var letzte := ""; var devon := false          # Entwicklermodus gewählt (gilt, wenn ich Gastgeber bin)
 var fp := false; var eyey := 1.55; var fpdip := 0.0     # Ich-Sicht zu Fuß, mit V umschaltbar
 func fpnow() -> bool: return fp and ego < 0 and mode == "game" and me != null and me.alive and me.veh < 0 and s.box_of(me) < 0 and me.held_by < 0
 func ego_veh() -> int: return s.box_of(me) if s and me and me.alive and mode == "game" and not (outview and me.veh >= 0 and not me.at_window()) else -1
@@ -21,13 +21,13 @@ func _ready() -> void:
 	snd = Snd.new(); add_child(snd); apply_cfg(); to_menu()
 	var a := OS.get_cmdline_user_args()
 	for q in a: if q.begins_with("--"): var kv := q.substr(2).split("="); autotest[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "halt": "halttest", "item": "itemtest", "find": "findtest", "verkauf": "verkauftest", "theke": "thekenbilder", "perf": "perftest", "karte": "kartentest", "kamera": "kameratest", "beweg": "bewegbild", "neu": "neutest"}.get(autotest.test, "playtest")).new())
+	if autotest.has("test"): add_child(load("res://tools/%s.gd" % {"net": "nettest", "halt": "halttest", "item": "itemtest", "find": "findtest", "verkauf": "verkauftest", "theke": "thekenbilder", "perf": "perftest", "karte": "kartentest", "kamera": "kameratest", "beweg": "bewegbild", "neu": "neutest", "news": "newstest"}.get(autotest.test, "playtest")).new())
 func _exit_tree() -> void: rig.w.finish()
 func load_cfg() -> void:
 	var c := ConfigFile.new(); if c.load("user://einstellungen.cfg") != OK: return
-	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); fill = c.get_value("a", "auffuellen", true); sens = c.get_value("a", "sens", 1.0); fp = c.get_value("a", "ichsicht", false); tipps = c.get_value("a", "tipps", false); aimtog = c.get_value("a", "zielumschalten", false); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "grafik", 1); quality.show_fps = c.get_value("a", "fps", true); quality.r.h = c.get_value("a", "hoehe", 1080.0); devon = c.get_value("a", "dev", false); Tasten.load_cfg(c)
+	my_name = c.get_value("a", "name", my_name); my_team = c.get_value("a", "team", 0); skill = c.get_value("a", "skill", 1); fill = c.get_value("a", "auffuellen", true); schlag = c.get_value("a", "schlagzeile", "zufall"); letzte = c.get_value("a", "letzte", ""); sens = c.get_value("a", "sens", 1.0); fp = c.get_value("a", "ichsicht", false); tipps = c.get_value("a", "tipps", false); aimtog = c.get_value("a", "zielumschalten", false); vol = c.get_value("a", "vol", 0.8); gfx = c.get_value("a", "grafik", 1); quality.show_fps = c.get_value("a", "fps", true); quality.r.h = c.get_value("a", "hoehe", 1080.0); devon = c.get_value("a", "dev", false); Tasten.load_cfg(c)
 func save_cfg() -> void:
-	var c := ConfigFile.new(); for k in [["name", my_name], ["team", my_team], ["skill", skill], ["auffuellen", fill], ["sens", sens], ["ichsicht", fp], ["dev", devon], ["tipps", tipps], ["zielumschalten", aimtog], ["vol", vol], ["grafik", gfx], ["fps", quality.show_fps], ["hoehe", quality.r.h if gfx == 1 else 1080.0]]: c.set_value("a", k[0], k[1])
+	var c := ConfigFile.new(); for k in [["name", my_name], ["team", my_team], ["skill", skill], ["auffuellen", fill], ["schlagzeile", schlag], ["letzte", letzte], ["sens", sens], ["ichsicht", fp], ["dev", devon], ["tipps", tipps], ["zielumschalten", aimtog], ["vol", vol], ["grafik", gfx], ["fps", quality.show_fps], ["hoehe", quality.r.h if gfx == 1 else 1080.0]]: c.set_value("a", k[0], k[1])
 	Tasten.save_cfg(c)
 	c.save("user://einstellungen.cfg")
 func apply_cfg() -> void: AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, vol))); quality.apply(gfx, view)
@@ -42,7 +42,9 @@ func to_menu(msg := "") -> void:
 func fail(why: String) -> void: to_menu(why)
 func play(online := false) -> void:
 	_clear(); var q := Sim.new(); q.my_peer = 1; var pl: Array = [{"peer": 1, "name": my_name, "team": my_team}]; if online: pl.append_array(net.lobby_players())
-	q.start(randi(), pl, skill, fill); q.dev = devon; _world(q); me = s.chrs.filter(func(c): return c.peer == 1)[0]; _begin(); net.s = null
+	q.start(randi(), pl, skill, fill); q.dev = devon; var nn := News.pick(schlag, letzte) if not autotest.has("test") else str(autotest.get("news", "")); News.begin(q, nn)
+	if nn != "" and not autotest.has("test"): letzte = nn; save_cfg()
+	_world(q); me = s.chrs.filter(func(c): return c.peer == 1)[0]; _begin(); net.s = null
 	if online: net.begin(s)
 # Aus einer Runde allein ein Spiel machen, dem Freunde beitreten können
 func open_online() -> void:

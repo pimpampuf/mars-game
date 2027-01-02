@@ -41,6 +41,11 @@ func open(p: String, msg := "") -> void:
 			for i in 3: var b := Ui.button(["Leicht", "Mittel", "Schwer"][i], Ui.GOLD if i == main.skill else Color("e6d6c0"), 18); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): main.skill = i; main.save_cfg(); open("main")); sk.add_child(b)
 			var fi := HBoxContainer.new(); fi.add_theme_constant_override("separation", 8); c.add_child(fi); fi.add_child(Ui.label("Euer Team ", 20))
 			for i in 2: var b := Ui.button(["Mit Bots auffüllen", "Nur wir"][i], Ui.GOLD if (i == 0) == main.fill else Color("e6d6c0"), 18); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): main.fill = i == 0; main.save_cfg(); open("main")); fi.add_child(b)
+			var zn := HBoxContainer.new(); zn.add_theme_constant_override("separation", 8); c.add_child(zn); zn.add_child(Ui.label("Schlagzeile ", 20)); var zl := ["zufall"] + News.LIST.keys() + ["aus"]
+			for i in 3:
+				# zurück, was gewählt ist, weiter
+				var b := Ui.button(["<", {"zufall": "Zufällig, jede Runde anders", "aus": "Keine"}.get(main.schlag, News.LIST.get(main.schlag, {}).get("name", "")), ">"][i], Ui.GOLD if i == 1 else Color("e6d6c0"), 18); if i == 1: b.size_flags_horizontal = SIZE_EXPAND_FILL
+				b.pressed.connect(func(): main.schlag = zl[posmod(zl.find(main.schlag) + (-1 if i == 0 else 1), zl.size())]; main.save_cfg(); open("main")); zn.add_child(b)
 			_b(c, "Allein losspielen", func(): main.play(), Ui.PINK, 34)
 			var fr := HBoxContainer.new(); fr.add_theme_constant_override("separation", 10); c.add_child(fr)
 			for z in [["Mit Freunden: Spiel öffnen", func(): _host()], ["Einem Freund beitreten", func(): open("join")]]: var b := Ui.button(z[0], Ui.MINT, 22); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func(): main.snd.ui("pick", -6); z[1].call()); fr.add_child(b)

@@ -69,7 +69,7 @@ func update(dt: float, big: bool, on: bool) -> void:
 	if ch: vp.render_target_update_mode = SubViewport.UPDATE_ONCE; vp2.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var me: Chr = hud.me; var w: Chr = me if me.alive or hud.watching == null else hud.watching; var v: Veh = s.vehs[w.veh] if w.veh >= 0 else null; yaw = hud.main.yaw
 	var pl: Vector3 = hud.main.view.cpos(w, Engine.get_physics_interpolation_fraction()); span = lerpf(span, 72.0 + (clampf(v.speed() * 2.2, 0, 44) + 12 if v else 0.0), 1 - exp(-2.2 * dt)); c0 = pl + D.fwd(yaw) * span * 0.22
-	disc.visible = not big; sheet.visible = big
+	disc.visible = not big and s.news != "strom"; sheet.visible = big
 	if not big:
 		var z := RAD + 2; disc.position = MID - Vector2(z, z); disc.size = Vector2(z, z) * 2; var m: ShaderMaterial = disc.material; m.set_shader_parameter("mid", uv(c0)); m.set_shader_parameter("half_", span / SPAN * z / RAD); m.set_shader_parameter("rot", yaw); m.set_shader_parameter("round_", 1.0)
 	else:
@@ -84,15 +84,34 @@ func _icons() -> void:
 	else: _miniicons()
 func _miniicons() -> void:
 	var o := over; var T: int = hud.me.team; var me: Chr = hud.me; var lim := RAD - 12; o.draw_arc(MID, RAD + 2, 0, TAU, 96, Color(Ui.INK, 0.85), 6, true)
-	taken.clear(); var tr := s.truck_of(T); if tr and me.veh != tr.id and s.box_of(me) != tr.id: _pin(mm(tr.pos), lim, func(p): _truck(p, tr.yaw - yaw, 11, D.COL[T], true), D.COL[T], tr.pos)
+	if s.news == "strom": _aus(o); return
+	taken.clear(); _gold(mm, 1.0, lim, yaw); var tr := s.truck_of(T); if tr and me.veh != tr.id and s.box_of(me) != tr.id: _pin(mm(tr.pos), lim, func(p): _truck(p, tr.yaw - yaw, 11, D.COL[T], true), D.COL[T], tr.pos)
 	for c in s.chrs:
 		if c.team != T or c == me or (tr and c.alive and (c.veh == tr.id or s.box_of(c) == tr.id)): continue
 		_pin(mm(c.pos), lim, (func(p): _me(p, c.yaw - yaw, 8, Ui.MINT)) if c.alive else (func(p): _cross(p, 9)), Ui.MINT if c.alive else Color("ff4a3a"), c.pos)
 	var w: Chr = me if me.alive or hud.watching == null else hud.watching; _me(mm(c0 - D.fwd(yaw) * span * 0.22), 0.0 if w == me and me.alive else w.yaw - yaw, 11, Color.WHITE)
+	_name(o, w, T)
+func _name(o: Control, w: Chr, T: int) -> void:
 	# Name des Viertels in der Farbe des Besitzers, dazu die eigene Beliebtheit als dünner Strich
 	var d := City.dist_at(w.pos); var ow: int = s.owner[d]; var col: Color = D.COL[ow].lerp(Color.WHITE, 0.25) if ow >= 0 else Ui.CREAM; var hot := attacked(d) and fmod(t, 0.7) < 0.35
 	hud.txt_on(o, Vector2(MID.x, MID.y + RAD + 27), D.DIST[d], 18, Color.WHITE if hot else col, 1, true, 7)
 	var v: float = lerpf(popv.get(d, s.pop[d][T]), s.pop[d][T], 0.08); popv = {d: v}; if v > 0.5 and v < 99.5: hud.bar_on(o, Rect2(MID.x - 50, MID.y + RAD + 35, 100, 9), v / 100, D.COL[T])
+	if s.news != "": var nz := _newszeile(); hud.txt_on(o, Vector2(MID.x, MID.y + RAD + 64), nz[0], 15, nz[1], 1, false, 6)
+func _newszeile() -> Array:
+	var q: Dictionary = News.LIST[s.news]; var T: int = hud.me.team
+	if s.news == "kopf" and s.jagdteam >= 0: return ["Kopfgeld auf euch!", Color("ff7a6a")] if s.jagdteam == T else ["Kopfgeld: " + D.TEAM[s.jagdteam], D.COL[s.jagdteam].lerp(Color.WHITE, 0.35)]
+	if s.news == "gold" and News.gold_team(s) >= 0: var g := News.gold_team(s); return ["Ihr habt den goldenen Wagen" if g == T else "Gold: " + D.TEAM[g], q.col]
+	return [q.name, q.col.lerp(Color.WHITE, 0.25)]
+# Stromausfall: Die Minimap ist schwarz, nur der Name des Viertels bleibt
+func _aus(o: Control) -> void:
+	o.draw_circle(MID, RAD, Color(0.05, 0.05, 0.09, 0.82), true, -1, true); var b := Color(Ui.GOLD, 0.35 if fmod(t, 3.1) < 2.9 else 0.9)
+	o.draw_colored_polygon(PackedVector2Array([MID + Vector2(8, -34), MID + Vector2(-18, 6), MID + Vector2(-2, 6)]), b); o.draw_colored_polygon(PackedVector2Array([MID + Vector2(-8, 34), MID + Vector2(18, -6), MID + Vector2(2, -6)]), b)
+	_name(o, hud.me if hud.me.alive or hud.watching == null else hud.watching, hud.me.team)
+# Goldener Wagen: Sobald er einem Team gehört, sehen ihn alle
+func _gold(at: Callable, k: float, lim: float, up: float) -> void:
+	if News.gold_team(s) < 0 or s.winner >= 0: return
+	var v: Veh = s.vehs[s.gold]; var w := fmod(t * 0.7, 1.0)
+	_pin(at.call(v.pos), lim, func(p): over.draw_arc(p, (12 + 13 * w) * k, 0, TAU, 32, Color("ffd23c", 1 - w), 4 * k, true); _truck(p, v.yaw - up, 12 * k, Color("ffc21a"), true), Color("ffc21a"), v.pos)
 func _things(at: Callable, k: float, lim: float, up: float) -> void:
 	taken.clear()
 	var T: int = hud.me.team; var o := over; var big := lim <= 0
@@ -176,7 +195,7 @@ func _free(d: int, at: Callable, c: Vector2) -> Vector2:
 func _bigicons() -> void:
 	var o := over; var r := _big(); var T: int = hud.me.team; var mid := r.get_center(); var R := r.size.x / 2; o.draw_arc(mid, R - 1, 0, TAU, 160, Ui.INK, 16, true); o.draw_arc(mid, R - 2, 0, TAU, 160, D.COL[T], 6, true)
 	var at := func(p: Vector3) -> Vector2: return r.position + uv(p) * r.size
-	_things(at, 1.0, 0.0, 0.0)
+	_things(at, 1.0, 0.0, 0.0); _gold(at, 1.1, 0.0, 0.0)
 	for d in 9:
 		var c: Vector2 = at.call(City.center(d)); var ow: int = s.owner[d]; var n := 0; for q in D.N: n += int(s.pop[d][q] > 0.5)
 		c += _free(d, at, c); hud.txt_on(o, c, D.DIST[d], 23, Ui.CREAM, 1, true, 9); var y := c.y + 7
@@ -186,6 +205,7 @@ func _bigicons() -> void:
 	hud.txt_on(o, Vector2(r.position.x + 6, r.position.y + 30), "%d:%02d" % [int(s.time) / 60, int(s.time) % 60], 26, Ui.CREAM, 0, true, 9)
 	if s.time < D.SAFE: hud.txt_on(o, Vector2(r.position.x + 6, r.position.y + 54), "Startviertel geschützt: %d s" % int(D.SAFE - s.time), 16, Ui.MINT)
 	elif s.time > D.POLICE_VOTE and not s.police: hud.txt_on(o, Vector2(r.position.x + 6, r.position.y + 54), "Ihr seid für die Polizei" if s.votes.has(T) else "%s: für die Polizei stimmen" % Tasten.title("vote"), 16, Color("9ac0ff"))
+	if s.news != "": var nz := _newszeile(); hud.txt_on(o, Vector2(r.position.x + 6, r.end.y - 8), nz[0], 20, nz[1], 0, true, 8)
 	# Legende rechts
 	var x := r.end.x + 26; var w := 268.0; var y2 := maxf(12.0, r.get_center().y - 378); hud.rr_on(o, Rect2(x, y2, w, 756), Ui.CREAM, 22, 5); x += 20; y2 += 38; hud.txt_on(o, Vector2(x, y2), "Familien", 25, Ui.INK, 0, true, 0); y2 += 12
 	for q in D.N: hud.rr_on(o, Rect2(x, y2, w - 40, 26), D.COL[q] if not s.out[q] else Color("a89a94"), 9, 3 if q == T else 0); hud.txt_on(o, Vector2(x + 10, y2 + 21), D.TEAM[q], 17, Ui.CREAM, 0, false, 5); hud.txt_on(o, Vector2(x + w - 52, y2 + 21), "raus" if s.out[q] else str(s.districts(q)), 19, Ui.CREAM, 2, true, 5); y2 += 29

@@ -4,7 +4,7 @@ extends RefCounted
 class T:
 	var home := Vector3.ZERO; var homet := 0.0
 	var goal := "start"; var pos := Vector3.ZERO; var path := PackedVector3Array(); var pi := 0; var t := 0.0; var until := 0.0; var tgt := -1; var d := -1
-	var stuck := 0.0; var rev := 0.0; var rs := 1.0; var wait := 0.0; var order := ""; var heist_cd := 0.0; var hunt_cd := 0.0; var last := Vector3.ZERO; var think := 0.0; var trapped := false; var shop_cd := 0.0; var wish := ""; var seent := 0.0; var hup := 0.0; var holt := 0.0; var jagte := false
+	var stuck := 0.0; var rev := 0.0; var rs := 1.0; var wait := 0.0; var order := ""; var heist_cd := 0.0; var hunt_cd := 0.0; var last := Vector3.ZERO; var think := 0.0; var trapped := false; var shop_cd := 0.0; var wish := ""; var seent := 0.0; var hup := 0.0; var holt := 0.0; var jagte := false; var goldig := false
 class B:
 	var mode := "ride"; var path := PackedVector3Array(); var pi := 0; var goal := Vector3.INF; var think := 0.0; var tgt := -1; var tv := -1; var seen := 0.0; var err := Vector2.ZERO; var errt := 0.0
 	var strafe := 1.0; var st := 0.0; var a = null; var stuck := 0.0; var last := Vector3.ZERO; var react := 0.0; var until := 0.0; var repath := 0.0; var home := Vector3.ZERO; var homet := 0.0; var skip := {}; var since := 0.0; var job := ""; var jobt := 0.0; var jp := Vector3.ZERO; var ja := -1; var cover := Vector3.INF; var covt := 0.0; var fight := 0.0; var entt := 0.0; var carryt := 0.0; var fine := false
@@ -92,6 +92,7 @@ func _plan(t: int, q: T, v: Veh) -> void:
 			if e == null or s.out[q.tgt] or v.pos.distance_to(q.pos) < 14: q.until = 0
 			elif kopf.kennt(t, v, e): q.tgt = e.id; q.seent = s.time; _goal(q, "hunt", e.pos, 45)
 		elif q.goal == "heist" and not _heist_ok(q.tgt): q.until = 0
+		elif q.goal == "gold" and (s.vehs[q.tgt].team >= 0 or s.vehs[q.tgt].dead): q.until = 0
 		elif q.goal == "kuehl":
 			var k := _kuehl()
 			if k: q.pos = k.pos
@@ -115,13 +116,17 @@ func _plan(t: int, q: T, v: Veh) -> void:
 			for m in s.chrs: if m.team == o and m.alive: _goal(q, "jagd", m.pos, 12); return
 	# Erst das eigene Lager leeren, das kostet nichts. Mit Menschen im Team entscheiden die, wohin es geht
 	if v.tubs.size() < 2 and s.lager[t].tubs.size() and s.lager[t].trap <= 0 and humans(t).is_empty() and s.time > q.holt and v.pos.distance_to(s.city.lager[t].park) < 230: q.holt = s.time + 100.0; _goal(q, "holen", s.city.lager[t].park, 75); return
+	# Der goldene Wagen gehört noch keinem: Gierige holen ihn sich
+	if s.gold >= 0 and s.vehs[s.gold].team < 0 and not s.vehs[s.gold].dead and not q.goldig and s.time > 20.0 and humans(t).is_empty():
+		q.goldig = true
+		if s.rng.randf() < 0.15 + 0.6 * Kopf.fam(t).gier: q.tgt = s.gold; _goal(q, "gold", s.vehs[s.gold].pos, 70); return
 	# Kühllaster-Jagd: Mutige und Gierige fahren zum Marktplatz, die anderen machen lieber in Ruhe Geschäfte
 	if s.jagd and not q.jagte and v.hp > v.maxhp * 0.6 and s.alive_n(t) >= 2 and humans(t).is_empty():
 		var k := _kuehl()
 		if k and s.time < D.JAGD + D.JAGD_STAY + 15.0:
 			q.jagte = true
 			if s.rng.randf() < 0.2 + 0.5 * Kopf.fam(t).mut + 0.3 * Kopf.fam(t).gier: _goal(q, "kuehl", s.city.start_cool.pos, 70); return
-	if v.tubs.size() < 2 or v.waffles <= D.LOW or v.cups <= D.LOW or (v.hp < v.maxhp * 0.45 and s.money[t] > 70):
+	if v.tubs.size() < (1 if s.news == "hitze" else 2) or v.waffles <= D.LOW or v.cups <= D.LOW or (v.hp < v.maxhp * 0.45 and s.money[t] > 70):
 		var mk := _shop(t, "markt", v.pos)   # nur hin, wenn das Geld dort auch für das reicht, was fehlt
 		if s.money[t] >= s.cost(t, mk, "waffles" if v.tubs.size() >= 2 else "tub:vanille"): _goal(q, "shop", s.city.shops[mk].pos, 60); q.tgt = mk; return
 	if (alarm.open and alarm.by >= 0) or alarm.alarm > s.time:
@@ -178,7 +183,7 @@ func _hunt_target(t: int, v: Veh, q: T) -> int:
 	var best := -1; var bs := 0.0; var end := clampf((s.time - 480) / 480.0, 0, 1)
 	for e in s.vehs:
 		if e.kind != "truck" or e.dead or e.team < 0 or e.team == t or e.team >= D.N or s.out[e.team] or not kopf.wo(t, e): continue
-		var sc: float = kopf.groll[t][e.team] * 0.14 * f.treu + (0.4 if s.time - kopf.krach.get(e.id, -99.0) < 10.0 else 0.0) * (0.5 + f.gier) - 0.35 * (1.0 - f.mut) * (s.alive_n(e.team) - s.alive_n(t) + 1) + 1.0 - e.pos.distance_to(v.pos) / 220.0 + (0.4 if e.hp < e.maxhp * 0.5 else 0.0) + 0.15 * (v.parts.size() - e.parts.size()) + 0.12 * s.districts(e.team) + end * 0.6 + (0.3 if s.alive_n(e.team) < 3 else 0.0) + (0.35 if not e.sell.is_empty() else 0.0)
+		var sc: float = kopf.groll[t][e.team] * 0.14 * f.treu + (0.4 if s.time - kopf.krach.get(e.id, -99.0) < 10.0 else 0.0) * (0.5 + f.gier) - 0.35 * (1.0 - f.mut) * (s.alive_n(e.team) - s.alive_n(t) + 1) + 1.0 - e.pos.distance_to(v.pos) / 220.0 + (0.4 if e.hp < e.maxhp * 0.5 else 0.0) + 0.15 * (v.parts.size() - e.parts.size()) + 0.12 * s.districts(e.team) + end * 0.6 + (0.3 if s.alive_n(e.team) < 3 else 0.0) + (0.35 if not e.sell.is_empty() else 0.0) + (0.5 if e.id == s.gold else 0.0) + (0.45 if e.team == s.jagdteam else 0.0)
 		if sc > bs: bs = sc; best = e.id
 	return best if s.rng.randf() < clampf(bs * (0.45 + 0.5 * end), 0, 0.95) * clampf((s.time - 120) / 240.0, 0.15, 1.0) * (0.55 + 0.9 * f.mut) else -1
 func _shop(t: int, k: String, p: Vector3) -> int:
@@ -229,7 +234,7 @@ func _shopping(t: int, q: T, v: Veh) -> void:
 		if v.hp < v.maxhp * 0.6 and can.call("repair") and not c.items.has("repair"): s.buy(c, q.tgt, "repair"); return
 		if c.items.has("repair") and v.hp < v.maxhp * 0.6: s.money[t] += 0; c.use_up("repair"); v.freeze = 6.0; v.hp = minf(v.maxhp, v.hp + v.maxhp * 0.5); q.until = s.time + 6; s.ev(["repaired", v.id]); return
 		for k in ["waffles", "cups"]: if v.get(k) <= D.BASE_MAX - D.BASE_PACK and can.call(k): s.buy(c, q.tgt, k); return
-		if v.tubs.size() < v.cap() and can.call("tub:vanille"):
+		if v.tubs.size() < (2 if s.news == "hitze" else v.cap()) and can.call("tub:vanille"):   # bei Hitze schmilzt ein Vorrat nur weg
 			for f in D.NORMAL:
 				if not s.sold_out(q.tgt, "tub:" + f) and not v.tubs.any(func(x): return x.f == f): s.buy(c, q.tgt, "tub:" + f); return
 		for m in s.chrs: if m.team == t and m.alive and m.peer == 0 and m.veh == v.id and not m.items.has("pills") and s.money[t] > 90: s.buy(m, q.tgt, "pills"); return
@@ -249,7 +254,7 @@ func _drive(c: Chr, v: Veh, q: T, dt: float) -> void:
 	if not v.sell.is_empty() or v.freeze > 0: q.wait = 0; return
 	if q.goal in ["none", "start"]: return
 	if not _ready_to_go(c.team, v, q) and v.speed() < 3: return
-	var d := v.pos.distance_to(q.pos); var near := {"sell": 5.0, "shop": 9.5, "revive": 9.0, "hunt": 13.0, "heist": 9.0, "defend": 12.0, "streife": 10.0, "kuehl": 16.0, "holen": 5.0}.get(q.goal, 6.0) as float
+	var d := v.pos.distance_to(q.pos); var near := {"sell": 5.0, "shop": 9.5, "revive": 9.0, "hunt": 13.0, "heist": 9.0, "defend": 12.0, "streife": 10.0, "kuehl": 16.0, "holen": 5.0, "gold": 9.0}.get(q.goal, 6.0) as float
 	if q.goal == "shop" and s.city.shops[q.tgt].kind == "werkstatt": near = 8.5
 	if q.goal == "hunt":
 		var e: Veh = s.vehs[q.tgt]
@@ -302,6 +307,7 @@ func steer_to(c, v: Veh, p: Vector3, lim: float, q: T, dt: float) -> void:
 		if ol.z < -1 and ol.z > -look - 3 and absf(ol.x) < 2.4 + (0.8 if o.kind == "truck" else 0.0):
 			ang += (-0.45 if ol.x > -0.3 else 0.45); lim = minf(lim, 9.0)
 	var thr := 1.0; var st := clampf(ang * 1.9, -1, 1)
+	if s.news == "schnee": lim = lim * 0.72 if lim < 30.0 else minf(lim, 15.0)   # glatt: früher bremsen
 	if absf(ang) > 1.0: lim = minf(lim, 6.5)
 	elif absf(ang) > 0.45: lim = minf(lim, 11.0)
 	if sp > lim: thr = -1.0 if sp > lim + 2 else 0.0
@@ -393,6 +399,7 @@ func _frei(c: Chr, e: Chr) -> bool:
 func _look(c: Chr, b: B) -> void:
 	if c.guest != "": _look_gast(c, b); return
 	var dtl := clampf(s.time - b.lookt, 0.05, 0.6); b.lookt = s.time; var bx := s.box_of(c); var gun := s.gunner(c); var best := -1; var bs := 1e9; var reach := 52.0 if c.weapon in ["rifle", "launcher"] or gun else 42.0
+	reach = minf(reach, News.sicht(s) if bx < 0 or c.veh < 0 else 1e9)   # Stromausfall und Schneesturm
 	var cone := 2.2 if c.veh >= 0 else 1.2; var alt := b.tgt
 	for e in s.chrs:
 		if D.mates(e.team, c.team) or not e.alive or s.is_safe(e) or b.skip.get("f%d" % e.id, 0.0) > s.time: continue
@@ -492,7 +499,7 @@ func _decide(c: Chr, b: B) -> void:
 			for m in dead_mates(t):
 				if (m.in_veh == cv.id or (m.pos.distance_to(cv.pos) < 26 and m.held_by < 0 and _safe_revive(t, m, c))) and not _claimed(t, m.id, c) and (c.seat != 0 or not s.chrs.any(func(x): return x.team == t and x != c and x.alive and x.pos.distance_to(m.pos) < 40)) and b.skip.get("m%d" % m.id, 0.0) < s.time: b.skip["m%d" % m.id] = s.time + 12.0; s.leave(c); b.think = 0; return
 			if _raid_ok(t, q) and (c.seat == 1 or (c.seat == 2 and not s.gunner(c))) and s.vehs[q.tgt].pos.distance_to(cv.pos) < 26: s.leave(c); return
-			if c.seat > 0 and cv.pos.distance_to(q.pos) < (22.0 if q.goal == "kuehl" else 8.0) and (q.goal == "kuehl" and not s.gunner(c) or q.goal == "holen") and s.time < q.until: s.leave(c); return
+			if c.seat > 0 and cv.pos.distance_to(q.pos) < (22.0 if q.goal == "kuehl" else 12.0 if q.goal == "gold" else 8.0) and (q.goal == "kuehl" and not s.gunner(c) or q.goal == "holen" or q.goal == "gold") and s.time < q.until: s.leave(c); return
 			if q.goal in ["heist", "defend"] and c.seat > 0 and (_heist_ok(q.tgt) if q.goal == "heist" else s.lager[t].open and s.city.in_lager(s.city.lager[t].in) >= 0 and _danger(t, s.city.lager[t].in, 14) > 0) and cv.pos.distance_to(q.pos) < 14 and s.time < q.until: s.leave(c); return
 			if _get_out(c, b, cv, q): b.job = ""; s.leave(c); b.think = 0; return
 			if c.seat > 0 and b.tgt >= 0 and s.chrs[b.tgt].veh < 0 and s.chrs[b.tgt].pos.distance_to(c.pos) < 14 and cv.seats[0] >= 0 and not cv.sell.is_empty() and c.seat == 2 and not s.gunner(c): s.leave(c); return
@@ -555,6 +562,7 @@ func _decide(c: Chr, b: B) -> void:
 		if L.open and need: _go(b, "lager", P.fridge, 1.4, ["fetch", t]); return
 		if L.open and il < 0 and not s.chrs.any(func(m): return m.team == t and m.alive and s.city.in_lager(m.pos) == t): _go(b, "lager", P.door, 0.8, ["gate", t]); return
 		if il == t: _go(b, "lager", P.door + D.fwd(P.yaw) * 2.0, 1.0); return
+	if q.goal == "gold" and s.time < q.until and s.vehs[q.tgt].team < 0 and s.vehs[q.tgt].pos.distance_to(c.pos) < 40: _go(b, "ride", _side(s.vehs[q.tgt], c.pos), 1.1, ["enter", q.tgt]); return
 	if q.goal == "kuehl" and s.time < q.until:
 		var k := _kuehl()
 		if k and k.pos.distance_to(c.pos) < 50: b.tv = k.id; _go(b, "kuehl", k.pos + (c.pos - k.pos).normalized().rotated(Vector3.UP, 0.5 if c.slot % 2 else -0.5) * 11.0, 2.0); return

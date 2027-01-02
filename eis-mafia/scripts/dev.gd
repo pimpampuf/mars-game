@@ -18,6 +18,9 @@ static func pages(s: Sim, me: Chr) -> Dictionary:
 	l = [["Gewöhnlich", "kunde", "-"]]
 	for k in D.ODD_PICK: l.append([{"team": "Team-Spion", "spion": "Spion", "dieb": "Dieb", "kontrolle": "Kontrolleur", "wankel": "Unentschlossener", "falsch": "Falschgeld", "killer": "Killer"}.get(k, D.ODDS[k].get("name", k)), "kunde", k])
 	o["Kunden"] = l
+	l = [["Keine" + an.call(s.news == ""), "news", ""]]
+	for k in News.LIST: l.append([News.LIST[k].name + an.call(s.news == k), "news", k])
+	o["Schlagzeile"] = l
 	return o
 static func _ort(s: Sim, c: Chr, p: Vector3) -> void:
 	if c.veh >= 0: s.leave(c)
@@ -33,7 +36,7 @@ static func _stell(s: Sim, v: Veh, c: Chr) -> bool:
 static func run(s: Sim, c: Chr, a: Array) -> void:
 	if not s.dev or a.size() < 2: return
 	var x = a[2] if a.size() > 2 else null; var T := c.team; var v := s.truck_of(T); var say := ""
-	if not c.alive and not a[1] in ["team", "extra", "zeit", "still"]: s.ev(["msg", c.id, "Erst wiederbeleben (Team wiederbeleben)."]); return
+	if not c.alive and not a[1] in ["team", "extra", "zeit", "still", "news"]: s.ev(["msg", c.id, "Erst wiederbeleben (Team wiederbeleben)."]); return
 	match a[1]:
 		"flag": if x is int and x in [1, 2, 4]: c.dv ^= x
 		"heil": c.hp = 100; s.ev(["heal", c.id])
@@ -82,6 +85,7 @@ static func run(s: Sim, c: Chr, a: Array) -> void:
 				if p != Vector3.INF: _ort(s, c, p)
 		"still": s.still = not s.still
 		"zeit": s.time += 180.0
+		"news": if x is String and (x == "" or News.LIST.has(x)): News.begin(s, x)
 		"viertel": var d := City.dist_at(c.pos); s.pop[d] = D.nul(); s.pop[d][T] = 100.0; s.owner[d] = T; s.ev(["take", d, T, -1])
 		"frei": var d := City.dist_at(c.pos); s.pop[d] = D.nul(); s.owner[d] = -1
 		"gegner":

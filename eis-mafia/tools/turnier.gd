@@ -2,7 +2,7 @@ extends SceneTree
 # Neue gegen alte Bots in derselben Runde: godot --headless --path . -s tools/turnier.gd -- <seed> <minuten> [Schwierigkeit]
 # Braucht die alte Fassung als scripts/bots_alt.gd (class_name BotsAlt, mit var nur wie in bots.gd)
 func _init() -> void:
-	var a := OS.get_cmdline_user_args(); var sd := int(a[0]); seed(sd); var s := Sim.new(); s.start(sd, [], int(a[2]) if a.size() > 2 else 1); var dt := 1.0 / 30.0
+	var a := OS.get_cmdline_user_args(); var sd := int(a[0]); seed(sd); var s := Sim.new(); s.start(sd, [], int(a[2]) if a.size() > 2 else 1); News.begin(s, OS.get_environment("SCHLAGZEILE")); var dt := 1.0 / 30.0
 	var neu: Array = range(D.N).filter(func(t): return (t / 2 + t + sd) % 2 == 0); var alt: Array = range(D.N).filter(func(t): return not neu.has(t)); s.bots.nur = neu
 	var b := BotsAlt.new(); b.s = s; b.nur = alt; var k := [0, 0]; var raus := []
 	while s.time < float(a[1]) * 60 and s.winner < 0:

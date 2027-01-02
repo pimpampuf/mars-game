@@ -7,6 +7,8 @@ instance uniform vec4 c1 : source_color = vec4(0.4, 0.2, 0.2, 1.0);
 instance uniform vec4 c2 : source_color = vec4(0.9, 0.7, 0.55, 1.0);
 instance uniform vec4 c3 : source_color = vec4(0.2, 0.1, 0.05, 1.0);
 instance uniform float flash = 0.0;
+instance uniform float wetter = 0.0;   // 1: Schnee liegt obendrauf, -1: Stromausfall
+varying float up;
 varying flat int id;
 varying vec3 mp;
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -15,7 +17,7 @@ float noise(vec3 x) {
 	return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
 		mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
-void vertex() { id = int(UV2.x); mp = VERTEX; }
+void vertex() { id = int(UV2.x); mp = VERTEX; up = normalize(MODEL_NORMAL_MATRIX * NORMAL).y; }
 vec4 T(int row) { return texelFetch(mats, ivec2(id, row), 0); }
 void fragment() {
 	vec4 a = T(0), b = T(1), k = T(2);
@@ -51,6 +53,8 @@ void fragment() {
 	} else if (cls == 11) {   // Karo
 		vec2 f = fract(UV); vec2 w = fwidth(UV); vec2 s = smoothstep(vec2(0.5) + w, vec2(0.5) - w, f) * 0.5; col = mix(a.rgb, b.rgb, mix(s.x + s.y, 0.5, clamp(max(w.x, w.y) * 2.0 - 0.5, 0.0, 1.0)));
 	}
+	if (wetter > 0.0) { float sn = smoothstep(0.45, 0.7, up + 0.18 * (noise(mp * 3.0) - 0.5)) * wetter; col = mix(col, vec3(0.90, 0.94, 1.0), sn); rough = mix(rough, 0.9, sn); metal *= 1.0 - sn; em *= 1.0 - sn; }
+	else if (wetter < 0.0) em = vec3(0.0);
 	ALBEDO = flash < 0.0 ? mix(col * 0.12, vec3(0.05, 0.04, 0.04), 0.5) : mix(col, vec3(1.0), flash * 0.6);
 	ROUGHNESS = rough; METALLIC = metal; SPECULAR = 0.45;
 	RIM = 0.25; RIM_TINT = 0.6;

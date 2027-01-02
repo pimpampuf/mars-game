@@ -29,3 +29,7 @@ freie Plätze spielen Bots. Regeln: Spielplan https://claude.ai/artifact/4evwQFY
 - **Mac-Fassung:** Einmal je Rechner `python -I tools/mac_uuid.py <Vorlagen>/macos.zip`, dann `godot --headless --path . --export-release Mac build/Eis-Mafia-Mac.zip`. Sie ist nicht bei Apple angemeldet,
   deshalb muss man sie beim ersten Mal in den Systemeinstellungen freigeben.
 - **Falle in GDScript:** Steht `if A: if B: ...` in einer Zeile, gehört ein `elif` oder `else` darunter zum inneren `if`. Innere Bedingung dann immer in eine eigene Zeile.
+
+## Schlagzeilen
+
+Jede Runde hat eine Schlagzeile, die eine große Regel ändert. Regeln und Zahlen stehen in `scripts/news.gd`, das Aussehen in `scripts/news_view.gd`, die Zeitung in `scripts/hud.gd` (`_zeitung`). Der Gastgeber wählt sie im Hauptmenü, im Entwicklermodus lässt sie sich mitten in der Runde wechseln. `SCHLAGZEILE=hitze` vor `tools/simtest.gd` oder `tools/geld.gd` spielt Bot-Runden damit, `tools/newsregel.gd` prüft die Regeln, `--test=news --news=hitze` macht Bilder.

@@ -2,7 +2,7 @@ extends SceneTree
 # Misst, wie menschlich sich Bots verhalten: godot --headless --path . -s tools/bottest.gd -- <seed> <minuten>
 # Schaut nur auf das, was man im Spiel sieht, deshalb lässt sich alt gegen neu vergleichen.
 func _init() -> void:
-	var a := OS.get_cmdline_user_args(); var sd := int(a[0]); var mins := float(a[1]) if a.size() > 1 else 30.0; seed(sd); var s := Sim.new(); s.start(sd, [], int(a[2]) if a.size() > 2 else 1); var dt := 1.0 / 30.0; var n := 0
+	var a := OS.get_cmdline_user_args(); var sd := int(a[0]); var mins := float(a[1]) if a.size() > 1 else 30.0; seed(sd); var s := Sim.new(); s.start(sd, [], int(a[2]) if a.size() > 2 else 1); News.begin(s, OS.get_environment("SCHLAGZEILE")); var dt := 1.0 / 30.0; var n := 0
 	var w := {"ziele": 0, "durch_wagen": 0, "im_ruecken": 0, "schuesse": 0, "treffer": 0, "kampf_s": 0.0, "steht_s": 0.0, "rolle": 0, "sprung": 0, "ducken_s": 0.0, "drehung_max": 0.0, "verkauft_ab4": 0, "haengt": 0, "allein_tot": 0, "tot": 0, "beraubt": 0, "blind_schuss": 0}
 	var tg := {}; var yw := {}; var noise := {}; var quit_ := []; var lost := {}; var st := {}; var roll := {}; var jmp := {}; var rt := {}; var react := []; var still := {}; var outs := []; var per := {}; var cnt := {}; var maxus := 0; var wo := {}; var ziel := {}; var zl := {}; var t0 := Time.get_ticks_msec()
 	while s.time < mins * 60 and s.winner < 0:

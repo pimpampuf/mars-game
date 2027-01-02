@@ -1,7 +1,7 @@
 extends SceneTree
 # Misst Bot-Runden: Verkäufe, Geldquellen, Bezirke, Tote je 2-Minuten-Fenster
 func _init() -> void:
-	var sd := int(OS.get_cmdline_user_args()[0]); seed(sd); var s := Sim.new(); s.start(sd, [], 1); var dt := 1.0 / 30.0
+	var sd := int(OS.get_cmdline_user_args()[0]); seed(sd); var s := Sim.new(); s.start(sd, [], 1); News.begin(s, OS.get_environment("SCHLAGZEILE")); var dt := 1.0 / 30.0
 	var w := {}; var outs := []; var how := ""; var wt := {}; var last := -1
 	while s.time < 45 * 60 and s.winner < 0:
 		s.tick(dt); var b := int(s.time / 120)

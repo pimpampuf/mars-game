@@ -84,7 +84,7 @@ func tick(dt: float) -> void:
 			if e.dead: W.erase(e.id); continue
 			if kennt(t, v, e): W[e.id] = [e.pos, s.time]
 func kennt(t: int, v: Veh, e: Veh) -> bool:
-	if s.duel: return true
+	if s.duel or e.id == s.gold: return true   # den goldenen Wagen zeigt die Karte allen
 	if s.tips.has(t) and s.tips[t].v == e.id: return true
 	var r := 65.0 if e.sell.is_empty() else 110.0
 	if s.time - krach.get(e.id, -99.0) < 3.0: r = 110.0

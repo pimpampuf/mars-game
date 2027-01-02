@@ -3,7 +3,7 @@ extends SceneTree
 func _init() -> void:
 	var a := OS.get_cmdline_user_args(); if OS.has_environment("LEUTE"): D.size = int(OS.get_environment("LEUTE"))
 	var sd := int(a[0]) if a.size() else 1; var mins := float(a[1]) if a.size() > 1 else 5.0
-	seed(sd); var s := Sim.new(); s.start(sd, [], 1); var dt := 1.0 / 30.0; var t0 := Time.get_ticks_msec(); var worst := 0
+	seed(sd); var s := Sim.new(); s.start(sd, [], 1); News.begin(s, OS.get_environment("SCHLAGZEILE")); var dt := 1.0 / 30.0; var t0 := Time.get_ticks_msec(); var worst := 0
 	var last := range(D.N).map(func(_i): return [[], 0]); var n := 0; var cnt := {}; var flap := {}; var tun := {}
 	while s.time < mins * 60 and s.winner < 0:
 		var u := Time.get_ticks_usec(); s.tick(dt); worst = maxi(worst, Time.get_ticks_usec() - u); n += 1

@@ -5,6 +5,7 @@ var s: Sim
 var me: Chr = null
 var fx := Fx.new()
 var city := CityView.new()
+var news := NewsView.new()
 var pup: Array = []; var vv: Array = []
 var items := {}; var proj := {}; var cu := {}; var pool: Array = []
 var prev_c: Array = []; var prev_v: Array = []       # Zustand vor dem letzten Takt, für flüssige Zwischenbilder
@@ -16,7 +17,7 @@ var landt := {}; var said := 0.0
 var ice := {}                 # Figur -> [Eis, Restzeit] in der Hand
 var arrow: MeshInstance3D
 var vm: Ego = null
-func setup(sim: Sim) -> void: s = sim; add_child(fx); add_child(city); city.setup(s); _sync()
+func setup(sim: Sim) -> void: s = sim; add_child(fx); add_child(city); city.setup(s); _sync(); news.setup(self); add_child(news)
 func _sync() -> void:
 	while pup.size() < s.chrs.size():
 		var c: Chr = s.chrs[pup.size()]; pup.append(_chrpup(c)); pg.append(c.guest); prev_c.append([c.pos, c.yaw])
@@ -83,7 +84,7 @@ func update(dt: float, a: float) -> void:
 		if d < 3600 or Engine.get_frames_drawn() % 3 == c.id % 3: p.update(dt if d < 3600 else dt * 3)
 		if not c.boost.is_empty() and randf() < dt * 14: fx.p(pos + Vector3(randfn(0, 0.3), randf() * 1.6, randfn(0, 0.3)), Vector3(0, 0.8, 0), 0.5, 0.1, 0.02, Color("fff04a") if c.boost.has("speed") else Color("ff7fa8") if c.boost.has("jump") else Color("9a5a36"))
 	said -= dt; _landings(a)
-	_items(dt); _proj(dt); _cust(dt); fx.update(dt); city.update(dt, cp)
+	_items(dt); _proj(dt); _cust(dt); fx.update(dt); city.update(dt, cp); news.update(dt, cp)
 # Landen: auf einem Wagendach scheppert es, der Wagen federt ein
 func _landings(a: float) -> void:
 	for c in s.chrs:
