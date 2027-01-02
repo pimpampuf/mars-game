@@ -42,16 +42,16 @@ func hear(e: Array) -> void:
 		"hit":
 			if e[2] < 0: return
 			var c: Chr = s.chrs[e[1]]; var by: Chr = s.chrs[e[2]]; dazu(c.team, by.team, e[3] * 0.004)
-			if c.bot and c.peer == 0:
+			if c.peer == 0 and c.bot is Bots.B:
 				# man merkt nur ungefähr, woher der Schuss kam
 				var d := by.pos.distance_to(c.pos); merke(c.bot, by, by.pos + _ung(d * 0.10), Vector3.ZERO, true); c.bot.boese = by.id; _hin(c, c.bot, by.pos + _ung(d * 0.10), 1.6)
-			for m in s.chrs: if m.team == c.team and m != c and m.peer == 0 and m.bot and m.alive and m.pos.distance_to(c.pos) < 30.0 and s.time - m.bot.mem.get(by.id, {"t": -99.0}).t > 1.0: merke(m.bot, by, by.pos + _ung(5.0), Vector3.ZERO, true); _hin(m, m.bot, by.pos, 1.2)
+			for m in s.chrs: if m.team == c.team and m != c and m.peer == 0 and m.bot is Bots.B and m.alive and m.pos.distance_to(c.pos) < 30.0 and s.time - m.bot.mem.get(by.id, {"t": -99.0}).t > 1.0: merke(m.bot, by, by.pos + _ung(5.0), Vector3.ZERO, true); _hin(m, m.bot, by.pos, 1.2)
 		"vhit": krach[e[1]] = s.time
 		"die":
 			if e[2] < 0: return
 			var c: Chr = s.chrs[e[1]]; var by: Chr = s.chrs[e[2]]; dazu(c.team, by.team, 1.0)
-			for m in s.chrs: if m.bot: m.bot.mem.erase(c.id)
-			if by.peer == 0 and by.bot and by.team < D.N and c.guest == "" and by.veh < 0 and by.pos.distance_to(c.pos) < 12.0 and s.rng.randf() < by.bot.hopp * 0.45: by.bot.freu = s.time + 7.0; by.bot.freup = c.pos
+			for m in s.chrs: if m.bot is Bots.B: m.bot.mem.erase(c.id)
+			if by.peer == 0 and by.bot is Bots.B and by.team < D.N and c.guest == "" and by.veh < 0 and by.pos.distance_to(c.pos) < 12.0 and s.rng.randf() < by.bot.hopp * 0.45: by.bot.freu = s.time + 7.0; by.bot.freup = c.pos
 		"boom": if e[2] >= 0: dazu(s.vehs[e[1]].team, s.chrs[e[2]].team, 2.5)
 		"steal": dazu(e[2], e[1], 3.0)
 		"attack": dazu(e[1], e[3], 0.5)
@@ -61,7 +61,7 @@ func hear(e: Array) -> void:
 func _ung(r: float) -> Vector3: return Vector3(s.rng.randfn(), 0, s.rng.randfn()) * r
 func _knall(by: Chr, r: float) -> void:
 	for c in s.chrs:
-		if c.peer != 0 or c.bot == null or not c.alive or c.guest != "" or D.mates(c.team, by.team): continue
+		if c.peer != 0 or not c.bot is Bots.B or not c.alive or c.guest != "" or D.mates(c.team, by.team): continue
 		var d: float = c.pos.distance_to(by.pos)
 		if d > r or s.time - c.bot.mem.get(by.id, {"t": -99.0}).t < 0.7: continue
 		merke(c.bot, by, by.pos + _ung(d * 0.13), Vector3.ZERO, true)

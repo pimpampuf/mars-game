@@ -7,7 +7,7 @@ var karte: Karte
 var s: Sim; var me: Chr; var F: Font; var B: Font
 const INK := Ui.INK; const CR := Ui.CREAM
 func _ready() -> void: Ui.fonts(); F = Ui.F; B = Ui.B; set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; process_mode = PROCESS_MODE_ALWAYS; karte = Karte.new(); karte.hud = self; add_child(karte)
-func start() -> void: toasts = []; votew = false; lt = 9.0; dmg = []; red = 0; tut = {}; close_panel(); bigmap = false; fin = 0; watching = null; hpv = 100; for k in ["e"]: popv = {}
+func start() -> void: toasts = []; rufe = {}; votew = false; lt = 9.0; dmg = []; red = 0; tut = {}; close_panel(); bigmap = false; fin = 0; watching = null; hpv = 100; for k in ["e"]: popv = {}
 func did(k: String) -> void: tut[k] = true
 func toast(m: String, c := Ui.CREAM) -> void:
 	if toasts.size() and toasts[0][0] == m and toasts[0][2] < 3.0: return
@@ -59,6 +59,7 @@ func event(e: Array) -> void:
 		# Leise, klein unter der Mitte
 		"msg": if e[1] == me.id: leise(e[2]); snd.ui("no", -8)
 		"msgt": if e[1] == T: leise(e[2])
+		"say": if s.chrs[e[1]].team == T: rufe[e[1]] = [e[2], Time.get_ticks_msec()]   # kurzer Zuruf eines Bots, steht nur über seinem Kopf
 		"safe": if e[1] == me.id: leise("Startviertel sind in den ersten %d Sekunden geschützt." % int(D.SAFE))
 		"held": if e[1] == me.id and e[2] != "": leise("%s fallen lassen" % Tasten.title("drop") if D.ITEMS[e[2]].t > 0 else "Wird von selbst benutzt.  %s fallen lassen" % Tasten.title("drop"))
 		"impatient": var k = main.view.cu.get(e[1]); if k and k.pos.distance_to(me.pos) < 12: leise("Dem Kunden hat es zu lange gedauert.")
@@ -247,6 +248,7 @@ func _cross(W: float, H: float) -> void:
 func _top(W: float, T: int, _dt: float) -> void:
 	txt(Vector2(W - 28, 54), "%d $" % int(round(moneyv)), int(38 + moneyb * 10), Ui.GOLD, 2, true, 10)
 	if s.time > D.POLICE_VOTE and not votew and not s.police and not s.votes.has(T): votew = true; leise("%s: für die Polizei stimmen" % Tasten.title("vote"), Color("9ac0ff"))
+var rufe := {}
 var votew := false
 # Leben des Teams: rot mit Zahl der Viertel, grau und durchgestrichen = kein Viertel mehr
 func _heart(p: Vector2, z: float, on: bool) -> void:
@@ -343,6 +345,7 @@ func _markers(W: float, H: float, T: int) -> void:
 		if c.team == T:
 			var p: Vector3 = main.view.pup[c.id].global_position + Vector3(0, 2.45 if c.alive else 1.2, 0); var edge = not c.alive; if not front(p) or (c.alive and d > 45): if not edge: continue
 			var q := _edge(p, W, H) if edge else scr(p); txt(q, c.name if c.alive else "%s  %d m" % [c.name, int(d)], 17, Ui.MINT if c.alive else Color("ff7a7a"), 1)
+			if c.alive and rufe.has(c.id) and Time.get_ticks_msec() - rufe[c.id][1] < 2600: var rt: String = rufe[c.id][0]; var rw := tw(B, rt, 17) + 20; rr(Rect2(q.x - rw / 2, q.y - 48, rw, 28), Color(CR, 0.94), 9, 2); txt(q + Vector2(0, -28), rt, 17, INK, 1, false, 0)
 			if not c.alive: draw_circle(q + Vector2(0, -34), 15, Color("ff5a5a")); draw_rect(Rect2(q + Vector2(-3, -43), Vector2(6, 18)), CR); draw_rect(Rect2(q + Vector2(-9, -37), Vector2(18, 6)), CR)
 		elif c.alive and d < 32 and c.hp < (100 if c.guest == "" else 69) and c.hit_t < 5 and main.view.pup[c.id].visible and front(c.pos): var q := scr(main.view.pup[c.id].global_position + Vector3(0, 2.4, 0)); bar(Rect2(q.x - 34, q.y, 68, 11), c.hp / 100, Color("ff6a5a"))
 	var tr := s.truck_of(T)
