@@ -66,11 +66,13 @@ func start(seed_: int, players: Array, skill_: int, fill_ := true) -> void:
 	for i in city.loot.size(): loot.append(_roll_loot(city.loot[i].rich) if rng.randf() < 0.55 else "")
 	for i in city.shops.size(): dealer.append([])
 	_restock()
-	bots = Bots.new(); bots.s = self; gaeste = Gaeste.new(); gaeste.s = self
+	bots = Bots.new(); bots.setup(self); gaeste = Gaeste.new(); gaeste.s = self
 func add_chr(t: int, i: int) -> Chr: var c := Chr.new(); c.id = chrs.size(); c.team = t; c.slot = i; c.name = D.NAMES[t][i]; chrs.append(c); return c
 func _veh(k: String, t: int, p: Vector3, y: float) -> Veh:
 	var v := Veh.new(); v.setup(k); v.id = vehs.size(); v.team = t; v.pos = p; v.yaw = y; v.home = p; v.home_yaw = y; vehs.append(v); return v
-func ev(a: Array) -> void: events.append(a)
+func ev(a: Array) -> void:
+	events.append(a)
+	if host and bots: bots.kopf.hear(a)   # Bots hören mit
 func nid() -> int: _id += 1; return _id
 func owns_veh(v: Veh) -> bool: return v.driver_peer == my_peer or (host and v.driver_peer == 0)
 func owns_chr(c: Chr) -> bool: return c.peer == my_peer or (host and c.peer == 0)

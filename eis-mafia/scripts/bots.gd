@@ -4,26 +4,39 @@ extends RefCounted
 class T:
 	var home := Vector3.ZERO; var homet := 0.0
 	var goal := "start"; var pos := Vector3.ZERO; var path := PackedVector3Array(); var pi := 0; var t := 0.0; var until := 0.0; var tgt := -1; var d := -1
-	var stuck := 0.0; var rev := 0.0; var rs := 1.0; var wait := 0.0; var order := ""; var heist_cd := 0.0; var hunt_cd := 0.0; var last := Vector3.ZERO; var think := 0.0; var trapped := false; var shop_cd := 0.0; var wish := ""
+	var stuck := 0.0; var rev := 0.0; var rs := 1.0; var wait := 0.0; var order := ""; var heist_cd := 0.0; var hunt_cd := 0.0; var last := Vector3.ZERO; var think := 0.0; var trapped := false; var shop_cd := 0.0; var wish := ""; var seent := 0.0; var hup := 0.0
 class B:
 	var mode := "ride"; var path := PackedVector3Array(); var pi := 0; var goal := Vector3.INF; var think := 0.0; var tgt := -1; var tv := -1; var seen := 0.0; var err := Vector2.ZERO; var errt := 0.0
 	var strafe := 1.0; var st := 0.0; var a = null; var stuck := 0.0; var last := Vector3.ZERO; var react := 0.0; var until := 0.0; var repath := 0.0; var home := Vector3.ZERO; var homet := 0.0; var skip := {}; var since := 0.0; var job := ""; var jobt := 0.0; var jp := Vector3.ZERO; var ja := -1; var cover := Vector3.INF; var covt := 0.0; var fight := 0.0; var entt := 0.0; var carryt := 0.0; var fine := false
+	# Charakter und Gedächtnis, siehe kopf.gd
+	var neu := true; var zielk := 1.0; var reakk := 1.0; var mut := 0.5; var hopp := 0.5
+	var mem := {}; var noti := {}; var lookt := 0.0; var boese := -1; var sicht := false          # mem: Figur -> zuletzt gesehen oder gehört
+	var blick := Vector3.ZERO; var blicka := 0.0; var blickb := 0.0; var gl := 0.0; var glt := 0.0; var glz := 0.0   # kurz woanders hinschauen
+	var plan := ""; var plant := 0.0; var raus := false; var raust := 0.0; var dk := 0.0; var flank := 1.0
+	var maus := Vector2.ZERO; var pause := 0.0; var salve := 0; var rollt := 0.0
+	var freu := 0.0; var freup := Vector3.ZERO; var ruht := 0.0
 var s: Sim
 var teams: Array = range(D.N).map(func(_i): return T.new())
 var cool := T.new()
 var cars := {}       # Streifenwagen -> T
-const ERR := [5.8, 4.0, 2.3]
-const REACT := [1.1, 0.75, 0.4]
+const ERR := [7.6, 5.2, 3.0]
+const REACT := [0.85, 0.5, 0.26]
+const DREH := [5.5, 8.0, 11.0]      # so schnell drehen sie sich höchstens (rad/s)
+var kopf: Kopf
+var nur: Array = []      # nur für tools/turnier.gd: diese Teams steuern, leer heißt alle
+func setup(sim: Sim) -> void: s = sim; kopf = Kopf.new(); kopf.s = sim; kopf.bots = self
 
 func order(c: Chr, what: String) -> void:
 	teams[c.team].order = what; teams[c.team].until = 0
 	s.ev(["msgt", c.team, "%s: %s" % [c.name, "Folgt mir!" if what == "follow" else "Fahrt allein los!"]])
 func tick(dt: float) -> void:
-	for t in D.N: if not s.out[t]: _team(t, teams[t], dt)
+	kopf.tick(dt)
+	for t in D.N: if not s.out[t] and (nur.is_empty() or nur.has(t)): _team(t, teams[t], dt)
 	_coolcar(dt)
 	for c in s.chrs:
-		if c.peer != 0: continue
+		if c.peer != 0 or (not nur.is_empty() and c.team < D.N and not nur.has(c.team)): continue
 		if c.bot == null: c.bot = B.new(); c.bot.think = s.rng.randf()
+		if c.bot.neu: c.bot.neu = false; kopf.charakter(c, c.bot)
 		c.mv = Vector3.ZERO; c.jump = false; c.fire = false; c.aim = false; c.sprint = false; c.duck = false
 		if c.alive: _bot(c, c.bot, dt)
 		else: c.bot.mode = "ride"; c.bot.goal = Vector3.INF
@@ -52,7 +65,10 @@ func _ready_to_go(t: int, v: Veh, q: T) -> bool:
 	for c in s.chrs:
 		if c.team != t or not c.alive or c.veh == v.id or c.roof == v.id: continue
 		if c.peer != 0:
-			if q.order != "go" and c.pos.distance_to(v.pos) < 70: return false
+			if q.order != "go" and c.pos.distance_to(v.pos) < 70:
+				# Wie ein ungeduldiger Mitspieler: einmal hupen, dann wieder Ruhe geben
+				if q.wait > 5 and s.time > q.hup and v.sell.is_empty() and c.veh < 0: q.hup = s.time + 25.0; v.horn = 0.7; s.ev(["horn", v.id]); if v.seats[0] >= 0: kopf.say(s.chrs[v.seats[0]], "Kommst du?")
+				return false
 		elif c.pos.distance_to(v.pos) < 45: all_ = false
 	return all_ or q.wait > 12
 func _goal(q: T, g: String, p: Vector3, dur := 60.0) -> void: q.goal = g; q.pos = p; q.path = PackedVector3Array(); q.until = s.time + dur; q.stuck = 0; q.wait = 0
@@ -61,13 +77,20 @@ func _plan(t: int, q: T, v: Veh) -> void:
 	var alarm: Dictionary = s.lager[t]
 	if not s.duel and q.goal != "flee" and (v.hp < v.maxhp * 0.35 or s.alive_n(t) < 2) and _danger(t, v.pos, 40) > 0 and s.time - v.hurt < 5 and v.seats[0] >= 0 and s.chrs[v.seats[0]].peer == 0: s.stop_sell(v); _retreat(t, q, v, 16); return
 	q.wait += 0.5
+	# Überfall, den man nicht gewinnt: Vorsichtige Familien hauen ab, mutige kämpfen
+	if not s.duel and q.goal != "flee" and s.time - v.hurt < 3 and _danger(t, v.pos, 32) >= 2 and v.seats[0] >= 0 and s.chrs[v.seats[0]].peer == 0 and humans(t).is_empty() and kopf.kraft(t, v.pos) < 0.95 - 0.7 * Kopf.fam(t).mut: s.stop_sell(v); _retreat(t, q, v, 18); return
 	if q.goal == "sell" and not v.sell.is_empty() and s.time < q.until: return
 	if q.goal == "shop" and s.time < q.until: _shopping(t, q, v); return
 	if s.time < q.until and q.goal != "none" and q.goal != "start":
 		if q.goal == "hunt":
 			var e: Veh = s.vehs[q.tgt]
 			if e.dead or e.team == t or e.team < 0 or (v.hp < v.maxhp * 0.3 and not s.duel): q.until = 0
-			else: q.pos = e.pos
+			elif kopf.kennt(t, v, e): q.pos = e.pos; q.seent = s.time
+			elif v.pos.distance_to(q.pos) < 24 or s.time - q.seent > 18: q.until = 0   # Spur verloren
+		elif q.goal == "streife":
+			var e := s.truck_of(q.tgt)
+			if e == null or s.out[q.tgt] or v.pos.distance_to(q.pos) < 14: q.until = 0
+			elif kopf.kennt(t, v, e): q.tgt = e.id; q.seent = s.time; _goal(q, "hunt", e.pos, 45)
 		elif q.goal == "heist" and not _heist_ok(q.tgt): q.until = 0
 		elif q.goal == "revive":
 			if s.chrs[q.tgt].alive: q.until = 0
@@ -83,7 +106,7 @@ func _plan(t: int, q: T, v: Veh) -> void:
 		var o := -1; for k in D.N: if k != t and not s.out[k]: o = k
 		if o >= 0:
 			var ev_ := s.truck_of(o)
-			if ev_: q.tgt = ev_.id; _goal(q, "hunt", ev_.pos, 40); return
+			if ev_: q.tgt = ev_.id; q.seent = s.time; _goal(q, "hunt", ev_.pos, 40); return
 			for m in s.chrs: if m.team == o and m.alive: _goal(q, "jagd", m.pos, 12); return
 	var stockn := v.tubs.size() + (1 if v.sig != "" else 0)
 	if v.tubs.size() < 2 or v.waffles <= D.LOW or v.cups <= D.LOW or (v.hp < v.maxhp * 0.45 and s.money[t] > 70):
@@ -97,8 +120,16 @@ func _plan(t: int, q: T, v: Veh) -> void:
 	if s.money[t] > 260 and s.time > q.shop_cd and s.rng.randf() < 0.35 and s.chrs.any(func(c): return c.team == t and c.alive and c.weapon == "pistol" and c.peer == 0): q.shop_cd = s.time + 60; var m := _shop(t, "dealer", v.pos); _goal(q, "shop", s.city.shops[m].pos, 60); q.tgt = m; return
 	# Verteidigen und jagen
 	var e := _hunt_target(t, v, q)
-	if e >= 0: q.tgt = e; q.hunt_cd = s.time + s.rng.randf_range(35, 80) * lerpf(1.0, 0.2, clampf((s.time - 480) / 420.0, 0, 1)); _goal(q, "hunt", s.vehs[e].pos, 45); return
-	if s.time > 330 and s.time > q.heist_cd and humans(t).is_empty() and s.rng.randf() < 0.16:
+	if e >= 0: q.tgt = e; q.seent = s.time; q.hunt_cd = s.time + s.rng.randf_range(35, 80) * lerpf(1.0, 0.2, clampf((s.time - 480) / 420.0, 0, 1)); _goal(q, "hunt", kopf.wagen[t].get(e, [s.vehs[e].pos])[0], 45); return
+	var f := Kopf.fam(t)
+	# Rache: Wer uns zu oft geärgert hat, den suchen wir zu Hause auf
+	if s.time > f.ruhe and s.time > q.hunt_cd and v.hp > v.maxhp * 0.6 and s.alive_n(t) >= 2 and s.districts(t) > 0:
+		var w := -1; var gw := 3.2
+		for o in D.N: if not s.out[o] and kopf.groll[t][o] * f.treu > gw: gw = kopf.groll[t][o] * f.treu; w = o
+		if w >= 0:
+			var hd := s.owner.find(w); var sp: Array = s.city.spots.filter(func(z): return z.d == hd); q.hunt_cd = s.time + 70.0; kopf.groll[t][w] *= 0.5
+			if sp.size(): q.tgt = w; _goal(q, "streife", sp[s.rng.randi() % sp.size()].p, 55); return
+	if s.time > 300 - 150 * f.gier and s.time > q.heist_cd and humans(t).is_empty() and s.rng.randf() < 0.05 + 0.3 * f.gier:
 		var o: int = (t + 1 + s.rng.randi() % (D.N - 1)) % D.N; q.heist_cd = s.time + 240
 		if not s.out[o] and s.lager[o].tubs.size() and s.time > s.lager[o].rest and v.tubs.size() < v.cap(): q.tgt = o; _goal(q, "heist", s.city.lager[o].door, 85); return
 	_plan_sell(t, q, v)
@@ -117,6 +148,7 @@ func _retreat(t: int, q: T, v: Veh, dur: float) -> void:
 		if p.distance_to(v.pos) > 60 and sc > bs: bs = sc; best = p
 	_goal(q, "flee", best, dur)
 func _hunt_target(t: int, v: Veh, q: T) -> int:
+	var f := Kopf.fam(t)
 	if s.time < D.SAFE * 0.9 or v.hp < v.maxhp * 0.55: return -1
 	for d in 9:
 		if s.owner[d] == t and s.time - s.attack[d][0] < 25 and s.attack[d][1] != t:
@@ -126,13 +158,14 @@ func _hunt_target(t: int, v: Veh, q: T) -> int:
 	if s.tips.has(t) and not s.tips[t].has("m"):
 		var e: Veh = s.vehs[s.tips[t].v]
 		if not e.dead and e.team >= 0 and e.team != t and e.pos.distance_to(v.pos) < 260: return e.id
-	if s.time < q.hunt_cd: return -1
+	# Ohne eigenes Viertel erst wieder eins verkaufen. Und jede Familie hat ihre eigene Schonfrist am Anfang
+	if s.time < q.hunt_cd or (not s.duel and (s.districts(t) == 0 or s.time < f.ruhe)): return -1
 	var best := -1; var bs := 0.0; var end := clampf((s.time - 480) / 480.0, 0, 1)
 	for e in s.vehs:
-		if e.kind != "truck" or e.dead or e.team < 0 or e.team == t or e.team >= D.N or s.out[e.team]: continue
-		var sc: float = 1.0 - e.pos.distance_to(v.pos) / 220.0 + (0.4 if e.hp < e.maxhp * 0.5 else 0.0) + 0.15 * (v.parts.size() - e.parts.size()) + 0.12 * s.districts(e.team) + end * 0.6 + (0.3 if s.alive_n(e.team) < 3 else 0.0) + (0.35 if not e.sell.is_empty() else 0.0)
+		if e.kind != "truck" or e.dead or e.team < 0 or e.team == t or e.team >= D.N or s.out[e.team] or not kopf.wo(t, e): continue
+		var sc: float = kopf.groll[t][e.team] * 0.14 * f.treu + (0.4 if s.time - kopf.krach.get(e.id, -99.0) < 10.0 else 0.0) * (0.5 + f.gier) - 0.35 * (1.0 - f.mut) * (s.alive_n(e.team) - s.alive_n(t) + 1) + 1.0 - e.pos.distance_to(v.pos) / 220.0 + (0.4 if e.hp < e.maxhp * 0.5 else 0.0) + 0.15 * (v.parts.size() - e.parts.size()) + 0.12 * s.districts(e.team) + end * 0.6 + (0.3 if s.alive_n(e.team) < 3 else 0.0) + (0.35 if not e.sell.is_empty() else 0.0)
 		if sc > bs: bs = sc; best = e.id
-	return best if s.rng.randf() < clampf(bs * (0.45 + 0.5 * end), 0, 0.95) * clampf((s.time - 120) / 240.0, 0.15, 1.0) else -1
+	return best if s.rng.randf() < clampf(bs * (0.45 + 0.5 * end), 0, 0.95) * clampf((s.time - 120) / 240.0, 0.15, 1.0) * (0.55 + 0.9 * f.mut) else -1
 func _shop(t: int, k: String, p: Vector3) -> int:
 	var best := 0; var bd := 1e9
 	for i in s.city.shops.size():
@@ -151,7 +184,7 @@ func _plan_sell(t: int, q: T, v: Veh) -> void:
 		elif o < 0: sc += 3.0 + s.pop[d][t] * 0.025
 		else: sc += 1.4 + (100 - s.pop[d][o]) * 0.022 + s.pop[d][t] * 0.02 + (2.0 if v.sig == D.FAMS[o] else 0.0) - s.districts(t) * 0.05 + s.districts(o) * 0.2
 		if d == q.d and o != t: sc += 2.6   # dranbleiben, bis es kippt
-		if s.time < D.SAFE and o == t: sc += 4.0
+		if s.time < 60.0 + Kopf.fam(t).ruhe * 0.6 and o == t: sc += 4.0
 		for e in s.vehs: if e.kind == "truck" and e.team != t and e.team >= 0 and not e.dead and City.dist_at(e.pos) == d: sc -= 1.3
 		if sc > bs: bs = sc; best = d
 	q.d = best
@@ -200,7 +233,7 @@ func _drive(c: Chr, v: Veh, q: T, dt: float) -> void:
 	if not v.sell.is_empty() or v.freeze > 0: q.wait = 0; return
 	if q.goal in ["none", "start"]: return
 	if not _ready_to_go(c.team, v, q) and v.speed() < 3: return
-	var d := v.pos.distance_to(q.pos); var near := {"sell": 5.0, "shop": 9.5, "revive": 9.0, "hunt": 13.0, "heist": 9.0, "defend": 12.0}.get(q.goal, 6.0) as float
+	var d := v.pos.distance_to(q.pos); var near := {"sell": 5.0, "shop": 9.5, "revive": 9.0, "hunt": 13.0, "heist": 9.0, "defend": 12.0, "streife": 10.0}.get(q.goal, 6.0) as float
 	if q.goal == "shop" and s.city.shops[q.tgt].kind == "werkstatt": near = 8.5
 	if q.goal == "hunt":
 		var e: Veh = s.vehs[q.tgt]
@@ -263,7 +296,7 @@ func steer_to(c, v: Veh, p: Vector3, lim: float, q: T, dt: float) -> void:
 	if q.rev > 0:
 		q.rev -= dt; thr = -1.0; st = -signf(ang) * q.rs
 		if q.rev <= 0: q.path = PackedVector3Array() if q.goal != "cool" else q.path
-	c.thr = thr; c.steer = st; c.nitro = absf(ang) < 0.15 and lim > 25 and q.goal in ["hunt", "revive", "defend", "flee"]
+	c.thr = thr; c.steer = st; c.nitro = absf(ang) < 0.15 and lim > 25 and q.goal in ["hunt", "revive", "defend", "flee", "streife"]
 class Dummy:
 	var thr := 0.0
 	var steer := 0.0
@@ -298,7 +331,7 @@ func _patrol(v: Veh, q: T, dt: float) -> void:
 func _bot(c: Chr, b: B, dt: float) -> void:
 	b.think -= dt; b.st -= dt; b.repath -= dt; b.react = maxf(0, b.react - dt)
 	if c.veh >= 0: b.goal = Vector3.INF   # sonst steigt man nach dem Aussteigen sofort wieder ein
-	if b.think <= 0: b.think = 0.35 + s.rng.randf() * 0.15; _look(c, b); _decide(c, b)
+	if b.think <= 0: b.think = (0.35 if b.tgt < 0 or c.guest != "" else 0.2) + s.rng.randf() * 0.15; _look(c, b); _decide(c, b)
 	var v: Veh = s.vehs[c.veh] if c.veh >= 0 else null
 	if v:
 		if c.seat == 0: return
@@ -310,14 +343,21 @@ func _bot(c: Chr, b: B, dt: float) -> void:
 		if c.act.k == "revive" and b.tgt >= 0 and c.hit_t < 1.0 and c.act.t < c.act.d * 0.6: s.cancel(c)
 		if c.act.get("k") != "pills": return
 	if b.mode == "fight" and b.tgt >= 0 and s.chrs[b.tgt].alive: _fight(c, b, dt); return
+	if c.guest == "" and c.carry.is_empty() and _leerlauf(c, b, dt): return
 	if b.mode == "inwalk": var iw := b.jp - c.pos; iw.y = 0; c.mv = iw.normalized() if iw.length() > 0.5 else Vector3.ZERO; return
 	if b.goal == Vector3.INF: return
 	var d := Vector2(b.goal.x - c.pos.x, b.goal.z - c.pos.z).length()
 	if d > b.until: _walk(c, b, b.goal, dt)
 	elif b.mode == "wache" and b.tgt < 0:
 		var v2 := s.truck_of(c.team); var out_ := c.pos - (v2.pos if v2 else Vector3.ZERO)
-		c.yaw = lerp_angle(c.yaw, D.yaw_of(out_) + sin(s.time * 0.9 + c.id) * 0.9, 1 - exp(-4 * dt)); c.pitch = 0
+		# Wache: in eine Richtung schauen, dann plötzlich in eine andere
+		if s.time > b.glt: b.glt = s.time + s.rng.randf_range(0.9, 3.2); b.gl = s.rng.randf_range(-1.5, 1.5); b.dk = s.time + 2.0 if s.rng.randf() < 0.12 else 0.0
+		_dreh(c, b, b.blick if s.time > b.blicka and s.time < b.blickb else c.pos + D.fwd(D.yaw_of(out_) + b.gl) * 9.0, dt); c.duck = s.time < b.dk
 	elif b.a:
+		# Liegen mehrere Sachen übereinander, bietet das Menü nur eine an. Bots greifen gezielt zu, sonst stehen sie ewig davor
+		if b.a[0] == "take":
+			if c.roll <= 0 and c.carry.is_empty(): s._act_done(c, {"k": "take", "a": b.a[1]})
+			b.goal = Vector3.INF; b.think = 0.15; return
 		s.act(c, b.a[0], b.a[1] if b.a.size() > 1 else null); b.think = minf(b.think, 0.1)
 		# Steht ein anderes Fahrzeug dichter dran, greift „Einsteigen“ ins Leere
 		if b.a[0] == "enter" and c.veh < 0 and not c.inside() and c.act.is_empty():
@@ -325,23 +365,68 @@ func _bot(c: Chr, b: B, dt: float) -> void:
 			if b.entt > 2.0: b.entt = 0.0; var ev_: Veh = s.vehs[b.a[1]]; if not ev_.dead and ev_.team in [-1, c.team] and ev_.seats.has(-1): s.enter(c, ev_, ev_.free_seat())
 		else: b.entt = 0.0
 	if (b.tgt >= 0 or (b.tv >= 0 and c.guest != "")) and b.seen > 0.4 and c.carry.is_empty(): _shoot(c, b, dt)
+# Freie Sicht, auch durch ein Wagenfenster. Wagen versperren sie, das Wegenetz kennt nur Häuser
+func _frei(c: Chr, e: Chr) -> bool:
+	if s.box_of(e) < 0 or s.box_of(e) == s.box_of(c): return s.free_line(c.eye(), e.body(), [c.roof, c.veh, e.roof, e.veh])
+	var d := e.body() - c.eye(); var l := d.length(); return l > 0.5 and s.trace(c.eye(), d / l, l + 0.6, c).get("c", -1) == e.id
+# Wen sieht die Figur? Nur was im Blickfeld liegt, und Fernes, Geducktes oder Stehendes fällt später auf
 func _look(c: Chr, b: B) -> void:
+	if c.guest != "": _look_gast(c, b); return
+	var dtl := clampf(s.time - b.lookt, 0.05, 0.6); b.lookt = s.time; var bx := s.box_of(c); var gun := s.gunner(c); var best := -1; var bs := 1e9; var reach := 52.0 if c.weapon in ["rifle", "launcher"] or gun else 42.0
+	var cone := 2.2 if c.veh >= 0 else 1.2; var alt := b.tgt
+	for e in s.chrs:
+		if D.mates(e.team, c.team) or not e.alive or s.is_safe(e) or b.skip.get("f%d" % e.id, 0.0) > s.time: continue
+		var d: float = e.pos.distance_to(c.pos); var eb := s.box_of(e)
+		if d > reach or (eb != bx and (bx >= 0 or d > 22.0)): continue
+		var m: Dictionary = b.mem.get(e.id, {}); var kennt: bool = not m.is_empty() and s.time - m.t < 3.0
+		var off := absf(angle_difference(c.yaw, D.yaw_of(e.pos - c.pos)))
+		if off > cone and e.id != alt and eb != bx or (off > cone and bx < 0 and e.id != alt):
+			# hinter einem: nur Schritte aus der Nähe hört man
+			if d < (9.0 if e.vel.length() > 7.0 else 4.5) and not e.duck and e.veh < 0: kopf.merke(b, e, e.pos, Vector3.ZERO, true); kopf._hin(c, b, e.pos, 0.9)
+			continue
+		if not _frei(c, e): continue
+		var k: float = b.noti.get(e.id, [0.0, 0.0])[0] if s.time - b.noti.get(e.id, [0.0, -9.0])[1] < 2.0 else 0.0
+		k += dtl * lerpf(7.0, 1.3, d / reach) * (0.5 if e.duck else 1.0) * (1.5 if e.vel.length() > 5 else 0.8) * (3.0 if kennt else 1.0) * (1.5 if off < 0.4 else 1.0); b.noti[e.id] = [minf(k, 2.0), s.time]
+		if k < 1.0: continue
+		if not kennt: _ruf(c, b, e)
+		kopf.merke(b, e, e.pos, e.vel, false)
+		var sc := d * (0.7 if e.id == alt else 1.0) * (0.72 if e.hp < 45 and d < 25 else 1.0) * (0.65 if e.id == b.boese and c.hit_t < 4 else 1.0)
+		for o in s.chrs: if o.team == c.team and o != c and o.alive and o.peer == 0 and o.bot and o.bot.tgt == e.id: sc *= 0.85   # zusammen auf einen
+		if sc < bs: bs = sc; best = e.id
+	b.sicht = best >= 0
+	# Gerade hinter der Ecke verschwunden: dranbleiben, aber nur am letzten bekannten Ort
+	if best < 0 and alt >= 0 and s.chrs[alt].alive and b.mem.has(alt) and s.time - b.mem[alt].t < 2.5 + 1.5 * b.mut and s.box_of(s.chrs[alt]) == bx: best = alt
+	if best != alt: b.react = REACT[s.skill] * b.reakk * s.rng.randf_range(0.75, 1.35) * (0.55 if best >= 0 and s.time - b.blickb < 1.5 else 1.0); b.seen = 0.0; b.fight = s.time; b.plan = ""; b.maus = Vector2(s.rng.randfn(), s.rng.randfn() * 0.5) * 0.09 * b.zielk
+	elif best >= 0 and s.time - b.fight > 14 and c.hit_t > 9 and s.chrs[best].hit_t > 9: b.skip["f%d" % best] = s.time + 15.0; b.fight = s.time; best = -1
+	b.tgt = best; b.tv = -1
+	_look_wagen(c, b, bx, best, bs)
+	if b.sicht or b.tv >= 0: b.seen += dtl
+	elif best < 0: b.seen = 0.0
+# Mitspieler in Rufweite wissen nach dem Zuruf ungefähr Bescheid
+func _ruf(c: Chr, b: B, e: Chr) -> void:
+	if b.mem.has(e.id) and s.time - b.mem[e.id].t < 8.0 or e.team >= D.N: return
+	for m in s.chrs: if m.team == c.team and m != c and m.peer == 0 and m.bot and m.alive and m.pos.distance_to(c.pos) < 40 and not b.mem.has(e.id): kopf.merke(m.bot, e, e.pos, Vector3.ZERO, true)
+	kopf.say(c, "Da sind %s!" % D.TEAM[e.team] if s.rng.randf() < 0.6 else "Vorsicht, da!", 14.0)
+func _look_gast(c: Chr, b: B) -> void:
 	var bx := s.box_of(c); var best := -1; var bd := 48.0 if c.weapon in ["rifle", "launcher"] or (c.veh >= 0 and c.seat == 2) else 36.0
 	for e in s.chrs:
 		if D.mates(e.team, c.team) or not e.alive or (c.mark >= 0 and e.team != c.mark) or s.is_safe(e) or s.box_of(e) != bx or b.skip.get("f%d" % e.id, 0.0) > s.time: continue
 		var d: float = e.pos.distance_to(c.pos) * (0.7 if e.id == b.tgt else 1.0)
-		if d < bd and s.city.sees(c.eye(), e.body()): bd = d; best = e.id
+		if d < bd and s.free_line(c.eye(), e.body(), [c.roof, c.veh, e.roof, e.veh]): bd = d; best = e.id
+	b.sicht = best >= 0
 	if best != b.tgt: b.react = REACT[s.skill]; b.seen = 0.0; b.fight = s.time
 	elif best >= 0 and s.time - b.fight > 14 and c.hit_t > 9 and s.chrs[best].hit_t > 9: b.skip["f%d" % best] = s.time + 15.0; b.fight = s.time; best = -1   # keiner trifft: etwas anderes tun
 	b.tgt = best; b.tv = -1
+	_look_wagen(c, b, bx, best, bd)
+	if b.tgt >= 0 or b.tv >= 0: b.seen += 0.4
+	else: b.seen = 0
+func _look_wagen(c: Chr, b: B, bx: int, best: int, bd: float) -> void:
 	if bx < 0 and (best < 0 or (s.gunner(c) and bd > 12) or c.weapon == "launcher"):
 		var vd := 52.0 if s.gunner(c) else 34.0
 		for e in s.vehs:
 			if e.dead or e.kind != "truck" or e.team < 0 or D.mates(e.team, c.team) or (c.mark >= 0 and e.team != c.mark) or e.seats.all(func(x): return x < 0) or (s.time < D.SAFE and D.DSTART[City.dist_at(e.pos)] == e.team): continue
 			var d: float = e.pos.distance_to(c.pos)
 			if d < vd and s.city.sees(c.eye(), e.pos + Vector3(0, 2.0, 0)): vd = d; b.tv = e.id
-	if b.tgt >= 0 or b.tv >= 0: b.seen += 0.4
-	else: b.seen = 0
 func _go(b: B, m: String, p: Vector3, r: float, a = null) -> void:
 	if b.goal == Vector3.INF or b.goal.distance_to(p) > 2.0: b.path = PackedVector3Array(); b.since = s.time
 	if s.time - b.since > 14 and m in ["take", "loot"]: b.skip[a[1]] = s.time + 180; b.since = s.time
@@ -395,6 +480,8 @@ func _decide(c: Chr, b: B) -> void:
 	if _raid_ok(t, q) and c.carry.is_empty() and s.vehs[q.tgt].pos.distance_to(c.pos) < 11 and c.hp > 35:
 		var e: Veh = s.vehs[q.tgt]; var hinten := e.to_world(Vector3(0.12, 0, e.hl + 0.75))
 		if s.city.clear(hinten, 0.35): _go(b, "raid", hinten, 0.7, ["board", e.id]); return
+	if c.carry.is_empty() and s.time < b.freu and b.tgt < 0 and kopf.feinde(c, b, 4.0, 40.0) == 0: _go(b, "freude", b.freup, 1.0); return
+	if c.carry.is_empty() and b.tgt < 0 and _suche(c, b, v): return
 	if c.carry.is_empty() and b.tgt >= 0 and not (s.chrs[b.tgt].pos.distance_to(c.pos) > 26 and dead_mates(t).size()): b.mode = "fight"; return
 	if not c.carry.is_empty():
 		if c.carry.k == "corpse": s.act(c, "revive"); return
@@ -409,7 +496,9 @@ func _decide(c: Chr, b: B) -> void:
 	b.carryt = 0.0
 	for m in dead_mates(t):
 		if m.held_by >= 0 and s.chrs[m.held_by].team != t: b.tgt = m.held_by; b.mode = "fight"; return
-		if (m.pos.distance_to(c.pos) < 130 or v == null or v.dead) and _safe_revive(t, m, c) and not _claimed(t, m.id, c): _go(b, "revive", m.pos if m.in_veh < 0 else _side(s.vehs[m.in_veh], c.pos), 1.5, ["revive", m.id]); return
+		if (m.pos.distance_to(c.pos) < 130 or v == null or v.dead) and _safe_revive(t, m, c) and not _claimed(t, m.id, c):
+			if m.peer != 0: kopf.say(c, "Ich hol dich hoch!", 12.0)
+			_go(b, "revive", m.pos if m.in_veh < 0 else _side(s.vehs[m.in_veh], c.pos), 1.5, ["revive", m.id]); return
 	for g in s.ground:
 		if g.pos.y > 0.9: continue   # liegt auf einem Container, da kommt kein Bot hin
 		if g.pos.distance_to(c.pos) < 13 and b.skip.get(g.id, 0.0) < s.time and s.can_take(c, g) and not g.k.begins_with("part:") and (not D.WEAPONS.has(g.k) or c.weapon == "pistol") and (g.k != "ammo" or c.weapon != "pistol") and (g.k != "bomb" or c.bombs < 2) and not (g.k.begins_with("tub:") and (v == null or v.tubs.size() >= v.cap() or v.pos.distance_to(g.pos) > 60)): _go(b, "take", g.pos, 1.0, ["take", g.id]); return
@@ -420,6 +509,14 @@ func _decide(c: Chr, b: B) -> void:
 		if best: _go(b, "ride", _side(best, c.pos), 1.1, ["enter", best.id])
 		return
 	var hs := humans(t).filter(func(h): return h.alive)
+	# Schmerzmittel abgeben, wenn der Mensch angeschlagen ist und selbst keine hat
+	for h in hs:
+		if h.hp > 45 or h.veh >= 0 or h.inside() or h.items.has("pills") or not c.items.has("pills") or c.hp < 60 or h.pos.distance_to(c.pos) > 26 or s.time < b.skip.get("gabe", 0.0): continue
+		_go(b, "gabe", h.pos, 2.0)
+		if c.pos.distance_to(h.pos) < 3.0:
+			b.skip["gabe"] = s.time + 30.0; c.yaw = D.yaw_of(h.pos - c.pos); c.held = "pills"; s.drop_held(c); c.held = ""; kopf.say(c, "Hier, Schmerzmittel!", 4.0); var gid: int = s.ground[-1].id
+			for m in s.chrs: if m.team == t and m.peer == 0 and m.bot: m.bot.skip[gid] = s.time + 40.0
+		return
 	if hs.size() and q.order == "follow" and hs[0].veh < 0: _go(b, "follow", hs[0].pos + D.right(hs[0].yaw) * (2.5 if c.slot % 2 else -2.5), 3.0); return
 	if q.goal == "hunt" and s.vehs[q.tgt].pos.distance_to(c.pos) < 32 and not s.vehs[q.tgt].dead and s.vehs[q.tgt].speed() < 5 and s.vehs[q.tgt].team != t and s.vehs[q.tgt].team >= 0:
 		var e: Veh = s.vehs[q.tgt]; var hinten := e.to_world(Vector3(0.12, 0, e.hl + 0.75))
@@ -611,8 +708,15 @@ func _walk(c: Chr, b: B, p: Vector3, dt: float) -> void:
 	if not b.fine: q = around(c.pos, q)
 	var d := q - c.pos; d.y = 0
 	if d.length() < 0.15: return
-	c.mv = d.normalized(); c.sprint = true
-	if b.tgt < 0 or b.seen < 0.4: c.yaw = lerp_angle(c.yaw, D.yaw_of(d), 1 - exp(-10 * dt)); c.pitch = 0
+	c.mv = d.normalized(); c.sprint = b.mode not in ["such", "wache"] or c.pos.distance_to(p) > 12.0 or c.hit_t < 3.0
+	if c.guest != "" and (b.tgt < 0 or b.seen < 0.4): c.yaw = lerp_angle(c.yaw, D.yaw_of(d), 1 - exp(-10 * dt)); c.pitch = 0
+	elif c.guest == "" and (b.mode != "fight" or c.sprint and not b.sicht):
+		# Beim Laufen sieht man sich um, und wo es knallt, schaut man hin
+		if s.time > b.glt: b.glz = s.time + 0.45 + s.rng.randf() * 0.4; b.glt = b.glz + s.rng.randf_range(1.5, 6.0); b.gl = s.rng.randf_range(0.6, 1.6) * (1.0 if s.rng.randf() < 0.5 else -1.0)
+		if b.mode == "such" and b.blickb > 0 and c.pos.distance_to(b.goal) < 16: _dreh(c, b, b.goal, dt); c.aim = c.pos.distance_to(b.goal) < 9
+		elif s.time > b.blicka and s.time < b.blickb: _dreh(c, b, b.blick, dt)
+		else: _dreh(c, b, c.pos + D.fwd(D.yaw_of(d) + (b.gl if s.time < b.glz else 0.0)) * 9.0, dt)
+		if c.sprint and s.rng.randf() < 0.14 * b.hopp * dt and _platz(c, d.normalized()): c.jump = true   # aus Spaß
 	if c.pos.distance_to(b.last) < 0.8 * dt: b.stuck += dt
 	else: b.stuck = 0
 	b.last = c.pos; b.homet += dt
@@ -630,34 +734,121 @@ func _walk(c: Chr, b: B, p: Vector3, dt: float) -> void:
 		return
 	if b.stuck > 0.5: c.mv = c.mv.rotated(Vector3.UP, 1.3 * b.strafe); if b.stuck > 1.0: b.stuck = 0; b.strafe *= -1; b.path = PackedVector3Array()
 func _fight(c: Chr, b: B, dt: float) -> void:
-	var e: Chr = s.chrs[b.tgt]; var d := e.pos - c.pos; d.y = 0; var l := d.length(); var n := d / maxf(l, 0.01)
+	var e: Chr = s.chrs[b.tgt]
 	if c.inside():
 		# Nahkampf im engen Gang
+		var di := e.pos - c.pos; di.y = 0; var li := di.length(); var ni := di / maxf(li, 0.01)
 		if s.box_of(e) != c.roof: b.mode = "ride"; b.think = 0; return
-		c.mv = n if l > 1.5 else Vector3.ZERO; if l < 2.0 and c.melee_t <= 0 and s.rng.randf() < 2.2 * dt * (s.skill + 1): c.yaw = D.yaw_of(n); s.melee(c)
+		c.mv = ni if li > 1.5 else Vector3.ZERO; if li < 2.0 and c.melee_t <= 0 and s.rng.randf() < 2.2 * dt * (s.skill + 1): c.yaw = D.yaw_of(ni); s.melee(c)
 		_shoot(c, b, dt); return
-	if b.st <= 0:
-		b.st = s.rng.randf_range(0.5, 1.4); b.strafe = -b.strafe if s.rng.randf() < 0.6 else b.strafe
-		if l < 22 and s.rng.randf() < 0.13 * (s.skill + 1) and c.hit_t < 1.5: c.mv = D.right(c.yaw) * b.strafe; c.dodge()
-		if c.bombs > 0 and l > 7 and l < 16 and s.rng.randf() < 0.10 and s.time > D.SAFE: s.bomb(c, (n + Vector3(0, 0.15 + l * 0.012, 0)).normalized())
-	# Angeschlagen oder beim Nachladen: hinter Haus oder Wagen, dort heilen, dann wieder raus
-	if l > 5 and (c.hp < 38 or (c.reload_t > 0.5 and l < 24)) and fmod(s.time + c.id * 2.3, 13.0) < 6.0:   # nicht ewig verstecken
-		if s.time > b.covt: b.covt = s.time + 1.6; b.cover = _cover(c, e)
-		if b.cover != Vector3.INF:
-			if c.pos.distance_to(b.cover) > 0.7: _walk(c, b, b.cover, dt)
+	# Wo ist er? Ohne Sicht nur der letzte bekannte Ort
+	var m: Dictionary = b.mem.get(e.id, {}); var w: Vector3 = e.pos if b.sicht or m.is_empty() else m.p + m.v * minf(s.time - m.t, 0.5)
+	var d := w - c.pos; d.y = 0; var l := d.length(); var n := d / maxf(l, 0.01)
+	if c.guest != "": b.plan = "duell"
+	elif b.plan == "" or s.time > b.plant: _plan_fight(c, b, e, l)
+	# Getroffen werden: wegrollen, aber nicht jedes Mal
+	if c.hit_t < 0.25 and s.time > b.rollt:
+		b.rollt = s.time + s.rng.randf_range(1.8, 4.5)
+		if s.rng.randf() < 0.22 + 0.12 * s.skill and c.grounded: c.mv = D.right(D.yaw_of(n)) * b.strafe; c.dodge()
+	if c.bombs > 0 and s.time > D.SAFE and l > 7 and l < 17 and b.st <= 0 and s.rng.randf() < (0.22 if not b.sicht else 0.07) * (1.6 if c.team == 3 else 1.0): s.bomb(c, (n + Vector3(0, 0.15 + l * 0.012, 0)).normalized())
+	c.duck = s.time < b.dk
+	match b.plan:
+		"weg":
+			# Rücken zudrehen und rennen, Haken schlagen
+			if b.cover != Vector3.INF and c.pos.distance_to(b.cover) > 1.2: _walk(c, b, b.cover, dt); c.duck = false; if b.sicht: c.mv = c.mv.rotated(Vector3.UP, sin(s.time * 3.1 + c.id) * 0.4)
+			else: b.plant = 0.0; c.duck = true
 			return
-	else: b.cover = Vector3.INF; b.covt = 0
-	var want: float = {"shotgun": 6.0, "rifle": 28.0, "smg": 13.0, "launcher": 16.0}.get(c.weapon, 14.0)
+		"deckung":
+			if b.cover != Vector3.INF:
+				if s.time > b.raust:
+					b.raus = not b.raus and c.reload_t <= 0 and c.hp > 20
+					b.raust = s.time + (s.rng.randf_range(0.9, 2.1) if b.raus else s.rng.randf_range(0.6, 1.7) * (1.0 if c.hp > 40 else 1.6))
+				if not b.raus:
+					if c.pos.distance_to(b.cover) > 0.7: _walk(c, b, b.cover, dt); if b.sicht: _shoot(c, b, dt)
+					else:
+						c.duck = b.hopp < 0.75; _dreh(c, b, w + Vector3(0, 1.1, 0), dt); if c.mag < D.WEAPONS[c.weapon].mag * 0.7: s.reload(c)
+					return
+				# herauslehnen: quer zur Linie, bis man ihn sieht
+				c.duck = false
+				if not b.sicht: var q := c.pos + (D.right(D.yaw_of(n)) * b.strafe + n * 0.35) * 1.6; if s.city.clear(q, 0.4): c.mv = (q - c.pos).normalized()
+				else: b.strafe = -b.strafe
+				_shoot(c, b, dt); return
+		"flanke":
+			if b.cover != Vector3.INF and c.pos.distance_to(b.cover) > 2.0 and not (b.sicht and l < 9): _walk(c, b, b.cover, dt); if b.sicht and l < 18: _shoot(c, b, dt)
+			else: b.plant = 0.0
+			return
+	if not b.sicht:
+		# nachrücken, Waffe schon im Anschlag. Ist er dort nicht, schaut man sich um
+		if l > 1.5: _walk(c, b, w, dt); _dreh(c, b, w + Vector3(0, 1.1, 0), dt); c.aim = l < 10; c.sprint = l > 14 or b.plan == "druck"
+		if l < 2.5: b.mem.erase(e.id); b.tgt = -1; b.glt = 0.0; b.ruht = s.time + s.rng.randf_range(0.8, 1.8)
+		else: _shoot(c, b, dt)
+		return
+	if b.st <= 0:
+		b.st = s.rng.randf_range(0.35, 1.5); b.strafe = -b.strafe if s.rng.randf() < 0.55 else b.strafe; var r := s.rng.randf()
+		if c.guest != "": pass
+		elif r < 0.14 * b.hopp + 0.03 and l < 20 and _platz(c, D.right(D.yaw_of(n)) * b.strafe): c.jump = true
+		elif r < 0.30 and l > 12: b.dk = s.time + s.rng.randf_range(0.5, 1.6)
+	var want: float = {"shotgun": 5.0, "rifle": 28.0, "smg": 12.0, "launcher": 16.0}.get(c.weapon, 13.0) * (1.15 - 0.3 * b.mut)
+	if b.plan == "druck": want = minf(want, 6.0)
 	if c.hp < 30: want += 12
-	if not s.city.sees(c.eye(), e.body()): _walk(c, b, e.pos, dt); return
-	var m := D.right(D.yaw_of(n)) * b.strafe * 0.9
-	if l > want + 3: m += n
-	elif l < want - 3: m -= n
-	c.mv = m.limit_length(1); var ahead := c.pos + c.mv * 1.2
+	var mv := D.right(D.yaw_of(n)) * b.strafe * (0.9 if b.plan != "druck" else 0.45)
+	if l > want + 3: mv += n
+	elif l < want - 3: mv -= n
+	c.mv = mv.limit_length(1); var ahead := c.pos + c.mv * 1.2
 	if c.gk == "killer" and s.box_of(e) >= 0: c.mv = n if l > 4.0 else Vector3.ZERO   # bleibt vor dem Fenster stehen
 	if not s.city.clear(ahead, 0.4): b.strafe *= -1; c.mv = n * 0.5
 	if l < 2.1 and c.melee_t <= 0 and c.gk != "killer": c.yaw = D.yaw_of(n); s.melee(c)
 	_shoot(c, b, dt)
+# Platz für einen Sprung? An Wagen und Mauern würde man sich sonst hochziehen
+func _platz(c: Chr, d: Vector3) -> bool:
+	return c.grounded and s.city.clear(c.pos + d * 1.6, 0.5) and s.city.clear(c.pos + d * 3.2, 0.5) and not s.vehs.any(func(v): return v.pos.distance_squared_to(c.pos) < 42.0)
+# Alle paar Sekunden neu entscheiden: draufgehen, umgehen, Deckung oder abhauen
+func _plan_fight(c: Chr, b: B, e: Chr, l: float) -> void:
+	var odds := kopf.kraft(c.team, c.pos, 30.0); var r := s.rng.randf(); b.cover = Vector3.INF; b.raus = false; b.raust = 0.0; b.plan = "duell"; b.plant = s.time + s.rng.randf_range(1.6, 3.6); b.path = PackedVector3Array()
+	var v := s.truck_of(c.team) if c.team < D.N else null
+	if s.time > b.ruht + 6.0 and l > 6 and (c.hp < 22 + 18 * (1.0 - b.mut) or (odds < 0.55 and r > b.mut)):
+		# verliert: weg hier, am liebsten hinter den eigenen Wagen
+		var p := _cover(c, e); if v and not v.dead and v.pos.distance_to(c.pos) < 45 and v.pos.distance_to(e.pos) > l: p = _side(v, c.pos, 0.5)
+		if p != Vector3.INF: b.plan = "weg"; b.cover = p; b.plant = s.time + 5.0; b.ruht = s.time; if r < 0.5: kopf.say(c, "Ich muss weg!")
+		return
+	if e.hp < 40 and l < 22 or (e.reload_t > 0.4 and l < 16 and r < 0.3 + b.mut) or (c.weapon == "shotgun" and l < 20 and c.hp > 45) or (odds > 1.8 and r < b.mut): b.plan = "druck"; return
+	# Ein Mitspieler hält ihn schon beschäftigt: außen herum
+	if l > 9 and l < 34 and r < 0.55 and s.chrs.any(func(m): return m.team == c.team and m != c and m.alive and m.pos.distance_to(e.pos) < 34 and (m.peer != 0 or (m.bot and m.bot.tgt == e.id and m.bot.plan != "flanke"))):
+		b.flank = 1.0 if c.slot % 2 else -1.0; var a := c.pos - e.pos; a.y = 0
+		for k: float in [b.flank, -b.flank]:
+			var p := e.pos + a.normalized().rotated(Vector3.UP, k * s.rng.randf_range(1.0, 1.6)) * clampf(l * 0.7, 7.0, 15.0)
+			if s.city.clear(p, 0.5): b.plan = "flanke"; b.cover = p; b.plant = s.time + 6.0; if r < 0.15: kopf.say(c, "Ich geh außen rum"); return
+	if l > 8 and (c.reload_t > 0.4 or c.hp < 60 or r > 0.35 + 0.5 * b.mut):
+		b.cover = _cover(c, e)
+		if b.cover != Vector3.INF and b.cover.distance_to(c.pos) < 14: b.plan = "deckung"; b.plant = s.time + s.rng.randf_range(4.0, 8.0)
+# Spur aufnehmen: nachsehen oder die Ecke im Blick behalten. Gibt true zurück, solange das wichtiger ist als die Arbeit
+func _suche(c: Chr, b: B, v: Veh) -> bool:
+	var i := kopf.spur(c, b)
+	if i < 0: return false
+	var m: Dictionary = b.mem[i]; var d: float = m.p.distance_to(c.pos)
+	if v and not v.dead and (m.p.distance_to(v.pos) > 48 and not s.duel or v.seats[0] >= 0 and v.speed() > 3): return false
+	if c.hp < 50 or kopf.feinde(c, b, 8.0, 45.0) > s.alive_n(c.team) or (m.ohr and b.mut < 0.45):
+		if m.ohr and d > 22: return false
+		b.mode = "lauer"; b.goal = c.pos; b.until = 99.0; b.a = null; b.blick = m.p + Vector3(0, 1.1, 0); return true
+	if d < 2.5: b.mem.erase(i); b.ruht = s.time + 1.2; b.glt = 0.0; return false
+	b.blickb = maxf(b.blickb, 0.1); _go(b, "such", m.p, 1.6); return true
+# Kurze Augenblicke ohne Aufgabe. Gibt true zurück, wenn die Figur damit beschäftigt ist
+func _leerlauf(c: Chr, b: B, dt: float) -> bool:
+	if b.tgt < 0 and c.reload_t <= 0 and c.hit_t > 2.0 and c.mag < D.WEAPONS[c.weapon].mag * 0.65: s.reload(c)
+	if b.mode == "lauer": _dreh(c, b, b.blick, dt); c.aim = true; c.duck = b.hopp < 0.6; return true
+	if b.mode == "freude" and c.pos.distance_to(b.freup) < 1.2:
+		# Siegestänzchen über dem Gegner
+		if b.freu > s.time + 2.0: b.freu = s.time + s.rng.randf_range(1.0, 1.9)
+		c.duck = fmod(s.time * 3.4, 1.0) < 0.5; c.yaw += 2.5 * dt * b.strafe; return s.time < b.freu
+	if s.time < b.ruht and b.mode in ["such", "fight"]:
+		# hier war er doch eben noch
+		if s.time > b.glt: b.glt = s.time + s.rng.randf_range(0.35, 0.8); b.gl = c.yaw + s.rng.randf_range(0.8, 2.2) * (1.0 if s.rng.randf() < 0.5 else -1.0)
+		_dreh(c, b, c.pos + D.fwd(b.gl) * 9.0, dt); c.aim = true; return true
+	return false
+# Die Maus bewegen: schnell, aber nicht unendlich schnell
+func _dreh(c: Chr, _b: B, p: Vector3, dt: float) -> void:
+	var d := p - c.eye(); var ty := D.yaw_of(d); var r: float = DREH[s.skill] * dt; var k := 1.0 - exp(-9.0 * dt)
+	c.yaw = wrapf(c.yaw + clampf(angle_difference(c.yaw, ty) * k, -r, r), -PI, PI); c.pitch = lerpf(c.pitch, clampf(atan2(d.y, Vector2(d.x, d.z).length()), -0.5, 0.5), k)
 func _cover(c: Chr, e: Chr) -> Vector3:
 	var best := Vector3.INF; var bs := 1e9; var eye := e.eye()
 	for v in s.vehs:
@@ -670,28 +861,41 @@ func _cover(c: Chr, e: Chr) -> Vector3:
 		if p.distance_to(c.pos) < bs and p.distance_to(e.pos) > 5 and s.city.clear(p, 0.45) and not s.city.sees(eye, p + Vector3(0, 1.2, 0)): bs = p.distance_to(c.pos); best = p
 	return best
 func _shoot(c: Chr, b: B, dt: float) -> void:
-	var g := s.gunner(c); var p: Vector3; var vel := Vector3.ZERO; var isv := b.tv >= 0 and (b.tgt < 0 or g or c.weapon == "launcher")
+	var g := s.gunner(c); var p: Vector3; var vel := Vector3.ZERO; var isv := b.tv >= 0 and (b.tgt < 0 or g or c.weapon == "launcher" or not b.sicht); var gast := c.guest != ""; var blind := false
 	if isv: var e: Veh = s.vehs[b.tv]; p = e.pos + Vector3(0, 1.5, 0); vel = e.vel3()
-	elif b.tgt >= 0: var e: Chr = s.chrs[b.tgt]; p = e.pos + Vector3(0, 1.15, 0); vel = e.vel
+	elif b.tgt >= 0:
+		var e: Chr = s.chrs[b.tgt]; p = e.pos + Vector3(0, 0.75 if e.duck else 1.15, 0); vel = e.vel
+		if not b.sicht and not gast and s.box_of(e) < 0:
+			# noch einen Moment auf die Ecke halten, hinter der er verschwunden ist
+			if not b.mem.has(b.tgt): return
+			var m: Dictionary = b.mem[b.tgt]; p = m.p + Vector3(0, 1.15, 0); vel = Vector3.ZERO; blind = true
 	else: return
 	var o := s.muzzle(c); var l := o.distance_to(p); var sp: float = D.CANNON.speed if g else D.WEAPONS[c.weapon].get("speed", 0.0)
 	if sp > 0: p += vel * (l / sp) * 0.9; p.y += (2.0 if g else 4.5) * pow(l / sp, 2) * (1.0 if g else 1.0) - (0.0 if g else l * 0.05); if not isv: p.y -= 0.6
+	elif not gast: p -= vel * 0.055 * b.reakk * (1.6 - 0.4 * s.skill)   # die Maus hinkt einem Laufenden etwas hinterher
 	b.errt -= dt
 	if b.errt <= 0:
-		b.errt = 0.35; var e: float = deg_to_rad(ERR[s.skill]) * (1.6 if vel.length() > 6 else 1.0) * clampf(1.6 - b.seen * 0.25, 0.7, 1.6) * (0.6 if isv else 1.0); if c.gk == "killer": e = deg_to_rad(D.KILL.err)
+		b.errt = 0.35 if gast else s.rng.randf_range(0.2, 0.55); var e: float = deg_to_rad(ERR[s.skill]) * (1.6 if vel.length() > 6 else 1.0) * clampf(1.6 - b.seen * 0.25, 0.7, 1.6) * (0.6 if isv else 1.0) * (b.zielk * (1.35 if c.hit_t < 0.6 else 1.0) * (0.75 if c.duck else 1.0) if not gast else 1.0); if c.gk == "killer": e = deg_to_rad(D.KILL.err)
 		b.err = Vector2(s.rng.randfn(), s.rng.randfn() * 0.6) * e
-	var d := (p - o).normalized(); var ty := D.yaw_of(d) + b.err.x; var tp := asin(clampf(d.y, -1, 1)) + b.err.y
-	c.aim = true; c.yaw = lerp_angle(c.yaw, ty, 1 - exp(-11 * dt)); c.pitch = lerpf(c.pitch, tp, 1 - exp(-11 * dt))
-	if b.react > 0 or absf(angle_difference(c.yaw, ty)) > 0.09: return
+	b.maus = b.err if gast else b.maus.lerp(b.err, 1.0 - exp(-7.0 * dt))
+	var d := (p - o).normalized(); var ty := D.yaw_of(d) + b.maus.x; var tp := asin(clampf(d.y, -1, 1)) + b.maus.y; var k := 1.0 - exp(-11.0 * dt); var mx: float = (30.0 if gast else DREH[s.skill]) * dt
+	# Nah dran schießt man aus der Hüfte und bleibt beweglich
+	c.aim = gast or l > 11.0 or c.weapon == "rifle" or c.duck or g; c.yaw = wrapf(c.yaw + clampf(angle_difference(c.yaw, ty) * k, -mx, mx), -PI, PI); c.pitch = lerpf(c.pitch, tp, k)
+	if b.react > 0 or absf(angle_difference(c.yaw, ty)) > (0.09 if c.weapon != "rifle" else 0.03): return
 	var rng_: float = 55.0 if g else D.WEAPONS[c.weapon].get("range", 40.0) * 0.95
-	if l > rng_: return
-	if not g and c.gk != "killer" and c.weapon == "pistol" and fmod(s.time + c.id * 0.37, 1.7) > 1.25 - 0.1 * s.skill: return   # kleine Feuerpausen
+	if l > rng_ or (blind and (s.time - b.mem[b.tgt].t > 0.7 or c.weapon in ["rifle", "shotgun"])): return
+	if not gast and not g:
+		# Finger am Abzug: Salven statt Takt, dazwischen neu zielen
+		if s.time < b.pause or (c.weapon == "shotgun" and l > 15.0): return
+		if b.salve <= 0: b.salve = {"pistol": s.rng.randi_range(2, 6), "smg": s.rng.randi_range(5, 15), "shotgun": 2}.get(c.weapon, 1); b.pause = s.time + {"pistol": 0.3, "smg": 0.25, "rifle": 0.35}.get(c.weapon, 0.2) * s.rng.randf_range(0.6, 2.2) * (1.0 if l > 8 else 0.5); return
+	elif gast and c.gk != "killer" and c.weapon == "pistol" and fmod(s.time + c.id * 0.37, 1.7) > 1.25 - 0.1 * s.skill: return   # kleine Feuerpausen
 	var mg := c.mag; c.fire = true; s.fire(c, c.aimdir())
+	if c.mag < mg: b.salve -= 1; if c.weapon == "pistol" and not gast: b.pause = maxf(b.pause, s.time + 0.24 + s.rng.randf() * 0.12)
 	if c.gk == "killer" and c.mag < mg: c.cool = maxf(c.cool, D.KILL.rate)
 func _serve(c: Chr, b: B, v: Veh, dt: float) -> void:
 	c.yaw = lerp_angle(c.yaw, v.yaw - PI / 2, 8 * dt); c.pitch = 0
 	var k := s.front_cust(v)
-	if k.is_empty(): b.errt = [3.4, 2.4, 1.8][s.skill] + s.rng.randf(); return
+	if k.is_empty(): b.errt = [3.4, 2.4, 1.8][s.skill] * b.reakk + s.rng.randf() * 1.4; return
 	b.errt -= dt
 	if b.errt > 0: return
 	b.errt = 2.0; var f: String = k.want[0]; var have: Array = v.tubs.map(func(x): return x.f)
